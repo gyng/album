@@ -7,12 +7,14 @@ import { gotoHydrated, waitForHydration } from "./hydrated";
  * aria-hidden="true" or no data-media-kind, so this matches exactly the visible
  * slide, just as `img[alt]:not([aria-hidden="true"])` did before clips played. */
 const slideshowSlide = '[data-media-kind]:not([aria-hidden="true"])';
+const clipPath = "../albums/test-simple/DSCF0159.MOV";
 
 const waitForImageChange = (page: Page, previousSrc: string) =>
   page.waitForFunction(
     ([selector, prev]) => {
       const slide = document.querySelector(selector);
-      return slide?.getAttribute("src") !== prev;
+      const src = slide?.getAttribute("src");
+      return !!src && src !== prev;
     },
     [slideshowSlide, previousSrc] as const,
   );
@@ -74,18 +76,24 @@ test.describe("Slideshow", () => {
   });
 
   test("next/previous navigation works", async ({ page }) => {
-    await gotoHydrated(page, "/slideshow");
+    await gotoHydrated(
+      page,
+      `/slideshow?mode=random&filter=test-simple&delay=86400&photo=${encodeURIComponent(clipPath)}`,
+    );
     await waitForSlideshow(page);
 
     const image = page.locator(slideshowSlide).first();
-    const firstSrc = await image.getAttribute("src");
+    // A clip can return as a still in a remix grid. Its poster identifies
+    // the same item in both presentations.
+    const currentPhoto = () =>
+      image.evaluate((slide) => slide.getAttribute("poster") ?? slide.getAttribute("src"));
+    const firstSrc = await currentPhoto();
+    expect(firstSrc).toBeTruthy();
 
     // Next
     await revealControls(page);
     await page.locator('button:has-text("Next")').click();
-    await waitForImageChange(page, String(firstSrc));
-    const secondSrc = await image.getAttribute("src");
-    expect(secondSrc).not.toBe(firstSrc);
+    await expect.poll(async () => (await currentPhoto()) ?? firstSrc).not.toBe(firstSrc);
 
     // The actual Previous control returns to the first photo; keyboard shortcut
     // dispatch is covered at the utility layer. The controls hide after three
@@ -93,7 +101,7 @@ test.describe("Slideshow", () => {
     // so they are shown again first — as a reader would have to.
     await revealControls(page);
     await page.getByRole("button", { name: "Previous", exact: true }).click();
-    await expect(image).toHaveAttribute("src", String(firstSrc));
+    await expect.poll(currentPhoto).toBe(firstSrc);
   });
 
   test("switching playback mode keeps a photo on screen", async ({ page }) => {
@@ -251,7 +259,6 @@ test.describe("Slideshow clips", () => {
   // The single real clip committed to the E2E search database. Address its row
   // by path so these cases never depend on the shuffle landing on it, and pin
   // remix off so the clip is the one single-slide element on screen.
-  const clipPath = "../albums/test-simple/DSCF0159.MOV";
   const clipVideoSrc =
     "/data/albums/test-simple/.resized_videos/DSCF0159.MOV%401920-q28.mp4?metadata=1";
   const clipPosterSrc = "/data/albums/test-simple/.resized_images/DSCF0159.MOV%403200.avif";
