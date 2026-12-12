@@ -35,13 +35,6 @@ body {
   scrollbar-gutter: stable;
 }
 
-html[data-theme-ready],
-html[data-theme-ready] body {
-  transition:
-    background-color var(--t-theme),
-    color var(--t-theme);
-}
-
 p {
   text-wrap: pretty;
 }
@@ -63,6 +56,13 @@ body {
   background-position: var(--theme-background-position);
   background-attachment: var(--theme-background-attachment);
   background-blend-mode: var(--theme-background-blend-mode);
+}
+
+html[data-theme-ready],
+html[data-theme-ready] body {
+  transition:
+    background-color var(--t-theme),
+    color var(--t-theme);
 }
 
 body:where(

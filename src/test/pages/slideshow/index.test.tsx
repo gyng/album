@@ -187,6 +187,7 @@ describe("slideshow page", () => {
 
     expect(global.fetch).toHaveBeenCalledWith("/version.json", {
       cache: "no-store",
+      signal: expect.any(AbortSignal),
     });
     expect(mockReloadCurrentPage).toHaveBeenCalledTimes(1);
   });

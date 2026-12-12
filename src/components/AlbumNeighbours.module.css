@@ -31,10 +31,6 @@
   text-align: end;
 }
 
-.neighbour[data-side="next"] .link {
-  justify-items: end;
-}
-
 .link {
   display: grid;
   gap: var(--space-2);
@@ -47,6 +43,10 @@
 .link:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--size-2);
+}
+
+.neighbour[data-side="next"] .link {
+  justify-items: end;
 }
 
 /* The containing block a clip preview is positioned against: the tile is the

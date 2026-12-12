@@ -299,6 +299,10 @@
   margin-inline-start: auto;
 }
 
+.nextButton {
+  animation: slideUp var(--t-medium) var(--ease-out);
+}
+
 .confirmButton:hover:not(:disabled),
 .nextButton:hover {
   background-color: var(--c-surface-hover);
@@ -313,10 +317,6 @@
 .confirmReady {
   border-color: var(--c-selected-border);
   background-color: var(--c-selected);
-}
-
-.nextButton {
-  animation: slideUp var(--t-medium) var(--ease-out);
 }
 
 .skipButton {

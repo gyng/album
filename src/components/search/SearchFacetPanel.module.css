@@ -282,13 +282,13 @@
   cursor: default;
 }
 
-.colorFacetClearButton:not(:disabled):hover {
-  color: var(--c-font);
-}
-
 .colorFacetClearButton:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--size-2);
+}
+
+.colorFacetClearButton:not(:disabled):hover {
+  color: var(--c-font);
 }
 
 @container (max-width: 900px) {

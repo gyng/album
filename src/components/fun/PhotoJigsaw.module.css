@@ -143,9 +143,6 @@
   border: 0;
   background: transparent;
 }
-.shapedTile[data-empty="true"] .shape {
-  opacity: 0.35;
-}
 .shapedPoolPiece,
 .shapedDrag {
   overflow: visible;
@@ -157,6 +154,9 @@
   inset: 0;
   inline-size: 100%;
   block-size: 100%;
+}
+.shapedTile[data-empty="true"] .shape {
+  opacity: 0.35;
 }
 
 .customSize {

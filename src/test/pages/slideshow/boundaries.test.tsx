@@ -732,6 +732,105 @@ describe("slideshow page boundaries", () => {
     expect(scheduleNextChange).toHaveBeenCalled();
   });
 
+  it.each(["result", "failure"])("ignores a late similar %s after Previous", async (outcome) => {
+    window.history.replaceState({}, "", "/slideshow?mode=similar");
+    render(<Slideshow />);
+    await flush();
+    const first = screen.getByRole("img").getAttribute("src");
+    fetchSimilarResults.mockResolvedValueOnce({ data: [photo("second")] });
+    fireEvent.click(screen.getByRole("button", { name: "next" }));
+    await flush();
+    expect(screen.getByRole("img")).toHaveAttribute("src", expect.stringContaining("second"));
+
+    const pending = Promise.withResolvers<{ data: ReturnType<typeof photo>[] }>();
+    fetchSimilarResults.mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole("button", { name: "next" }));
+    fireEvent.click(screen.getByRole("button", { name: "previous" }));
+    await flush();
+    scheduleNextChange.mockClear();
+    if (outcome === "failure") pending.reject(new Error("retired catalogue"));
+    else pending.resolve({ data: [photo("late")] });
+    await flush();
+    expect(scheduleNextChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("img")).toHaveAttribute("src", first);
+  });
+
+  it("holds the only cached photo offline and resumes on the next online tick", async () => {
+    window.history.replaceState({}, "", "/slideshow?mode=random");
+    render(<Slideshow />);
+    await flush();
+    const first = screen.getByRole("img") as HTMLImageElement;
+    const cache = {
+      has: async () => true,
+      open: async () => ({ keys: async () => [{ url: first.src }] }),
+    };
+    const original = Object.getOwnPropertyDescriptor(window, "caches");
+    Object.defineProperty(window, "caches", { configurable: true, value: cache });
+    try {
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+      scheduleNextChange.mockClear();
+      await act(async () => cadenceAdvance());
+      expect(screen.getByRole("img")).toBe(first);
+      expect(scheduleNextChange).toHaveBeenCalledTimes(1);
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+      await act(async () => cadenceAdvance());
+      expect(screen.getByRole("img")).not.toBe(first);
+    } finally {
+      if (original) Object.defineProperty(window, "caches", original);
+      else Reflect.deleteProperty(window, "caches");
+    }
+  });
+
+  it("keeps the newest Next result when two searches finish in reverse order", async () => {
+    window.history.replaceState({}, "", "/slideshow?mode=similar");
+    render(<Slideshow />);
+    await flush();
+    const first = Promise.withResolvers<{ data: ReturnType<typeof photo>[] }>();
+    fetchSimilarResults.mockReturnValueOnce(first.promise);
+    fetchSimilarResults.mockResolvedValueOnce({ data: [photo("newer")] });
+    const next = screen.getByRole("button", { name: "next" });
+    fireEvent.click(next);
+    fireEvent.click(next);
+    await flush();
+    first.resolve({ data: [photo("older")] });
+    await flush();
+    expect(screen.getByRole("img")).toHaveAttribute("src", expect.stringContaining("newer"));
+  });
+
+  it("restarts the timer when a mode change cancels a similarity search", async () => {
+    window.history.replaceState({}, "", "/slideshow?mode=similar");
+    render(<Slideshow />);
+    await flush();
+    const pending = Promise.withResolvers<{ data: ReturnType<typeof photo>[] }>();
+    fetchSimilarResults.mockReturnValueOnce(pending.promise);
+    act(() => cadenceAdvance());
+    scheduleNextChange.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "mode random" }));
+    await flush();
+    expect(scheduleNextChange).toHaveBeenCalledTimes(1);
+    pending.resolve({ data: [photo("late")] });
+    await flush();
+    expect(scheduleNextChange).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("img").getAttribute("src")).not.toContain("late");
+  });
+
+  it("keeps a remix switched off when its companions arrive late", async () => {
+    window.localStorage.setItem("slideshow-remix", "true");
+    const pending = Promise.withResolvers<{ data: ReturnType<typeof photo>[] }>();
+    fetchSimilarResults.mockReturnValueOnce(pending.promise);
+    render(<Slideshow />);
+    await flush();
+    remixPlan = { kind: "vector", count: 1, strategy: "similar", isAntiSimilar: false };
+    fireEvent.click(screen.getByRole("button", { name: "next" }));
+    await flush();
+    expect(fetchSimilarResults).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "toggle remix" }));
+    await flush();
+    pending.resolve({ data: [photo("late")] });
+    await flush();
+    expect(document.querySelector("[data-count]")).toBeNull();
+  });
+
   it("maps an eligible similar result without an album filter", async () => {
     window.history.replaceState({}, "", "/slideshow?mode=similar");
     fetchSimilarResults.mockResolvedValue({ data: [photo("fresh")] });
@@ -836,6 +935,13 @@ describe("slideshow page boundaries", () => {
     fireEvent.click(screen.getByRole("button", { name: "share" }));
     await flush();
     expect(share).toHaveBeenCalledTimes(2);
+    execCommand.mockReturnValueOnce(false);
+    const copyError = jest.spyOn(console, "error").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "copy" }));
+    await flush();
+    expect(screen.getByRole("status")).toHaveTextContent("Could not copy photo link");
+    expect(document.querySelector("textarea")).toBeNull();
+    copyError.mockRestore();
     view.unmount();
 
     Object.defineProperty(navigator, "clipboard", {

@@ -83,6 +83,11 @@ const styles = mergeCssModuleStyles(
 // (promises, refs). Lifted out of pages/slideshow/index.tsx to keep that file
 // focused on orchestration.
 export type SlideshowToolbarProps = {
+  anniversary?: boolean;
+  noAnniversaries?: boolean;
+  onToggleAnniversary?: () => void;
+  presets?: React.ReactNode;
+  filmstrip?: React.ReactNode;
   // Container interaction
   onFocusCapture: () => void;
   onPointerOverToolbar: (over: boolean) => void;
@@ -491,6 +496,11 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
             props.onNavigate(diagnosticsHref);
           }}
         >
+          {props.noAnniversaries && (
+            <span className={styles.poolStatsNewest}>
+              No anniversaries today · showing full selection
+            </span>
+          )}
           <span className={styles.poolStatsCount}>
             {props.poolStats.count.toLocaleString("en-GB")} photos
           </span>
@@ -535,6 +545,7 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
         </button>
       </div>
 
+      {props.filmstrip}
       <div className={styles.playbackGroup} role="group" aria-label="Playback mode">
         <div className={styles.playbackHeader}>
           <span className={styles.playbackLogo} aria-hidden="true">
@@ -605,6 +616,22 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
             >
               <Icon kind="sunrise" /> Time-of-day
             </button>
+            {props.onToggleAnniversary && (
+              <button
+                type="button"
+                aria-pressed={props.anniversary}
+                className={[
+                  props.anniversary ? buttonStyles.active : "",
+                  styles.playbackModifier,
+                  buttonStyles.base,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={props.onToggleAnniversary}
+              >
+                On this day
+              </button>
+            )}
 
             <button
               type="button"
@@ -1062,6 +1089,14 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
           )}
         </div>
 
+        {props.presets && (
+          <div className={styles.controlGroup} role="group" aria-label="Slideshow presets">
+            <div className={styles.controlHeader}>
+              <span className={styles.controlTitle}>Presets</span>
+            </div>
+            {props.presets}
+          </div>
+        )}
         <div className={styles.controlGroup} role="group" aria-label="Current photo context">
           <div className={styles.controlHeader}>
             <span

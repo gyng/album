@@ -62,13 +62,19 @@ import { ExploreVideoSection } from "../../components/explore/ExploreVideoSectio
 import { ExploreGearSection } from "../../components/explore/ExploreGearSection";
 import { EmbeddingSpaceDeferred } from "../../components/EmbeddingSpaceDeferred";
 import { formatPageTitle } from "../../lib/seo";
-import { unpackExploreStats, type PackedExploreStats } from "../../util/explorePageData";
+import {
+  fetchExploreDetails,
+  type ExploreDetails,
+  unpackExploreStats,
+  type PackedExploreStats,
+} from "../../util/explorePageData";
 import type { ExploreClipRow } from "../../util/pageDataTypes";
 
 export type ExploreScreenProps = (
   | { stats: PhotoStats; packedStats?: never }
   | { packedStats: PackedExploreStats; stats?: never }
 ) & {
+  deferredDetails?: boolean;
   visualSameness: VisualSamenessStats | null;
   /** The archive's playable clips, newest first. */
   clips?: ExploreClipRow[];
@@ -92,12 +98,33 @@ const LOAD_MORE_LOOK_TIMELINE = 4;
 const ExploreScreen = ({
   stats: suppliedStats,
   packedStats,
-  visualSameness,
+  visualSameness: initialSameness,
+  deferredDetails,
   clips = [],
 }: ExploreScreenProps) => {
+  const [details, setDetails] = useState<ExploreDetails>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!deferredDetails || failed) return;
+    const controller = new AbortController();
+    fetchExploreDetails(controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setDetails(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [deferredDetails, failed]);
+  // A linked section may only exist once its examples have arrived.
+  useEffect(() => {
+    if (!details || !window.location.hash) return;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [details]);
+  const visualSameness = details?.visualSameness ?? initialSameness;
   const stats = useMemo(
-    () => suppliedStats ?? unpackExploreStats(packedStats!),
-    [suppliedStats, packedStats],
+    () => suppliedStats ?? unpackExploreStats({ ...packedStats!, ...details?.rows }),
+    [suppliedStats, packedStats, details],
   );
   const [locationView, setLocationView] = useState<"map" | "sankey" | "bars">("map");
   const [gearView, setGearView] = useState<"sankey" | "bars">("sankey");
@@ -360,6 +387,12 @@ const ExploreScreen = ({
 
       <main id="main-content" className={styles.main}>
         <GlobalNav currentPage="explore" hasPadding={false} />
+        {failed && (
+          <p role="alert">
+            Some charts could not load.{" "}
+            <PillButton onClick={() => setFailed(false)}>Retry</PillButton>
+          </p>
+        )}
 
         <ExploreOverview sectionLinks={sectionLinks} />
 

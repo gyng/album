@@ -12,7 +12,11 @@ import {
   getTimeAffinityScore,
   RemixStrategy,
 } from "../../util/slideshowAmbient";
-import { extractRowCoords, extractRowDate } from "../../util/extractExifFromDb";
+import {
+  extractRowCoords,
+  extractRowDate,
+  extractRowRelativeTimestamp,
+} from "../../util/extractExifFromDb";
 import { getRelativeTimeString } from "../../util/time";
 
 const styles = mergeCssModuleStyles(
@@ -124,6 +128,7 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
       slidePhotos.map((photo) => ({
         path: photo.path,
         date: extractRowDate(photo),
+        captureTimestamp: extractRowRelativeTimestamp(photo),
         geocode: extractGeocodeLabel(photo.geocode),
         coords: extractRowCoords(photo),
       })),
@@ -143,7 +148,8 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
   const renderPhotoDescription = (meta: (typeof slidePhotoMeta)[number]) => {
     const photoDate = meta.date;
     const photoGeocode = meta.geocode;
-    const photoRelative = photoDate ? getRelativeTimeString(photoDate) : null;
+    const photoRelative =
+      meta.captureTimestamp === null ? null : getRelativeTimeString(meta.captureTimestamp);
 
     return (
       <div
@@ -177,8 +183,8 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
     );
   };
 
-  // Map zone. The heavy WebGL MMap is only mounted on the blend layer
-  // (mountMap), halving per-slide WebGL context lifecycles on a long session.
+  // Keep the layout slot in both copies. Mount WebGL only in the blend layer
+  // while the map is enabled, so turning it off releases the canvas.
   const renderSlideMap = (mountMap: boolean) => {
     if (allCoords.length === 0) return null;
     return (
@@ -189,7 +195,7 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
           props.showMap ? styles.displaySettingActive : "",
         ].join(" ")}
       >
-        {mountMap ? (
+        {mountMap && props.showMap ? (
           <MMap
             coordinates={allCoords.length === 1 ? allCoords[0]! : allCoords}
             attribution={false}

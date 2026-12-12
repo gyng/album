@@ -14,6 +14,7 @@ describe("getRelativeTimeString", () => {
   it("returns null for invalid dates and numbers", () => {
     expect(getRelativeTimeString(new Date("invalid"), { lang: "en" })).toBeNull();
     expect(getRelativeTimeString(Number.NaN, { lang: "en" })).toBeNull();
+    expect(getRelativeTimeString(Infinity)).toBeNull();
   });
 
   it.each([
@@ -30,6 +31,22 @@ describe("getRelativeTimeString", () => {
 
   it("accepts Date objects and formats past values", () => {
     expect(getRelativeTimeString(new Date(now - 60_000), { lang: "en" })).toBe("1 minute ago");
+  });
+
+  it("counts only completed years, including across leap years", () => {
+    expect(getRelativeTimeString(Date.UTC(2024, 6, 13, 12))).toBe("2 years ago");
+    expect(getRelativeTimeString(Date.UTC(2023, 6, 14, 12, 0, 1))).toBe("2 years ago");
+    expect(getRelativeTimeString(Date.UTC(2023, 6, 14, 12))).toBe("3 years ago");
+    expect(getRelativeTimeString(Date.UTC(2027, 6, 14, 11, 59, 59))).toBe("in 11 months");
+    expect(getRelativeTimeString(now - 119_000)).toBe("1 minute ago");
+  });
+
+  it("uses the last day of February as a leap-day anniversary", () => {
+    const leapDay = Date.UTC(2024, 1, 29, 12);
+    jest.mocked(Date.now).mockReturnValue(Date.UTC(2025, 1, 28, 11, 59, 59));
+    expect(getRelativeTimeString(leapDay)).toBe("11 months ago");
+    jest.mocked(Date.now).mockReturnValue(Date.UTC(2025, 1, 28, 12));
+    expect(getRelativeTimeString(leapDay)).toBe("last year");
   });
 
   it("supports narrow output", () => {

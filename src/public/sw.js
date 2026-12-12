@@ -7,7 +7,10 @@ const RUNTIME_CACHE = `${VERSION}-runtime`;
 const RECENT_PHOTO_CACHE = "snapshots-slideshow-recent-v1";
 const RECENT_PHOTO_LIMIT = 24;
 const RECENT_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+// Allow a remix grid's copies without building up a write backlog when storage is slow.
+const MAX_PENDING_RECENT_PHOTOS = 6;
 let recentPhotoWrites = Promise.resolve();
+let pendingRecentPhotos = 0;
 
 const fetchWithNetworkDeadline = async (request, milliseconds = 8000) => {
   const controller = new AbortController();
@@ -72,7 +75,17 @@ const recentSlideshowPhoto = async (event) => {
   try {
     const response = await fetchWithNetworkDeadline(event.request, 4000);
     if (response.ok) {
-      event.waitUntil(storeRecentPhoto(event.request, response.clone()).catch(() => {}));
+      if (pendingRecentPhotos < MAX_PENDING_RECENT_PHOTOS) {
+        const copy = response.clone();
+        pendingRecentPhotos += 1;
+        event.waitUntil(
+          storeRecentPhoto(event.request, copy)
+            .catch(() => {})
+            .finally(() => {
+              pendingRecentPhotos -= 1;
+            }),
+        );
+      }
       return response;
     }
     const cache = await caches.open(RECENT_PHOTO_CACHE);
@@ -207,7 +220,14 @@ const staleWhileRevalidate = async (request, cacheName, event) => {
 const networkFirst = async (
   request,
   cacheName,
-  { fallbackOnErrorResponse = false, fallbackRequest, waitForCache = false, cacheKey, event } = {},
+  {
+    fallbackOnErrorResponse = false,
+    fallbackRequest,
+    requireFresh = false,
+    waitForCache = false,
+    cacheKey,
+    event,
+  } = {},
 ) => {
   const cache = await caches.open(cacheName);
   const matchFallback = async () =>
@@ -216,6 +236,7 @@ const networkFirst = async (
   try {
     response = await fetchWithNetworkDeadline(request);
   } catch (_error) {
+    if (requireFresh) throw _error;
     const cached = await matchFallback();
     if (cached) {
       return cached;
@@ -223,7 +244,7 @@ const networkFirst = async (
     throw _error;
   }
 
-  if (!response.ok && fallbackOnErrorResponse) {
+  if (!response.ok && fallbackOnErrorResponse && !requireFresh) {
     const cached = await matchFallback();
     return cached ?? response;
   }
@@ -326,9 +347,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // The SQLite databases are the slideshow's application data. Keep the last
-  // successfully fetched copies available so an installed photo-frame PWA can
-  // restart offline; online requests still revalidate before using the cache.
   // The worker modules live beneath the installed MapLibre version so even an
   // older controlling service worker misses its cache after an upgrade. Keep
   // all vendor paths network-first as a second defence: it repairs a truncated
@@ -347,10 +365,14 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isOfflineDataPath(url)) {
+    // A forced refresh promotes a new catalogue version on success. Returning
+    // yesterday's bytes would suppress retries and could mix core and vectors.
+    // Stream immediately so the loader sees progress throughout a large download.
     event.respondWith(
       networkFirst(event.request, RUNTIME_CACHE, {
         fallbackOnErrorResponse: true,
-        waitForCache: true,
+        requireFresh: event.request.cache === "no-store",
+        event,
       }),
     );
     return;

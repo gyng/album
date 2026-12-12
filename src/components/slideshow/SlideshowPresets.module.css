@@ -1,0 +1,11 @@
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-inline-size: 0;
+}
+.presets input,
+.presets select {
+  inline-size: min(100%, 11rem);
+}

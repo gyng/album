@@ -91,6 +91,11 @@ export const useNavPositionMotion = (
         node.scrollLeft = from.scrollLeft!;
         continued.current = true;
       }
+      // Back changes location before the outgoing screen’s last render.
+      // An unchanged strip still belongs to the page that laid it out.
+      if (!carried && from && from.x === target.x && from.y === target.y) {
+        target.path = from.path;
+      }
       previous.current = target;
       if (!from || !node.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
         return;

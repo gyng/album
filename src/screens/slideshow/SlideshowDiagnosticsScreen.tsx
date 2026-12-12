@@ -1,4 +1,6 @@
+import { OfflineStatus } from "./OfflineStatus";
 import React from "react";
+import { copyToClipboard } from "../../util/copyToClipboard";
 import { AppLink, DocumentHead } from "../../components/platform";
 import { Button, Caption, Card, Heading } from "../../components/ui";
 import { BUILD_VERSION } from "../../lib/buildVersion";
@@ -177,19 +179,7 @@ export const SlideshowDiagnosticsScreen = () => {
   const copyReport = React.useCallback(async () => {
     const payload = buildReport();
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(payload);
-      } else {
-        const textArea = document.createElement("textarea");
-        textArea.value = payload;
-        textArea.setAttribute("readonly", "");
-        textArea.style.position = "fixed";
-        textArea.style.inset = "0 auto auto -9999px";
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textArea);
-      }
+      await copyToClipboard(payload);
       flagCopied();
     } catch {
       // Best-effort: the report stays readable on screen either way.
@@ -319,6 +309,7 @@ export const SlideshowDiagnosticsScreen = () => {
         </dl>
       </Card>
 
+      <OfflineStatus />
       <Card as="section" className={styles.section} role="group" aria-label="Event history">
         <Heading level={2}>Event history</Heading>
         {log.length > 0 ? (

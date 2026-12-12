@@ -341,6 +341,12 @@ The slideshow supports three playback modes:
 
 You can switch modes from the slideshow toolbar or open them directly with `/slideshow?mode=random`, `/slideshow?mode=weighted`, or `/slideshow?mode=similar`.
 
+The menu shows a filmstrip once there are two slides in the session. Selecting a thumbnail replays the original slide, including any remix companions. Hiding the menu removes the filmstrip.
+
+**Presets** save the current album filter, topic, playback mode, timing, display and clip settings in this browser. Loading one starts a new history. **On this day** (`/slideshow/shell?anniversary=1`) matches the camera-local month and day in earlier years and refreshes at local midnight. On dates without matches, the current selection keeps playing.
+
+**Offline readiness** at `/slideshow/diagnostics` checks the cached slideshow pages, recent photograph count, database dates and estimated space left for the site. The browser can evict cached data.
+
 In slideshow overlays, the map only renders when the current photo has EXIF GPS coordinates. Geocoded location text is still used for display labels, but it is not used as a coordinate fallback for the slideshow map.
 
 Previously a HTTP Range VFS driver was used for Sqlite: however the fallback either didn't work right or a new package version with that feature wasn't released. To make things easier to maintain I switched it back to the official SQLite WASM library.

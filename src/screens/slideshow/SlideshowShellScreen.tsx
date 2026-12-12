@@ -1,4 +1,5 @@
 import React from "react";
+import { copyToClipboard } from "../../util/copyToClipboard";
 import { useWakeLock } from "../../components/useWakeLock";
 import { useDiagnosticsClock } from "../../components/useDiagnosticsClock";
 import { SlideshowEventTime } from "./SlideshowEventTime";
@@ -108,7 +109,7 @@ export const SlideshowShellScreen = () => {
   const frameRef = React.useRef<HTMLIFrameElement | null>(null);
   const latestVersionRef = React.useRef<string>(BUILD_VERSION);
   const runtimeSearchRef = React.useRef("");
-  const checkInFlightRef = React.useRef(false);
+  const checkRequestRef = React.useRef<AbortController | null>(null);
   // A controller change can land while a normal version check is already in
   // flight. Keep the signal until a valid manifest is observed so that check
   // can still attribute any resulting reload to the service worker.
@@ -505,19 +506,7 @@ export const SlideshowShellScreen = () => {
       log: readShellLog(),
     });
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(payload);
-      } else {
-        const textArea = document.createElement("textarea");
-        textArea.value = payload;
-        textArea.setAttribute("readonly", "");
-        textArea.style.position = "fixed";
-        textArea.style.inset = "0 auto auto -9999px";
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textArea);
-      }
+      await copyToClipboard(payload);
       setCopiedDiagnostics(true);
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
@@ -588,7 +577,7 @@ export const SlideshowShellScreen = () => {
   }, [generation, attemptRuntimeReload]);
 
   const checkForCodeUpdate = React.useCallback(async () => {
-    if (checkInFlightRef.current) {
+    if (checkRequestRef.current) {
       return;
     }
     if (!navigator.onLine) {
@@ -597,21 +586,23 @@ export const SlideshowShellScreen = () => {
       return;
     }
 
-    checkInFlightRef.current = true;
-    setCodeStatus("checking");
     const controller = new AbortController();
+    checkRequestRef.current = controller;
+    setCodeStatus("checking");
     const deadline = window.setTimeout(() => controller.abort(), VERSION_REQUEST_TIMEOUT_MS);
     try {
       const response = await fetch("/version.json", {
         cache: "no-store",
         signal: controller.signal,
       });
+      if (checkRequestRef.current !== controller) return;
       if (!response.ok) {
         setCodeStatus("error");
         return;
       }
 
       const manifest = (await response.json()) as VersionManifest;
+      if (checkRequestRef.current !== controller) return;
       const latestVersion = manifest.buildVersion?.trim();
       setIsOnline(true);
       setLastCheckedAt(new Date());
@@ -651,13 +642,14 @@ export const SlideshowShellScreen = () => {
         }
       }
     } catch (error) {
+      if (checkRequestRef.current !== controller) return;
       console.error("Slideshow code update check failed", error);
       const online = navigator.onLine;
       setIsOnline(online);
       setCodeStatus(online ? "error" : "offline");
     } finally {
       window.clearTimeout(deadline);
-      checkInFlightRef.current = false;
+      if (checkRequestRef.current === controller) checkRequestRef.current = null;
     }
   }, [attemptRuntimeReload, clearPendingReload]);
 
@@ -695,6 +687,9 @@ export const SlideshowShellScreen = () => {
       handleServiceWorkerControllerChange,
     );
     return () => {
+      const request = checkRequestRef.current;
+      checkRequestRef.current = null;
+      request?.abort();
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("online", handleOnline);
@@ -765,6 +760,15 @@ export const SlideshowShellScreen = () => {
         return;
       }
       if (event.data.type === SLIDESHOW_NAVIGATE_MESSAGE) {
+        // A saved show replaces the child only. The shell retains the last
+        // presented frame and its wake lock throughout the handover.
+        if (event.data.href.startsWith("/slideshow/shell?")) {
+          const url = new URL(event.data.href, window.location.origin);
+          window.history.replaceState(window.history.state, "", url.href);
+          runtimeSearchRef.current = url.search;
+          reloadRuntimeManually();
+          return;
+        }
         navigateTo(event.data.href);
         return;
       }
@@ -849,6 +853,7 @@ export const SlideshowShellScreen = () => {
     return () => window.removeEventListener("message", handleRuntimeMessage);
   }, [
     acquireWakeLock,
+    reloadRuntimeManually,
     clearPendingReload,
     isWakeLockActive,
     isWakeLockSupported,

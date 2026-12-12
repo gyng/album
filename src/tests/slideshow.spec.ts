@@ -579,3 +579,78 @@ test.describe("Slideshow touch mode", () => {
     await dispatchPointer(page, "up", x, y);
   });
 });
+
+test("the history filmstrip jumps back and only exists with the menu open", async ({ page }) => {
+  await gotoHydrated(page, "/slideshow?filter=test-simple&mode=random&remix=0&delay=86400");
+  await waitForSlideshow(page);
+  const image = page.locator(slideshowSlide).first();
+  const first = await image.getAttribute("src");
+  await revealControls(page);
+  await page.locator('button:has-text("Next")').click();
+  await waitForImageChange(page, String(first));
+  const strip = page.locator('[aria-label="Slideshow history"]');
+  await expect(strip.getByRole("button")).toHaveCount(2);
+  await strip.getByRole("button").first().click();
+  await expect(image).toHaveAttribute("src", String(first));
+  await expect(strip.getByRole("button").first()).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: "Hide", exact: true }).click();
+  await expect(strip).toHaveCount(0);
+});
+
+test("presets restore the selection, timing and display, including On this day", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2027-11-06T12:00:00"));
+  await gotoHydrated(
+    page,
+    "/slideshow?mode=random&filter=test-simple&delay=123&clock=1&anniversary=1&remix=0",
+  );
+  await waitForSlideshow(page);
+  await expect(page.locator(slideshowSlide).first()).toHaveAttribute("src", /DSCF0506-2/);
+  await revealControls(page);
+  await expect(page.getByRole("button", { name: "On this day" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByLabel("Preset name").fill("November");
+  await page.getByRole("button", { name: "Save preset" }).click();
+  await expect(page.getByLabel("Saved presets")).toHaveValue("November");
+  await gotoHydrated(page, "/slideshow?mode=weighted&clock=0&delay=240");
+  await waitForSlideshow(page);
+  await revealControls(page);
+  await page.getByLabel("Saved presets").selectOption("November");
+  await page.getByRole("button", { name: "Load preset" }).click();
+  await expect(page).toHaveURL(/anniversary=1/);
+  await waitForSlideshow(page);
+  await revealControls(page);
+  await expect(page.getByRole("button", { name: "Show clock" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(new URL(page.url()).searchParams.get("delay")).toBe("123");
+  expect(new URL(page.url()).searchParams.get("filter")).toBe("test-simple");
+  await page.getByLabel("Saved presets").selectOption("November");
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Delete preset" }).click();
+  await expect(page.getByLabel("Saved presets")).toHaveCount(0);
+});
+
+test("On this day follows the local date after a kiosk resumes", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2027-11-05T12:00:00"));
+  await gotoHydrated(
+    page,
+    "/slideshow?mode=random&filter=test-simple&delay=86400&anniversary=1&remix=0",
+  );
+  await waitForSlideshow(page);
+  await revealControls(page);
+  await expect(page.getByText(/No anniversaries today/)).toBeVisible();
+  for (const [day, filename] of [
+    ["06", /DSCF0506-2/],
+    ["07", /DSCF0593/],
+  ] as const) {
+    await page.clock.setFixedTime(new Date("2027-11-" + day + "T12:00:00"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(page.locator(slideshowSlide).first()).toHaveAttribute("src", filename);
+    await expect(page.getByText(/No anniversaries today/)).toHaveCount(0);
+  }
+});

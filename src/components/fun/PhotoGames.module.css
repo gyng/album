@@ -73,9 +73,6 @@
     background 150ms ease;
 }
 
-.choice:hover:not(:disabled) {
-  border-color: var(--c-accent);
-}
 .choice:disabled {
   opacity: 0.45;
   cursor: default;
@@ -85,6 +82,9 @@
   background: var(--c-selected);
 }
 
+.choice:hover:not(:disabled) {
+  border-color: var(--c-accent);
+}
 .chain {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--size-120), 1fr));
@@ -245,12 +245,6 @@
 }
 .result {
   animation: frameIn 300ms ease-out;
-}
-.choice {
-  transition:
-    transform 150ms ease,
-    border-color 150ms ease,
-    background 150ms ease;
 }
 .choice:active:not(:disabled) {
   transform: scale(0.97);

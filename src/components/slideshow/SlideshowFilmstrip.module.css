@@ -1,0 +1,37 @@
+.strip {
+  position: relative;
+  display: flex;
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--c-surface);
+  border-radius: var(--space-3);
+}
+.slide {
+  flex: none;
+  inline-size: 4.5rem;
+  block-size: 3rem;
+  padding: var(--size-2);
+  border: var(--size-2) solid transparent;
+  border-radius: var(--space-2);
+  cursor: pointer;
+  background: transparent;
+}
+.slide img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: var(--space-1);
+}
+.slide:hover,
+.slide:focus-visible {
+  border-color: var(--c-on-dark);
+}
+.slide[aria-current="true"] {
+  border-color: var(--c-accent);
+}

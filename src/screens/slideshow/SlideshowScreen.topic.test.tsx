@@ -25,6 +25,7 @@ const mockRetryEmbeddings = jest.fn();
 // Capture the cadence hook's onAdvance so a test can fire an app-driven advance
 // (the exact provenance path finding 2 is about) without real timers.
 let cadenceOnAdvance: () => void = () => {};
+const mockScheduleNextChange = jest.fn();
 
 const row = (path: string) => ({ path, exif: "", geocode: "", colors: "" });
 const poolA = row("../albums/test-simple/a.jpg");
@@ -74,7 +75,7 @@ jest.mock("../../components/useSlideshowCadence", () => ({
       time: null,
       isPaused: false,
       togglePaused: jest.fn(),
-      scheduleNextChange: jest.fn(),
+      scheduleNextChange: mockScheduleNextChange,
       alignNextChangeToCadence: jest.fn(),
     };
   },
@@ -216,6 +217,20 @@ describe("SlideshowScreen topic seeding (screen-level)", () => {
       expect(current?.getAttribute("src")).toMatch(/\/(b|c)\.jpg/);
     }
     expect(screen.getByRole("button", { name: /Similar/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps the timer running when no cached photo matches the topic", async () => {
+    render(<SlideshowScreen />);
+    await flush();
+    await act(async () => {
+      await submitTopic("cat");
+    });
+    await flush();
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    mockScheduleNextChange.mockClear();
+    await act(async () => cadenceOnAdvance());
+    expect(screen.getByText("No cached photos match this topic.")).toBeInTheDocument();
+    expect(mockScheduleNextChange).toHaveBeenCalledTimes(1);
   });
 
   it("creates a forced remix from topic matches when image neighbours fall outside the topic", async () => {

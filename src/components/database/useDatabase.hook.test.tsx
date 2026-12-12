@@ -11,6 +11,7 @@ import { createPlatformAdapter } from "../../test/platformTestAdapter";
 import {
   databaseLoaderInternals,
   EMBEDDINGS_DATABASE_URL,
+  refreshDatabasePair,
   SEARCH_DATABASE_URL,
   useDatabase,
   useEmbeddingsDatabase,
@@ -28,6 +29,7 @@ const fakeSqlite3 = {
     DB: jest.fn().mockImplementation(() => ({
       pointer: 1,
       checkRc: jest.fn(),
+      close: jest.fn(),
     })),
   },
   capi: {
@@ -135,6 +137,24 @@ describe("useDatabase", () => {
         cache: "no-store",
       }),
     );
+  });
+
+  it("keeps a replaced database alive until its last mounted reader moves on", async () => {
+    global.fetch = jest.fn().mockResolvedValue(okFetchResponse()) as typeof fetch;
+    const first = renderHook(() => useDatabase());
+    const second = renderHook<ReturnType<typeof useDatabase>, ReturnType<typeof useDatabase>[0]>(
+      (replacement) => useDatabase(replacement),
+      { initialProps: null },
+    );
+    await waitFor(() => expect(second.result.current[0]).not.toBeNull());
+    const old = second.result.current[0] as unknown as { close: jest.Mock };
+    const next = await refreshDatabasePair(SEARCH_DATABASE_URL, EMBEDDINGS_DATABASE_URL, false);
+    second.rerender(next.database);
+    expect(second.result.current[0]).toBe(next.database);
+    expect(first.result.current[0]).toBe(old);
+    expect(old.close).not.toHaveBeenCalled();
+    first.unmount();
+    expect(old.close).toHaveBeenCalledTimes(1);
   });
 
   it("does not initialise the embeddings database while disabled", () => {

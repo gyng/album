@@ -110,6 +110,9 @@ for (const source of ["/", "/album/test-simple"]) {
         .getByRole("link", { name: "Explore", exact: true })
         .click();
       await expect(page).toHaveURL(/\/explore$/);
+      // The URL can change before React replaces the album navigation.
+      // Reading scrollLeft on the detached strip would report zero.
+      await expect(page.getByRole("navigation", { name: "Explore views" })).toBeVisible();
       const outgoing = Number(await page.locator("html").getAttribute("data-outgoing-scroll"));
       const reveal = JSON.parse(
         (await page.locator("html").getAttribute("data-strip-reveal")) ?? "null",
@@ -184,8 +187,10 @@ for (const source of ["/", "/album/test-simple"]) {
           expect(Math.abs(restoredReveal.from - expectedScroll)).toBeLessThanOrEqual(1);
           expect(restoredReveal.behaviour).toBe("smooth");
         } else {
+          const actualScroll = await strip.evaluate((node) => node.scrollLeft);
           expect(
-            Math.abs((await strip.evaluate((node) => node.scrollLeft)) - expectedScroll),
+            Math.abs(actualScroll - expectedScroll),
+            `Strip arriving at ${destination} from ${outgoingScroll}px landed at ${actualScroll}px`,
           ).toBeLessThanOrEqual(1);
         }
         const activeLink = page.getByRole("navigation").first().locator("[aria-current]");

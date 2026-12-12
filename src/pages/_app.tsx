@@ -1,6 +1,7 @@
 import "../styles/globals.css";
 import type { AppProps } from "next/app";
-import { useSyncExternalStore } from "react";
+import { unpackStaticProps } from "../util/staticProps";
+import { useMemo, useSyncExternalStore } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import { AppRuntime } from "../components/AppRuntime";
 import { siteConfig } from "../lib/siteConfig";
@@ -33,10 +34,11 @@ const HostGatedAnalytics = () => {
 };
 
 function MyApp({ Component, pageProps }: AppProps) {
+  const props = useMemo(() => unpackStaticProps(pageProps), [pageProps]);
   return (
     <NextPlatformProvider>
       <AppRuntime telemetry={<HostGatedAnalytics />}>
-        <Component {...pageProps} />
+        <Component {...props} />
       </AppRuntime>
     </NextPlatformProvider>
   );

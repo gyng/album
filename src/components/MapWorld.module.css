@@ -102,13 +102,6 @@
   }
 }
 
-/* Keyboard focus parity for the popup's text links (OpenStreetMap / Google
-   Maps). The default ring is replaced with an explicit visible one. */
-.popup a:focus-visible {
-  outline: solid var(--size-2) var(--c-bg-contrast-light);
-  outline-offset: var(--size-2);
-}
-
 .photoMarkerImage {
   inline-size: var(--size-80);
   block-size: var(--size-80);
@@ -218,6 +211,13 @@
 .contextMenu a:hover,
 .contextMenu a:focus-visible {
   background: var(--c-selected);
+}
+
+/* Keyboard focus parity for the popup's text links (OpenStreetMap / Google
+   Maps). The default ring is replaced with an explicit visible one. */
+.popup a:focus-visible {
+  outline: solid var(--size-2) var(--c-bg-contrast-light);
+  outline-offset: var(--size-2);
 }
 
 .orbiting,

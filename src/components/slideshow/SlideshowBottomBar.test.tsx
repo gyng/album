@@ -25,6 +25,9 @@ jest.mock("../../util/extractExifFromDb", () => ({
   extractRowDate: jest.fn(({ exif }: { exif: string }) =>
     exif.includes("date") ? new Date(2024, 0, 2, 10, 0, 0) : null,
   ),
+  extractRowRelativeTimestamp: jest.fn(({ exif }: { exif: string }) =>
+    exif.includes("date") ? Date.UTC(2024, 0, 2, 2, 0, 0) : null,
+  ),
   extractRowCoords: jest.fn(({ exif }: { exif: string }) =>
     exif.includes("coords1") ? [1, 103] : exif.includes("coords2") ? [2, 104] : null,
   ),
@@ -77,6 +80,7 @@ describe("SlideshowBottomBar", () => {
 
     expect(screen.getAllByText("Kanto, Japan")).toHaveLength(2);
     expect(screen.getAllByText(/recently · January 2024/)).toHaveLength(2);
+    expect(relativeTime).toHaveBeenCalledWith(Date.UTC(2024, 0, 2, 2, 0, 0));
     expect(screen.getAllByText("14:05")).toHaveLength(2);
     expect(screen.getAllByText("Wednesday, 3 January 2024")).toHaveLength(2);
     expect(screen.getAllByText("88% match")).toHaveLength(2);
@@ -123,7 +127,7 @@ describe("SlideshowBottomBar", () => {
           photo("three.jpg", "date", "1.2\n3.4"),
         ]}
         showDetails={false}
-        showMap={false}
+        showMap={true}
         showClock={false}
         timeAware={false}
         detailsAlignment="right"
@@ -139,6 +143,16 @@ describe("SlideshowBottomBar", () => {
     );
     expect(screen.queryByText(/% match/)).toBeNull();
     expect(document.querySelectorAll('[data-count="3"][data-align="right"]')).toHaveLength(2);
+  });
+
+  it("mounts the map only while the inset is enabled", () => {
+    const props = baseProps();
+    const { rerender } = render(<SlideshowBottomBar {...props} showMap={false} />);
+    expect(screen.queryByTestId("slide-map")).toBeNull();
+    rerender(<SlideshowBottomBar {...props} />);
+    expect(screen.getAllByTestId("slide-map")).toHaveLength(1);
+    rerender(<SlideshowBottomBar {...props} showMap={false} />);
+    expect(screen.queryByTestId("slide-map")).toBeNull();
   });
 
   it("does not create a map when the slide has no coordinates", () => {

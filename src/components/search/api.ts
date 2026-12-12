@@ -158,9 +158,10 @@ const attachMediaMetadata = async <T extends { path: string }>(
   }
 
   try {
+    const zoneColumn = searchMetadataColumns(database).has("tz_offset") ? ", tz_offset" : "";
     const result = await exec(
       database,
-      `SELECT path, media_kind, duration_seconds, iso8601, lat_deg, lng_deg FROM metadata
+      `SELECT path, media_kind, duration_seconds, iso8601, lat_deg, lng_deg${zoneColumn} FROM metadata
         WHERE path IN (${rows.map(() => "?").join(", ")})`,
       rows.map((row) => row.path),
     );
@@ -174,17 +175,19 @@ const attachMediaMetadata = async <T extends { path: string }>(
           capturedAtLocal: row[3] as string | null,
           latDeg: row[4] as number | null,
           lngDeg: row[5] as number | null,
+          captureOffset: row[6] as string | null,
         },
       ]),
     );
 
     return rows.map((row) => {
       const media = byPath.get(row.path);
-      if (!media || media.mediaKind !== MEDIA_KIND_VIDEO) {
-        return row;
-      }
+      if (!media) return row;
+      const zone = media.captureOffset ? { captureOffset: media.captureOffset } : null;
+      if (media.mediaKind !== MEDIA_KIND_VIDEO) return zone ? { ...row, ...zone } : row;
       return {
         ...row,
+        ...zone,
         mediaKind: media.mediaKind,
         ...(typeof media.durationSeconds === "number"
           ? { durationSeconds: media.durationSeconds }
@@ -391,7 +394,14 @@ const searchMetadataColumns = (db: Database): Set<string> => {
   const cached = metadataColumnCache.get(db);
   if (cached) return cached;
   const columns = new Set<string>();
-  for (const name of ["aspect_ratio", "orientation", "weather_json", "scene_of", "timeline_json"]) {
+  for (const name of [
+    "aspect_ratio",
+    "orientation",
+    "weather_json",
+    "scene_of",
+    "timeline_json",
+    "tz_offset",
+  ]) {
     try {
       db.exec({
         sql: `SELECT 1 FROM pragma_table_info('metadata') WHERE name = '${name}' LIMIT 1`,
@@ -2026,6 +2036,8 @@ export type RandomPhotoRow = {
   durationSeconds?: number | undefined;
   /** When it was taken, from `metadata`: a clip has no date in its EXIF text. */
   capturedAtLocal?: string | undefined;
+  /** Place-derived UTC offset at capture time. */
+  captureOffset?: string | undefined;
   /** Where it was taken, from `metadata`: a clip has no GPS in its EXIF text. */
   latDeg?: number | undefined;
   lngDeg?: number | undefined;

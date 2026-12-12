@@ -119,3 +119,16 @@ export const unpackExploreStats = (packed: PackedExploreStats): PhotoStats => {
     })),
   };
 };
+
+export type ExploreDetails = {
+  rows: Pick<
+    PackedExploreStats,
+    "strings" | "frameRows" | "colourRows" | "colorFamilyExamples" | "mapPoints"
+  >;
+  visualSameness: import("./computeEmbeddingStats").VisualSamenessStats | null;
+};
+export async function fetchExploreDetails(signal: AbortSignal): Promise<ExploreDetails> {
+  const response = await fetch("/data/explore-details.json", { signal });
+  if (!response.ok) throw new Error("Explore details unavailable");
+  return response.json();
+}

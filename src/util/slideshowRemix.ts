@@ -17,10 +17,8 @@ export type RemixPlan =
     }
   | { kind: "sync"; strategy: RemixStrategy; count: number };
 
-// Decide whether (and how) the next advance should be a remix. `forced` is
-// passed as a VALUE — the caller owns clearing its one-shot forceRemix ref;
-// this function must stay pure. The rollers are injected for determinism in
-// tests (they default, in the component, to the slideshowAmbient ones).
+// The forced choice belongs to this advance alone. Inject the rollers so
+// tests can reproduce the layout and strategy without relying on chance.
 export const decideRemixPlan = (input: {
   allowRemix: boolean;
   forced: boolean;
@@ -102,6 +100,7 @@ export const toSimilarQueueRows = (input: {
   results: ReadonlyArray<RandomPhotoRow>;
   pool: ReadonlyArray<RandomPhotoRow>;
   filter: string | null | undefined;
+  restrictToPool?: boolean;
   recent: ReadonlyArray<string>;
 }): RandomPhotoRow[] => {
   const queued = new Set<string>();
@@ -114,6 +113,7 @@ export const toSimilarQueueRows = (input: {
     if (input.recent.includes(path)) continue;
     queued.add(path);
     const pooled = poolByPath.get(path);
+    if (input.restrictToPool && !pooled) continue;
     if (pooled && path !== candidate.path) {
       rows.push(pooled);
       continue;
@@ -122,6 +122,7 @@ export const toSimilarQueueRows = (input: {
     // so a row rebuilt without them lost its date line and its map. The pool's
     // copy fills in whatever the result did not bring.
     const capturedAtLocal = candidate.capturedAtLocal ?? pooled?.capturedAtLocal;
+    const captureOffset = candidate.captureOffset ?? pooled?.captureOffset;
     const latDeg = candidate.latDeg ?? pooled?.latDeg;
     const lngDeg = candidate.lngDeg ?? pooled?.lngDeg;
     rows.push({
@@ -137,6 +138,7 @@ export const toSimilarQueueRows = (input: {
         ? { durationSeconds: candidate.durationSeconds }
         : {}),
       ...(capturedAtLocal !== undefined ? { capturedAtLocal } : {}),
+      ...(captureOffset !== undefined ? { captureOffset } : {}),
       ...(latDeg !== undefined ? { latDeg } : {}),
       ...(lngDeg !== undefined ? { lngDeg } : {}),
     });

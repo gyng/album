@@ -40,6 +40,7 @@ from PIL import Image, ImageOps
 
 from media_embedding import PIPELINE_VERSION as GEMMA_EMBEDDING_VERSION
 from media_embedding import Gemma2Embedder
+from model_info import embedding_model_info
 
 _MODEL_RUNTIME_AVAILABLE = True
 
@@ -6508,17 +6509,7 @@ def model_info():
     Production uses one shared EmbeddingGemma 2 space for all query modalities.
     Legacy profiles are retained only for reproducing older indexes.
     """
-    print(
-        json.dumps(
-            {
-                "embeddingModelIds": [Gemma2Embedder.MODEL_ID],
-                "embeddingModelId": Gemma2Embedder.MODEL_ID,
-                "embeddingModelRevisions": {
-                    Gemma2Embedder.MODEL_ID: Gemma2Embedder.MODEL_REVISION,
-                },
-            }
-        )
-    )
+    print(json.dumps(embedding_model_info()))
 
 
 def format_mapping(mapping: Mapping[str, str] | None) -> str:

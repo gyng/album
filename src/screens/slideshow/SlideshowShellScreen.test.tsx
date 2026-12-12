@@ -117,6 +117,29 @@ describe("slideshow code shell", () => {
     }
   });
 
+  it("loads a preset in a new child while the shell keeps its lock", () => {
+    global.fetch = jest.fn(pendingVersionResponse);
+    const { unmount } = render(<SlideshowShellScreen />);
+    const prior = screen.getByTitle("Slideshow") as HTMLIFrameElement;
+    const href = "/slideshow/shell?filter=test-simple&anniversary=1&clock=1";
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          origin: window.location.origin,
+          source: prior.contentWindow,
+          data: { type: "snapshots:slideshow-navigate", href },
+        }),
+      );
+    });
+    const frame = screen.getByTitle("Slideshow") as HTMLIFrameElement;
+    expect(frame).not.toBe(prior);
+    expect(frame.src).toContain("filter=test-simple&anniversary=1&clock=1");
+    expect(window.location.search).toContain("anniversary=1");
+    expect(mockNavigateTo).not.toHaveBeenCalled();
+    expect(releaseWakeLock).not.toHaveBeenCalled();
+    unmount();
+  });
+
   it("only replaces the shell on explicit confirmation, retaining runtime settings", async () => {
     global.fetch = jest.fn(pendingVersionResponse);
     const confirm = jest.spyOn(window, "confirm").mockReturnValue(false);

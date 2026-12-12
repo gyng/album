@@ -242,11 +242,6 @@ describe("an outing is not a journey", () => {
   // as much the point for an outing as for a fortnight.
   it("still draws where the afternoon went", () => {
     render(<TripDetail trip={outing()} />);
-    act(() => {
-      const notify = (globalThis as { __observers?: Array<(e: unknown) => void> }).__observers;
-      void notify;
-    });
-
     expect(screen.queryByText(/^Day 1$/)).toBeNull();
   });
 

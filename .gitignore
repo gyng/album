@@ -31,3 +31,4 @@ lens-tagging.log
 
 # Downloaded models, isolated runtimes and raw embedding benchmark artefacts.
 /.cache/embedding-benchmark/
+/.cache/embedding-atlas/

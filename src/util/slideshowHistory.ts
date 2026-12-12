@@ -20,6 +20,10 @@ export type SlideshowHistoryState = {
   index: number;
 };
 
+// A kiosk can advance for weeks. Keep enough history for backtracking while
+// bounding the number of retained slides and the work needed for each advance.
+export const MAX_SLIDESHOW_HISTORY = 256;
+
 export const initialHistoryState = (): SlideshowHistoryState => ({
   history: [],
   index: -1,
@@ -33,7 +37,7 @@ export type HistoryAction =
   // Async vector remix resolved: attach companions + score to the matching slide.
   | {
       type: "patchEntry";
-      seedPath: string;
+      entry: NavigationEntry;
       companions: RandomPhotoRow[];
       vectorScore: number | null;
     }
@@ -50,23 +54,19 @@ export const advanceHistory = (
 ): SlideshowHistoryState => {
   switch (action.type) {
     case "commit": {
-      const history = [...state.history.slice(0, state.index + 1), action.entry];
+      const start = Math.max(0, state.index + 2 - MAX_SLIDESHOW_HISTORY);
+      const history = [...state.history.slice(start, state.index + 1), action.entry];
       return { history, index: history.length - 1 };
     }
     case "goTo": {
       return { ...state, index: action.index };
     }
     case "patchEntry": {
-      // Patch the CURRENT slide (the one the async vector fetch was started
-      // for), validated by seedPath so a resolve that lands after the user has
-      // navigated away is a no-op. Targeting the current index — not the first
-      // path match — keeps the visible slide correct even if the same photo
-      // path happens to occupy another history position.
+      // A repeated photograph and a slide whose remix was cleared both
+      // have the same path as the original request, but are different entries.
       const target = state.index;
       const current = state.history[target];
-      if (target < 0 || current?.seed.path !== action.seedPath) {
-        return state;
-      }
+      if (current !== action.entry) return state;
       const history = state.history.slice();
       history[target] = {
         ...current,

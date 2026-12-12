@@ -506,24 +506,35 @@ describe("SlideshowScreen clip slides", () => {
 
     // One 404 among the companions used to keep the grid from ever showing:
     // the cell was marked loaded but never decoded, and the slide was skipped.
-    it("shows with a broken companion instead of being skipped", async () => {
-      jest.useFakeTimers();
-      const [seedImage, ...companions] = await startGrid(row("../albums/test-simple/d.jpg"));
-      expect(companions.length).toBeGreaterThan(0);
-      const fetchesBefore = mockFetchRandomPhoto.mock.calls.length;
+    it.each(["network", "decode"])(
+      "shows the grid after a companion %s failure",
+      async (failure) => {
+        jest.useFakeTimers();
+        const [seedImage, ...companions] = await startGrid(row("../albums/test-simple/d.jpg"));
+        expect(companions.length).toBeGreaterThan(0);
+        const fetchesBefore = mockFetchRandomPhoto.mock.calls.length;
 
-      fireEvent.load(seedImage!);
-      for (const companion of companions) fireEvent.error(companion);
-      await flush();
-      await act(async () => {
-        jest.advanceTimersByTime(7000);
-      });
-      await flush();
+        fireEvent.load(seedImage!);
+        for (const companion of companions) {
+          if (failure === "network") fireEvent.error(companion);
+          else {
+            Object.defineProperty(companion, "decode", {
+              value: () => Promise.reject(new Error("Undecodable companion")),
+            });
+            fireEvent.load(companion);
+          }
+        }
+        await flush();
+        await act(async () => {
+          jest.advanceTimersByTime(7000);
+        });
+        await flush();
 
-      expect(grid()).not.toBeNull();
-      expect(grid()!.className).not.toMatch(/layerHidden/);
-      expect(mockFetchRandomPhoto.mock.calls.length).toBe(fetchesBefore);
-    });
+        expect(grid()).not.toBeNull();
+        expect(grid()!.className).not.toMatch(/layerHidden/);
+        expect(mockFetchRandomPhoto.mock.calls.length).toBe(fetchesBefore);
+      },
+    );
 
     // The grid is stills by design, so a slow one says nothing about the clip.
     it("passes over a slow grid seeded by a clip instead of blaming the clip", async () => {

@@ -1,5 +1,5 @@
 import { getDegLatLngFromExif } from "./dms2deg";
-import { parseExifLocalDateTime } from "./exifTime";
+import { exifRelativeTimestamp, parseExifLocalDateTime } from "./exifTime";
 
 export const extractGPSFromExifString = (exifString: string): [number, number] | null => {
   if (!exifString) return null;
@@ -126,6 +126,7 @@ export type ExifRow = {
   exif: string;
   /** `metadata.iso8601`: camera-local wall clock, naive ISO. */
   capturedAtLocal?: string | undefined;
+  captureOffset?: string | undefined;
   latDeg?: number | undefined;
   lngDeg?: number | undefined;
 };
@@ -139,6 +140,14 @@ export const extractRowDate = (row: ExifRow): Date | null => {
   if (fromExif) return fromExif;
   const dt = parseExifLocalDateTime(row.capturedAtLocal);
   return dt ? new Date(dt.year, dt.month - 1, dt.day, dt.hour, dt.minute, dt.second) : null;
+};
+
+export const extractRowRelativeTimestamp = (row: ExifRow): number | null => {
+  const original = /^EXIF DateTimeOriginal:[ \t]*(.+)$/m.exec(row.exif)?.[1];
+  const offset = row.captureOffset ?? /^EXIF OffsetTime:[ \t]*(.+)$/m.exec(row.exif)?.[1];
+  return (
+    exifRelativeTimestamp(original, offset) ?? exifRelativeTimestamp(row.capturedAtLocal, offset)
+  );
 };
 
 export const extractRowCoords = (row: ExifRow): [number, number] | null =>

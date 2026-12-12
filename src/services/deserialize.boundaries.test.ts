@@ -396,6 +396,10 @@ describe("search index key mismatch", () => {
     jest.restoreAllMocks();
   });
 
+  it("accepts a partial index under the same album root", async () => {
+    await deserializePhotoBlock(photo("new.jpg"), { dirname: "../albums/new" });
+    expect(warn).not.toHaveBeenCalled();
+  });
   it("reports the mismatch, naming both the missed key and an indexed one", async () => {
     await deserializePhotoBlock(photo("a.jpg"), { dirname: "../photos/kanto" });
 

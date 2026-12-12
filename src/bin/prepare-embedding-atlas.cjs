@@ -8,6 +8,7 @@
 // smallest one this site publishes — so this is a resize of an 800px image and
 // not a decode of a 40-megapixel raw.
 
+const { createHash, randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { atlasFingerprint, atlasManifest, planAtlas } = require("./embeddingAtlas.cjs");
@@ -24,7 +25,50 @@ const FINGERPRINT_FILE = `${OUTPUT_PREFIX}.inputs`;
 
 // Match the browser's centred square crop so sharpening never moves the subject.
 const resizeAtlasCell = (source, cell) =>
-  require("sharp")(source).resize(cell, cell, { fit: "cover", position: "centre" }).toBuffer();
+  require("sharp")(source)
+    .resize(cell, cell, { fit: "cover", position: "centre" })
+    .png()
+    .toBuffer();
+
+// Cache the lossless crop independently of its position on the sheet. A new
+// photograph can shift every slot without changing any existing crop.
+const digest = (bytes) => createHash("sha256").update(bytes).digest();
+const cellCache = (directory, plan, force = false) => {
+  fs.mkdirSync(directory, { recursive: true });
+  const used = new Set();
+  let hits = 0;
+  return {
+    async read(source, file) {
+      const key = digest(atlasFingerprint([source], plan)).toString("hex") + ".cell";
+      used.add(key);
+      const target = path.join(directory, key);
+      if (!force && fs.existsSync(target)) {
+        const bytes = fs.readFileSync(target);
+        const png = bytes.subarray(32);
+        if (digest(png).equals(bytes.subarray(0, 32))) {
+          hits++;
+          return png;
+        }
+      }
+      const png = await resizeAtlasCell(file, plan.cell);
+      const temp = target + ".tmp-" + randomUUID();
+      try {
+        fs.writeFileSync(temp, Buffer.concat([digest(png), png]));
+        fs.renameSync(temp, target);
+      } finally {
+        fs.rmSync(temp, { force: true });
+      }
+      return png;
+    },
+    finish() {
+      for (const key of fs.readdirSync(directory)) {
+        if (/^[a-f0-9]{64}\.cell$/.test(key) && !used.has(key))
+          fs.rmSync(path.join(directory, key), { force: true });
+      }
+      return hits;
+    },
+  };
+};
 
 /**
  * The photographs on disk, keyed the way the search database keys them.
@@ -70,13 +114,11 @@ const run = async (log = console.log, { force = false } = {}) => {
   // This is the single most expensive prepass — fifteen hundred resizes and an
   // AVIF encode, 113 seconds — and on a build that added no photographs it
   // produces a byte-identical sheet. `--force` rebuilds anyway.
-  const fingerprint = atlasFingerprint(
-    photos.map((photo) => {
-      const stats = fs.statSync(photo.file);
-      return { path: photo.path, size: stats.size, mtimeMs: stats.mtimeMs };
-    }),
-    plan,
-  );
+  const sources = photos.map((photo) => {
+    const stats = fs.statSync(photo.file);
+    return { path: photo.path, size: stats.size, mtimeMs: stats.mtimeMs };
+  });
+  const fingerprint = atlasFingerprint(sources, plan);
   const fingerprintPath = path.join(OUTPUT_DIR, FINGERPRINT_FILE);
   const manifestPath = path.join(OUTPUT_DIR, `${OUTPUT_PREFIX}.json`);
   if (!force && fs.existsSync(manifestPath) && fs.existsSync(fingerprintPath)) {
@@ -93,7 +135,11 @@ const run = async (log = console.log, { force = false } = {}) => {
       return { plan, files: null, skipped: true };
     }
   }
-  const byPath = new Map(photos.map((photo) => [photo.path, photo.file]));
+  const byPath = new Map(
+    photos.map((photo, i) => [photo.path, { file: photo.file, source: sources[i] }]),
+  );
+  const cache = cellCache(path.join(__dirname, "../../.cache/embedding-atlas"), plan, force);
+  let incomplete = false;
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
   const files = [];
@@ -101,18 +147,21 @@ const run = async (log = console.log, { force = false } = {}) => {
     const cells = plan.placements.filter((placement) => placement.sheet === sheet);
 
     const composites = [];
-    for (const placement of cells) {
-      const source = byPath.get(placement.path);
-      try {
-        composites.push({
-          input: await resizeAtlasCell(source, plan.cell),
-          left: placement.x,
-          top: placement.y,
-        });
-      } catch (error) {
-        // One unreadable variant is a missing cell, not a failed build.
-        log(`Skipping ${placement.path} in the atlas: ${error.message}`);
-      }
+    for (let start = 0; start < cells.length; start += 4) {
+      const batch = await Promise.all(
+        cells.slice(start, start + 4).map(async (placement) => {
+          const { source, file } = byPath.get(placement.path);
+          try {
+            return { input: await cache.read(source, file), left: placement.x, top: placement.y };
+          } catch (error) {
+            if (error.code && error.code !== "ENOENT") throw error;
+            incomplete = true;
+            log(`Skipping ${placement.path} in the atlas: ${error.message}`);
+            return null;
+          }
+        }),
+      );
+      composites.push(...batch.filter(Boolean));
     }
 
     const name = `${OUTPUT_PREFIX}-${sheet}.avif`;
@@ -132,7 +181,11 @@ const run = async (log = console.log, { force = false } = {}) => {
   }
 
   fs.writeFileSync(manifestPath, `${JSON.stringify(atlasManifest(plan, files))}\n`);
-  fs.writeFileSync(fingerprintPath, fingerprint);
+  if (incomplete) fs.rmSync(fingerprintPath, { force: true });
+  else {
+    fs.writeFileSync(fingerprintPath, fingerprint);
+    log(`Reused ${cache.finish()} of ${photos.length} atlas cells.`);
+  }
 
   const bytes = files.reduce(
     (total, file) => total + fs.statSync(path.join(OUTPUT_DIR, path.basename(file))).size,
@@ -145,7 +198,7 @@ const run = async (log = console.log, { force = false } = {}) => {
   return { plan, files };
 };
 
-module.exports = { findOptimisedPhotos, resizeAtlasCell, run };
+module.exports = { cellCache, findOptimisedPhotos, resizeAtlasCell, run };
 
 /* istanbul ignore next -- direct CLI dispatch */
 if (require.main === module) {

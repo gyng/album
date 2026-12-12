@@ -85,13 +85,6 @@
   border-color: var(--c-border-hover);
 }
 
-.exit:focus-visible,
-.step:focus-visible,
-.current:focus-visible {
-  outline: var(--line-strong) solid var(--c-accent);
-  outline-offset: var(--line-strong);
-}
-
 .thumb {
   display: block;
   inline-size: 100%;
@@ -141,6 +134,13 @@
 .step[aria-current="step"] {
   border-color: var(--c-accent);
   cursor: default;
+}
+
+.exit:focus-visible,
+.step:focus-visible,
+.current:focus-visible {
+  outline: var(--line-strong) solid var(--c-accent);
+  outline-offset: var(--line-strong);
 }
 
 .trailThumb {

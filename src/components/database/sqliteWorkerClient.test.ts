@@ -11,8 +11,13 @@ class FakeWorker {
   constructor() {
     FakeWorker.instances.push(this);
   }
-  addEventListener(type: string, listener: (event: any) => void) {
+  addEventListener(
+    type: string,
+    listener: (event: any) => void,
+    options?: AddEventListenerOptions,
+  ) {
     this.listeners.set(type, listener);
+    options?.signal?.addEventListener("abort", () => this.listeners.delete(type), { once: true });
   }
   reply(data: DatabaseResponse) {
     this.listeners.get("message")?.({ data });
@@ -77,6 +82,28 @@ it("keeps query errors isolated and rejects outstanding work if the worker dies"
   expect(worker.terminate).toHaveBeenCalled();
 });
 
+it("terminates a retired worker, settles pending queries and leaves other generations alone", async () => {
+  const onDead = jest.fn();
+  const older = openWorkerDatabase("/core.sqlite", undefined, undefined, false, onDead);
+  const newer = openWorkerDatabase("/core.sqlite", undefined, undefined, true, onDead);
+  const [oldWorker, newWorker] = FakeWorker.instances;
+  oldWorker!.reply({ type: "ready", metadataColumns: [] });
+  newWorker!.reply({ type: "ready", metadataColumns: [] });
+  const oldDatabase = await older;
+  const oldQuery = executeDatabase(oldDatabase, "SELECT 1", []);
+  const newQuery = executeDatabase(await newer, "SELECT 2", []);
+  oldDatabase.close();
+  oldDatabase.close();
+  newWorker!.reply({ type: "result", id: 1, rows: [[2]] });
+  await expect(oldQuery).rejects.toThrow("generation was closed");
+  await expect(newQuery).resolves.toEqual([[2]]);
+  expect(oldWorker!.terminate).toHaveBeenCalledTimes(1);
+  expect(oldWorker!.listeners.size).toBe(0);
+  expect(newWorker!.terminate).not.toHaveBeenCalled();
+  expect(onDead).not.toHaveBeenCalled();
+  expect(jest.getTimerCount()).toBe(0);
+});
+
 // A handle whose worker has died rejects every query from then on. Its owner
 // has to hear about it, or the handle stays cached until a full reload.
 it("reports a worker that dies after it was ready, and not one that never opened", async () => {
@@ -94,6 +121,21 @@ it("reports a worker that dies after it was ready, and not one that never opened
   FakeWorker.instances[1]!.listeners.get("error")?.({});
   await expect(failing).rejects.toThrow("could not load");
   expect(neverOpened).not.toHaveBeenCalled();
+});
+
+it("does not let queued queries extend a silent worker's deadline", async () => {
+  const onDead = jest.fn();
+  const opening = openWorkerDatabase("/core.sqlite", undefined, undefined, false, onDead);
+  const worker = FakeWorker.instances[0]!;
+  worker.reply({ type: "ready", metadataColumns: [] });
+  const database = await opening;
+  const first = executeDatabase(database, "SELECT 1", []);
+  jest.advanceTimersByTime(59_000);
+  const second = executeDatabase(database, "SELECT 2", []);
+  const results = Promise.allSettled([first, second]);
+  jest.advanceTimersByTime(1_000);
+  expect(onDead).toHaveBeenCalledWith(database);
+  expect((await results).map((result) => result.status)).toEqual(["rejected", "rejected"]);
 });
 
 it("times out silent loads while allowing a download that continues to progress", async () => {

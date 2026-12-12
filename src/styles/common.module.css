@@ -133,12 +133,6 @@
   min-inline-size: calc(var(--m-xl) * 1.5);
 }
 
-.splitButtonMain:hover,
-.splitButtonSub:hover:not(:disabled) {
-  background-color: var(--c-surface-hover);
-  color: var(--c-font);
-}
-
 .splitButtonSub:disabled {
   opacity: 0.5;
   cursor: wait;
@@ -148,6 +142,12 @@
 .splitButtonSub:focus-visible {
   outline: var(--focus-ring);
   outline-offset: calc(var(--focus-offset) * -1);
+}
+
+.splitButtonMain:hover,
+.splitButtonSub:hover:not(:disabled) {
+  background-color: var(--c-surface-hover);
+  color: var(--c-font);
 }
 
 .thumb {
@@ -324,18 +324,18 @@
   table-layout: fixed;
 }
 
-.mediaDetailsTable > table > :is(thead, tbody) > tr > td:first-child {
-  inline-size: 34%;
+.mediaDetailsTable td {
+  padding-block: var(--space-1);
+  padding-inline: 0 var(--m);
+  vertical-align: baseline;
 }
 
 .mediaDetailsTable > table td {
   overflow-wrap: anywhere;
 }
 
-.mediaDetailsTable td {
-  padding-block: var(--space-1);
-  padding-inline: 0 var(--m);
-  vertical-align: baseline;
+.mediaDetailsTable > table > :is(thead, tbody) > tr > td:first-child {
+  inline-size: 34%;
 }
 
 .mediaDetailsViewOriginal {

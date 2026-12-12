@@ -413,10 +413,6 @@
   color: var(--c-white);
 }
 
-.topicForm .topicInput:disabled {
-  opacity: 0.6;
-}
-
 .topicInput::placeholder {
   color: color-mix(in oklch, var(--c-white) 52%, transparent);
 }
@@ -424,6 +420,10 @@
 .topicInput:focus-visible {
   outline: solid var(--size-2) var(--c-white);
   outline-offset: var(--size-2);
+}
+
+.topicForm .topicInput:disabled {
+  opacity: 0.6;
 }
 
 /* Sized to the widest busy label ("Loading embeddings…") so the progress ticks

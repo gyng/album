@@ -66,6 +66,11 @@ export type ExplorePageData = {
   clips: ExploreClipRow[];
 };
 
+export async function loadExploreSummary() {
+  const albums = await getAlbums();
+  return { stats: computePhotoStats(albums), clips: loadExploreClips(albums) };
+}
+
 export const loadExplorePageData = async (): Promise<ExplorePageData> => {
   const albums = await getAlbums();
   const stats = computePhotoStats(albums);

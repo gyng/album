@@ -815,7 +815,7 @@ describe("publish wizard boundary adapters", () => {
     const run = jest.fn(() => Buffer.from('{"embeddingModelId":"model"}'));
     getIndexerModelInfo("/index", run);
     expect(run).toHaveBeenCalledWith(
-      "uv run index.py model-info",
+      "uv run --no-project model_info.py",
       expect.objectContaining({ cwd: "/index", timeout: expect.any(Number) }),
     );
     const [, options] = run.mock.calls[0];

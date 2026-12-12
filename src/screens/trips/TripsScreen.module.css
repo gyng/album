@@ -95,8 +95,8 @@
   transition: opacity var(--t-fast) var(--ease-out);
 }
 
-.anchored:hover .permalink,
-.permalink:focus-visible {
+.permalink:focus-visible,
+.anchored:hover .permalink {
   opacity: 1;
 }
 

@@ -18,13 +18,10 @@ export const fetchWithProgress = async (
     return res;
   }
 
-  const contentLength = res.headers.get("content-length");
-  if (!contentLength) {
-    onProgress(0, { loaded: 0, total: 0 });
-    return res;
-  }
-
-  const total = parseInt(contentLength, 10);
+  // Each chunk resets the worker's inactivity deadline, even when the server
+  // cannot tell us how large the download will be.
+  const length = Number(res.headers.get("content-length"));
+  const total = Number.isSafeInteger(length) && length > 0 ? length : 0;
   let loaded = 0;
 
   const reader = res.body.getReader();
@@ -39,7 +36,7 @@ export const fetchWithProgress = async (
               return;
             }
             loaded += value.byteLength;
-            onProgress((loaded / total) * 100, { loaded, total });
+            onProgress(total ? (loaded / total) * 100 : 0, { loaded, total });
             controller.enqueue(value);
             push();
           })
@@ -65,8 +62,6 @@ const loadRemoteDatabase = async (
   setProgress?: (percent: number, details: { loaded: number; total: number }) => void,
   init?: RequestInit,
 ) => {
-  console.log("Running SQLite3 version", sqlite3.version.libVersion);
-
   const response = await fetchWithProgress(url, setProgress || (() => {}), init, fetchWithDeadline);
 
   const arrayBuffer = await response.arrayBuffer();
@@ -98,7 +93,6 @@ export const initializeSQLite = async (
 ): Promise<Database> => {
   let db: Database | undefined;
   try {
-    console.log("Loading and initializing SQLite3 module...");
     const sqlite3 = await sqlite3InitModule();
     const requestInit = forceRefresh ? { cache: "no-store" as RequestCache } : undefined;
     try {

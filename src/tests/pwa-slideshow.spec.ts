@@ -95,6 +95,11 @@ test("the installed slideshow shell and runtime restart offline with its configu
     await expect(runtime.getByRole("group", { name: "Playback mode" })).toBeVisible({
       timeout: 15_000,
     });
+    await page.goto("/slideshow/diagnostics", { waitUntil: "domcontentloaded" });
+    const offline = page.getByRole("group", { name: "Offline readiness" });
+    await expect(offline).toContainText("Cached");
+    await expect(offline.locator("dd").nth(1)).toHaveText(/^[1-9]\d*$/);
+    await expect(offline.locator("dd").nth(2)).toHaveText(/Modified|Retrieved|Cached/);
   } finally {
     await context.setOffline(false);
   }

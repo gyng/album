@@ -53,6 +53,7 @@ const reducer = (state: UseDatabaseState, action: Action): UseDatabaseState => {
         ...state,
         database: action.database,
         progress: 100,
+        error: null,
       };
     case "load:error":
       return {
@@ -64,11 +65,39 @@ const reducer = (state: UseDatabaseState, action: Action): UseDatabaseState => {
 
 const cachedDatabases = new Map<string, Database>();
 const databasePromises = new Map<string, Promise<Database>>();
+const activeReaders = new WeakMap<Database, number>();
+const deadDatabases = new WeakSet<Database>();
+
+const closeUnusedDatabase = (database: Database): void => {
+  if (!activeReaders.has(database) && !Array.from(cachedDatabases.values()).includes(database)) {
+    database.close?.();
+  }
+};
+
+const replaceCachedDatabase = (url: string, database?: Database) => {
+  const previous = cachedDatabases.get(url);
+  if (database) cachedDatabases.set(url, database);
+  else cachedDatabases.delete(url);
+  if (previous && previous !== database) closeUnusedDatabase(previous);
+};
+
+const retainDatabase = (database: Database): (() => void) => {
+  activeReaders.set(database, (activeReaders.get(database) ?? 0) + 1);
+  return () => {
+    const count = activeReaders.get(database) ?? 0;
+    if (count > 1) activeReaders.set(database, count - 1);
+    else {
+      activeReaders.delete(database);
+      closeUnusedDatabase(database);
+    }
+  };
+};
 
 // A handle whose worker died rejects every query. Dropped from the cache, the
 // next load opens a fresh worker instead of handing the dead one back until
 // the page is reloaded.
 const evictDatabase = (database: Database): void => {
+  deadDatabases.add(database);
   for (const [url, cached] of cachedDatabases) {
     if (cached !== database) continue;
     cachedDatabases.delete(url);
@@ -128,7 +157,10 @@ const getDatabase = (
   const databasePromise = initializeSQLite(url, fallbackUrl, setProgress, forceRefresh)
     .then((database) => {
       if (databasePromises.get(url) === databasePromise) {
-        cachedDatabases.set(url, database);
+        databasePromises.delete(url);
+        replaceCachedDatabase(url, database);
+      } else {
+        closeUnusedDatabase(database);
       }
       return database;
     })
@@ -152,23 +184,42 @@ export const refreshDatabasePair = async (
   embeddingsUrl: string,
   includeEmbeddings: boolean,
 ): Promise<DatabasePair> => {
-  if (!includeEmbeddings) {
-    cachedDatabases.delete(embeddingsUrl);
-    databasePromises.delete(embeddingsUrl);
-  }
-  const [database, embeddingsDatabase] = await Promise.all([
-    getDatabase(coreUrl, undefined, undefined, true),
-    includeEmbeddings ? getDatabase(embeddingsUrl, coreUrl, undefined, true) : null,
+  const [core, vectors] = await Promise.allSettled([
+    initializeSQLite(coreUrl, undefined, undefined, true),
+    includeEmbeddings && embeddingsUrl !== coreUrl
+      ? initializeSQLite(embeddingsUrl, coreUrl, undefined, true)
+      : null,
   ]);
-  return { database, embeddingsDatabase };
+  if (core.status === "rejected") {
+    if (vectors.status === "fulfilled" && vectors.value) closeUnusedDatabase(vectors.value);
+    throw core.reason;
+  }
+  if (vectors.status === "rejected") {
+    closeUnusedDatabase(core.value);
+    throw vectors.reason;
+  }
+  if (deadDatabases.has(core.value) || (vectors.value && deadDatabases.has(vectors.value))) {
+    closeUnusedDatabase(core.value);
+    if (vectors.value) closeUnusedDatabase(vectors.value);
+    throw new Error("A catalogue database stopped responding during refresh");
+  }
+  databasePromises.delete(coreUrl);
+  databasePromises.delete(embeddingsUrl);
+  replaceCachedDatabase(coreUrl, core.value);
+  if (embeddingsUrl !== coreUrl) replaceCachedDatabase(embeddingsUrl, vectors.value ?? undefined);
+  return {
+    database: core.value,
+    embeddingsDatabase: includeEmbeddings && embeddingsUrl === coreUrl ? core.value : vectors.value,
+  };
 };
 
 const useSqliteDatabase = (
   url: string,
-  options?: { enabled?: boolean; fallbackUrl?: string },
+  options?: { enabled?: boolean; fallbackUrl?: string; replacement?: Database | null },
 ): [Database | null, number, ProgressDetails, Error | null, (forceRefresh?: boolean) => void] => {
   const enabled = options?.enabled ?? true;
   const fallbackUrl = options?.fallbackUrl;
+  const replacement = options?.replacement ?? null;
   const [{ database, progress, progressDetails, error }, dispatch] = useReducer(
     reducer,
     initialState,
@@ -176,7 +227,16 @@ const useSqliteDatabase = (
   const [retryCount, setRetryCount] = useState(0);
   const forceRefreshRef = useRef(false);
 
+  const activeDatabase = replacement ?? database;
   useEffect(() => {
+    if (activeDatabase) return retainDatabase(activeDatabase);
+  }, [activeDatabase]);
+
+  useEffect(() => {
+    if (replacement) {
+      dispatch({ type: "load:success", database: replacement });
+      return;
+    }
     if (!enabled) {
       return;
     }
@@ -199,12 +259,11 @@ const useSqliteDatabase = (
       },
       forceRefresh,
     )
-      .then((db) => {
-        if (isCancelled) {
-          return;
-        }
-
-        dispatch({ type: "load:success", database: db });
+      .then(async () => {
+        if (isCancelled) return;
+        // A catalogue refresh may have superseded this load while it was in flight.
+        const current = cachedDatabases.get(url) ?? (await getDatabase(url, fallbackUrl));
+        if (!isCancelled) dispatch({ type: "load:success", database: current });
       })
       .catch((err) => {
         if (isCancelled) {
@@ -221,25 +280,26 @@ const useSqliteDatabase = (
     return () => {
       isCancelled = true;
     };
-  }, [enabled, fallbackUrl, retryCount, url]);
+  }, [enabled, fallbackUrl, replacement, retryCount, url]);
 
   const retry = useCallback((forceRefresh = false) => {
     forceRefreshRef.current = forceRefresh;
     setRetryCount((c) => c + 1);
   }, []);
 
-  return [database, progress, progressDetails, error, retry];
+  return [activeDatabase, progress, progressDetails, error, retry];
 };
 
-export const useDatabase = () => {
+export const useDatabase = (replacement: Database | null = null) => {
   const { searchDatabaseUrl } = usePublicConfig();
-  return useSqliteDatabase(searchDatabaseUrl);
+  return useSqliteDatabase(searchDatabaseUrl, { replacement });
 };
 
-export const useEmbeddingsDatabase = (enabled = true) => {
+export const useEmbeddingsDatabase = (enabled = true, replacement: Database | null = null) => {
   const { searchDatabaseUrl, searchEmbeddingsDatabaseUrl } = usePublicConfig();
   return useSqliteDatabase(searchEmbeddingsDatabaseUrl, {
     enabled,
     fallbackUrl: searchDatabaseUrl,
+    replacement,
   });
 };

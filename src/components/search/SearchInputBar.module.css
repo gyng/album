@@ -15,17 +15,17 @@
   cursor: wait;
 }
 
+.secondaryAction:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--size-2);
+}
+
 .secondaryAction:not(:disabled):hover {
   background-color: var(--c-surface-hover);
 }
 
 .secondaryAction:not(:disabled):active {
   background-color: var(--c-surface-hover);
-}
-
-.secondaryAction:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--size-2);
 }
 
 .searchInput {

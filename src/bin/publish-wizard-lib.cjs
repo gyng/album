@@ -1065,11 +1065,9 @@ const buildDeletedAlbumReports = ({ indexedPhotoPaths, onDiskAlbumNames }) => {
 
 const getIndexerModelInfo = (indexDir, run, warn) => {
   try {
-    // A cold `uv run` (first invocation, fresh venv resolution) can take longer
-    // than 10s; a false timeout here silently disables the embedding
-    // model-change safety check below, so give it more room while keeping a
-    // hard cap.
-    const output = run("uv run index.py model-info", { cwd: indexDir, timeout: 30000 });
+    // Share the indexer's model-info payload without importing the inference
+    // stack or syncing the indexer's environment during a deployment.
+    const output = run("uv run --no-project model_info.py", { cwd: indexDir, timeout: 30000 });
     const lines = output
       .toString()
       .split(/\r?\n/)

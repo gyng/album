@@ -2,10 +2,25 @@
  * @jest-environment node
  */
 
+import fs from "node:fs";
 import { deserializeContentBlock, deserializeInternals } from "./deserialize";
 import { serializeContentBlock, serializePhotoBlock } from "./serialize";
 import { getOriginalVideoTechnicalData } from "./video";
 import { Content, PhotoBlock, SerializedContent } from "./types";
+
+// Build preparation removes orphaned albums, including the fixture album.
+// Replace only the public root so the real encoder still produces the URLs
+// under test, even when a build is running alongside Jest.
+const mockPublicRoot = fs.mkdtempSync(".serialization-");
+afterAll(() => fs.rmSync(mockPublicRoot, { recursive: true, force: true }));
+jest.mock("./photo", () => {
+  const photo = jest.requireActual<typeof import("./photo")>("./photo");
+  return {
+    ...photo,
+    optimiseImages: (source: string, directory: string) =>
+      photo.optimiseImages(source, directory.replace(/^public\//, `${mockPublicRoot}/`)),
+  };
+});
 
 jest.mock("./video", () => ({
   optimiseVideo: jest.fn(async () => ({
@@ -204,8 +219,6 @@ describe("serialization", () => {
 
     const expected: Content = fullyDeserializedContent;
     expect(actual).toEqual(expected);
-    // First run will optimise images: avif optimisation takes a while
-    // We keep optimised images in .resized_iamges
   }, 60000);
 
   it("falls back to original video date when local video date is missing", async () => {

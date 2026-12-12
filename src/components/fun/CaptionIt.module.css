@@ -17,10 +17,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.layoutStacked .form {
-  max-inline-size: 40rem;
-}
-
 @media (max-width: 720px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
@@ -32,6 +28,10 @@
   align-content: start;
   gap: var(--space-3);
   min-inline-size: 0;
+}
+
+.layoutStacked .form {
+  max-inline-size: 40rem;
 }
 
 .label {

@@ -138,35 +138,10 @@
   transition: opacity var(--t-fast) var(--ease-out);
 }
 
-.breadcrumbItem:hover .breadcrumbRemoveButton,
-.breadcrumbItem:focus-within .breadcrumbRemoveButton {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-@media (hover: none), (pointer: coarse) {
-  .breadcrumbRemoveButton,
-  .modeSourceItem .breadcrumbRemoveButton,
-  .modeSourceSlideshowButton {
-    opacity: 1;
-    pointer-events: auto;
-    inline-size: var(--tap-target);
-    block-size: var(--tap-target);
-  }
-}
-
 .modeSourceItem {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
-}
-
-.modeSourceItem:hover .breadcrumbRemoveButton,
-.modeSourceItem:focus-within .breadcrumbRemoveButton,
-.modeSourceItem:hover .modeSourceSlideshowButton,
-.modeSourceItem:focus-within .modeSourceSlideshowButton {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 .modeSourceSlideshowButton {
@@ -194,6 +169,31 @@
 
 .breadcrumbRemoveButton:focus-visible {
   outline: var(--focus-ring);
+}
+
+.breadcrumbItem:hover .breadcrumbRemoveButton,
+.breadcrumbItem:focus-within .breadcrumbRemoveButton {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modeSourceItem:hover .breadcrumbRemoveButton,
+.modeSourceItem:focus-within .breadcrumbRemoveButton,
+.modeSourceItem:hover .modeSourceSlideshowButton,
+.modeSourceItem:focus-within .modeSourceSlideshowButton {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .breadcrumbRemoveButton,
+  .modeSourceItem .breadcrumbRemoveButton,
+  .modeSourceSlideshowButton {
+    opacity: 1;
+    pointer-events: auto;
+    inline-size: var(--tap-target);
+    block-size: var(--tap-target);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

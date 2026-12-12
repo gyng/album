@@ -24,3 +24,31 @@ it("keeps the central crop used by high-resolution cloud photographs", async () 
     expect([...data.subarray(offset, offset + 3)]).toEqual([0, 180, 0]);
   }
 });
+
+it("reuses unchanged crops, repairs corrupt cells and prunes old revisions", async () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const { cellCache } = require("./prepare-embedding-atlas.cjs");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "atlas-"));
+  try {
+    const plan = { cell: 48, sheet: 2048 };
+    const photo = { path: "a", mtimeMs: 1, size: 42 };
+    const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "red" } })
+      .png()
+      .toBuffer();
+    const first = await cellCache(dir, plan).read(photo, png);
+    const warm = cellCache(dir, plan);
+    expect(await warm.read(photo, null)).toEqual(first);
+    expect(warm.finish()).toBe(1);
+    fs.writeFileSync(path.join(dir, fs.readdirSync(dir)[0]), "broken");
+    const repair = cellCache(dir, plan);
+    expect(await repair.read(photo, png)).toEqual(first);
+    expect(repair.finish()).toBe(0);
+    const changed = cellCache(dir, plan);
+    await changed.read({ ...photo, mtimeMs: 2 }, png);
+    expect(changed.finish()).toBe(0);
+    expect(fs.readdirSync(dir)).toHaveLength(1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

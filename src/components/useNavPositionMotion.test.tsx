@@ -289,8 +289,10 @@ it("preserves the link strip's scroll position across a route change", () => {
   });
   const first = render(<Harness layout="regular" />);
   first.container.querySelector<HTMLElement>('[data-region="left"]')!.scrollLeft = 96;
-  first.unmount();
+  // During Back the outgoing screen can render once at the destination URL.
   history.replaceState(null, "", "/nav-strip-after");
+  first.rerender(<Harness layout="regular" />);
+  first.unmount();
   const next = render(<Harness layout="regular" />);
   expect(next.container.querySelector<HTMLElement>('[data-region="left"]')!.scrollLeft).toBe(96);
   next.unmount();

@@ -3,7 +3,24 @@ import {
   extractGPSFromExifString,
   extractRowCoords,
   extractRowDate,
+  extractRowRelativeTimestamp,
 } from "./extractExifFromDb";
+
+it("uses the capture zone for elapsed time while preserving the displayed wall clock", () => {
+  const exif = "EXIF DateTimeOriginal: 2024:03:22 18:30:05\nEXIF OffsetTime: +09:00";
+  expect(extractRowRelativeTimestamp({ exif })).toBe(Date.UTC(2024, 2, 22, 9, 30, 5));
+  expect(extractRowRelativeTimestamp({ exif, captureOffset: "+08:00" })).toBe(
+    Date.UTC(2024, 2, 22, 10, 30, 5),
+  );
+  expect(extractRowDate({ exif, captureOffset: "+08:00" })?.getHours()).toBe(18);
+  expect(
+    extractRowRelativeTimestamp({
+      exif: "",
+      capturedAtLocal: "2024-03-22T18:30:05",
+      captureOffset: "+08:00",
+    }),
+  ).toBe(Date.UTC(2024, 2, 22, 10, 30, 5));
+});
 
 const gpsExif = (latitude: string, longitude: string, latRef = "N", lngRef = "E") =>
   [

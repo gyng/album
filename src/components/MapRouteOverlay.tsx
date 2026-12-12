@@ -54,7 +54,8 @@ const useMapOverlayVersion = () => {
     };
   }, [map]);
 
-  return { map, version };
+  // The map object is mutable. Give each camera change a new projection identity.
+  return React.useMemo(() => ({ map, version }), [map, version]);
 };
 
 export const MapRouteOverlay = ({
@@ -70,11 +71,11 @@ export const MapRouteOverlay = ({
   showSpeedLabels: boolean;
   ghostRoutePoints: RoutePoint[] | null;
 }) => {
-  const { map, version } = useMapOverlayVersion();
+  const view = useMapOverlayVersion();
+  const { map } = view;
 
   const projectedSegments = React.useMemo(() => {
-    void version;
-
+    const { map } = view;
     if (!map || !routePoints || routePoints.length < 2) {
       return [];
     }
@@ -84,7 +85,7 @@ export const MapRouteOverlay = ({
       ([lng, lat]) => map.project({ lng, lat }),
       getPointColor,
     );
-  }, [getPointColor, map, routePoints, version]);
+  }, [getPointColor, routePoints, view]);
 
   const routeGradient = React.useMemo(() => {
     if (!routePoints || routePoints.length < 2 || projectedSegments.length === 0) {
@@ -110,8 +111,7 @@ export const MapRouteOverlay = ({
   }, [getPointColor, projectedSegments, routePoints]);
 
   const routeViewport = React.useMemo(() => {
-    void version;
-
+    const { map } = view;
     if (!map) {
       return { width: 0, height: 0 };
     }
@@ -121,7 +121,7 @@ export const MapRouteOverlay = ({
       width: container.clientWidth,
       height: container.clientHeight,
     };
-  }, [map, version]);
+  }, [view]);
 
   const visibleProjectedSegments = React.useMemo(
     () => clipRouteSegmentsToViewport(projectedSegments, routeViewport),
@@ -129,14 +129,13 @@ export const MapRouteOverlay = ({
   );
 
   const projectedGhostPath = React.useMemo(() => {
-    void version;
-
+    const { map } = view;
     if (!map || !ghostRoutePoints || ghostRoutePoints.length < 2) {
       return null;
     }
 
     return projectGhostRoutePath(ghostRoutePoints, ([lng, lat]) => map.project({ lng, lat }));
-  }, [ghostRoutePoints, map, version]);
+  }, [ghostRoutePoints, view]);
 
   const preferredLabelSegmentIds = React.useMemo(
     () => selectPreferredLabelSegmentIds(visibleProjectedSegments),

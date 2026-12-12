@@ -594,6 +594,19 @@ describe("SlideshowScreen touch gestures (screen-level)", () => {
     expect(outgoing.style.transform).toBe("");
   });
 
+  it("centres the photo again when a swipe stays on the only photo in the pool", async () => {
+    mockFetchSlideshowPhotos.mockResolvedValue([poolA]);
+    render(<SlideshowScreen />);
+    await flush();
+    const image = slideImage();
+    pointer(image, "pointerdown", touchAt(300, 300));
+    pointer(image, "pointermove", touchAt(240, 300));
+    pointer(image, "pointerup", touchAt(240, 300));
+    await flush();
+    expect(slideImage()).toBe(image);
+    expect(image.style.transform).toBe("translateX(0px)");
+  });
+
   it("drags the top layer with a committed horizontal swipe and settles it on release", async () => {
     render(<SlideshowScreen />);
     await flush();

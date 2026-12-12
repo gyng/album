@@ -1,3 +1,7 @@
+import { anniversaryPhotos } from "../../util/slideshowAnniversary";
+import { SlideshowPresets } from "../../components/slideshow/SlideshowPresets";
+import { presetQuery } from "../../util/slideshowPresets";
+import { SlideshowFilmstrip } from "../../components/slideshow/SlideshowFilmstrip";
 import { Icon } from "../../components/ui/Icon";
 import { AppLink as Link } from "../../components/platform";
 import React, { useEffect, useCallback } from "react";
@@ -56,7 +60,6 @@ import {
 import {
   decideRemixCompanionCount,
   pickRemixCompanions,
-  RemixStrategy,
   rollRemixLayoutCount,
   rollRemixStrategy,
   timeAwareShufflePhotos,
@@ -77,6 +80,7 @@ import {
   slideKeyOf,
 } from "../../util/slideshowCrossfade";
 import {
+  type NavigationEntry,
   advanceHistory,
   canGoBack,
   currentEntry,
@@ -92,6 +96,8 @@ import {
   type DragPeek,
 } from "../../components/slideshow/SlideshowDragPreview";
 import { decideBuildUpdate, decideDbUpdateAction } from "../../util/kioskRefresh";
+import { fetchWithDeadline } from "../../util/fetchWithDeadline";
+import { copyToClipboard } from "../../util/copyToClipboard";
 import {
   decideRemixPlan,
   mapVectorRemixResult,
@@ -315,24 +321,35 @@ export const Slideshow: React.FC<{
     (typeof window !== "undefined" &&
       window.parent !== window &&
       new URLSearchParams(window.location.search).get("shell") === "1");
-  const databaseState = useDatabase();
-  const [loadedDatabase, progress] = databaseState;
   const [refreshedCatalogue, setRefreshedCatalogue] = React.useState<DatabasePair | null>(null);
+  const databaseState = useDatabase(refreshedCatalogue?.database);
+  const [loadedDatabase, progress] = databaseState;
   const database = refreshedCatalogue?.database ?? loadedDatabase;
+  const hasDatabase = database !== null;
+  const {
+    ref: wakeLockRef,
+    isSupported: isWakeLockSupported,
+    isActive: isWakeLockActive,
+    acquire: tryAcquireWakeLock,
+  } = useWakeLock(!!props.disabled || delegateShellLifecycleImmediately);
+  const [searchDbVersion, setSearchDbVersion] = React.useState<SearchDbVersion | null>(null);
+  const [isCheckingSearchDbVersion, setIsCheckingSearchDbVersion] = React.useState(false);
   const refreshVectorsRef = React.useRef(false);
   const dbCheckInFlightRef = React.useRef(false);
+  const dbCheckControllerRef = React.useRef<AbortController | null>(null);
   const catalogueMountedRef = React.useRef(true);
   useEffect(() => {
     catalogueMountedRef.current = true;
     return () => {
       catalogueMountedRef.current = false;
+      dbCheckControllerRef.current?.abort();
     };
   }, []);
   const databaseError = databaseState[3];
   const buildVersionRef = React.useRef<string>(BUILD_VERSION);
   // When this document started playing, used as the session age when no shell
   // is hosting it (the shell's own start wins when there is one).
-  const runtimeStartedAtRef = React.useRef(Date.now());
+  const [runtimeStartedAt] = React.useState(Date.now);
   // Tracks the search DB's Last-Modified / ETag so we can detect a
   // re-indexed DB without a full page reload. Initialised to null and seeded
   // by the first successful HEAD response so the *first* poll never triggers
@@ -349,9 +366,7 @@ export const Slideshow: React.FC<{
   const filterRef = React.useRef<string | undefined>(undefined);
   const initialPhotoPathRef = React.useRef<string | null>(null);
   const randomSimilarRequestedRef = React.useRef(false);
-  const similarSeedPathRef = React.useRef<string | null>(null);
-  const similarQueueRef = React.useRef<RandomPhotoRow[]>([]);
-  const similarQueueIndexRef = React.useRef<number>(-1);
+  const pendingAdvanceRef = React.useRef<symbol | null>(null);
   const similarQueueLastPathRef = React.useRef<string | undefined>(undefined);
   // Topic seeding state. `topic` drives the toolbar chip; the snapshot ref
   // remembers the pre-topic mode so a dismiss restores it exactly.
@@ -410,20 +425,30 @@ export const Slideshow: React.FC<{
       return;
     }
 
+    const lifetime = new AbortController();
+    let checking = false;
     const checkForNewBuild = async () => {
+      if (checking) return;
+      checking = true;
       try {
-        const response = await fetch("/version.json", {
+        const response = await fetchWithDeadline("/version.json", {
           cache: "no-store",
+          signal: lifetime.signal,
         });
         if (!response.ok) {
           return;
         }
         const manifest = (await response.json()) as VersionManifest;
-        if (decideBuildUpdate(manifest.buildVersion, buildVersionRef.current)) {
+        if (
+          !lifetime.signal.aborted &&
+          decideBuildUpdate(manifest.buildVersion, buildVersionRef.current)
+        ) {
           reloadCurrentPage();
         }
       } catch (error) {
-        console.error(error);
+        if (!lifetime.signal.aborted) console.error(error);
+      } finally {
+        checking = false;
       }
     };
 
@@ -445,6 +470,7 @@ export const Slideshow: React.FC<{
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("online", handleOnline);
     return () => {
+      lifetime.abort();
       clearInterval(id);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("online", handleOnline);
@@ -469,19 +495,16 @@ export const Slideshow: React.FC<{
       reloadCurrentPage();
     }, FALLBACK_RELOAD_MS);
     return () => clearInterval(id);
-    // wakeLockRef (from useWakeLock, declared below) and
-    // isFullscreenActiveRef are stable refs read lazily inside the interval —
-    // not reactive dependencies.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [delegateShellLifecycleImmediately]);
+  }, [delegateShellLifecycleImmediately, wakeLockRef]);
 
   const checkForDbUpdates = useCallback(async () => {
-    if (!database || dbCheckInFlightRef.current) {
+    if (!hasDatabase || dbCheckInFlightRef.current) {
       return;
     }
     dbCheckInFlightRef.current = true;
     setIsCheckingSearchDbVersion(true);
     const controller = new AbortController();
+    dbCheckControllerRef.current = controller;
     const deadline = window.setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetch(searchDatabaseUrl, {
@@ -489,7 +512,7 @@ export const Slideshow: React.FC<{
         cache: "no-store",
         signal: controller.signal,
       });
-      if (!response.ok) {
+      if (!response.ok || !catalogueMountedRef.current) {
         return;
       }
 
@@ -526,20 +549,21 @@ export const Slideshow: React.FC<{
       );
       if (catalogueMountedRef.current) setRefreshedCatalogue(catalogue);
     } catch (error) {
-      console.error("DB update check failed", error);
+      if (catalogueMountedRef.current) console.error("DB update check failed", error);
     } finally {
       window.clearTimeout(deadline);
+      dbCheckControllerRef.current = null;
       dbCheckInFlightRef.current = false;
       if (catalogueMountedRef.current) setIsCheckingSearchDbVersion(false);
     }
-  }, [database, searchDatabaseUrl, searchEmbeddingsDatabaseUrl]);
+  }, [hasDatabase, searchDatabaseUrl, searchEmbeddingsDatabaseUrl]);
 
   // Periodically HEAD-poll the search DB to notice when it has been
   // re-indexed without a full page rebuild (e.g. the user updates the photo
   // pool between deploys). On change, reload the SQLite database and photo
   // pool in place so fullscreen/wake-lock sessions survive data-only updates.
   useEffect(() => {
-    if (!database) {
+    if (!hasDatabase) {
       return;
     }
 
@@ -560,7 +584,7 @@ export const Slideshow: React.FC<{
       clearInterval(id);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [checkForDbUpdates, database]);
+  }, [checkForDbUpdates, hasDatabase]);
 
   // Promote a pending in-place-refresh version once the reloaded database has
   // actually landed (its object identity changes). Tying the "seen this
@@ -587,7 +611,9 @@ export const Slideshow: React.FC<{
   // closures (kept current each render). Dispatches drive re-render; reads use
   // the ref so the imperative advance logic always sees the latest state.
   const historyStateRef = React.useRef(historyState);
-  historyStateRef.current = historyState;
+  useSafeLayoutEffect(() => {
+    historyStateRef.current = historyState;
+  }, [historyState]);
 
   const currentSlide = currentEntry(historyState);
   const currentPhotoPath = currentSlide?.seed ?? null;
@@ -616,6 +642,13 @@ export const Slideshow: React.FC<{
   const randomQueueStateRef = React.useRef<RandomQueueState>(createRandomQueueState());
   const [slideshowError, setSlideshowError] = React.useState<string | null>(null);
   const [copiedPhotoLink, setCopiedPhotoLink] = React.useState(false);
+  const copiedPhotoTimerRef = React.useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (copiedPhotoTimerRef.current !== null) window.clearTimeout(copiedPhotoTimerRef.current);
+    },
+    [],
+  );
 
   const [timeDelay, setTimeDelay] = useLocalStorage("slideshow-timedelay", 900000, {
     initializeWithValue: false,
@@ -644,6 +677,10 @@ export const Slideshow: React.FC<{
   const [remixEnabled, setRemixEnabled] = useLocalStorage("slideshow-remix", true, {
     initializeWithValue: false,
   });
+  const remixEnabledRef = React.useRef(remixEnabled);
+  useSafeLayoutEffect(() => {
+    remixEnabledRef.current = remixEnabled;
+  }, [remixEnabled]);
   // Clip playback. A clip's row in the pool is its poster frame like any other
   // photo; these four decide what its slide does with it. Clips play by
   // default, muted — an unmuted autoplay is refused by every modern browser
@@ -666,12 +703,6 @@ export const Slideshow: React.FC<{
   // defined with the playback code far below; the key handler reaches it here.
   const toggleClipSoundRef = React.useRef<() => void>(() => {});
   const [poolStats, setPoolStats] = React.useState<PoolStats>(EMPTY_POOL_STATS);
-  const [searchDbVersion, setSearchDbVersion] = React.useState<SearchDbVersion | null>(null);
-  const [isCheckingSearchDbVersion, setIsCheckingSearchDbVersion] = React.useState(false);
-  // When set, the next forward-advance ignores the dice roll and forces a
-  // remix. Used by the dedicated "Remix now" action button so users can
-  // trigger a remix on demand instead of waiting for the dice.
-  const forceRemixRef = React.useRef(false);
   // Kiosk-extreme timing cadences (3h, 12h, 24h) are kept available but hidden
   // by default behind a "More" disclosure. Persisted so power users don't have
   // to re-expand them every session.
@@ -685,12 +716,29 @@ export const Slideshow: React.FC<{
   // enough that it still feels like a surprise rather than a pattern.
   const REMIX_PROBABILITY = 0.05;
 
-  const [imageLoaded, setImageLoaded] = React.useState<boolean>(false);
   // The cross-fade is a keyed STACK of slide layers (see util/slideshowCrossfade):
   // the newest layer fades in once decoded while older layers fade out, each a
   // stable keyed element so advancing mid-fade reverses smoothly (no flash).
   const [layers, setLayers] = React.useState<CrossfadeLayer[]>([]);
 
+  const layersRef = React.useRef(layers);
+  useSafeLayoutEffect(() => {
+    layersRef.current = layers;
+  }, [layers]);
+  const [anniversary, setAnniversary] = React.useState(false);
+  const [noAnniversaries, setNoAnniversaries] = React.useState(false);
+  const [day, setDay] = React.useState(() => new Date().toDateString());
+  useEffect(() => {
+    if (!anniversary) return;
+    const check = () => setDay(new Date().toDateString());
+    check();
+    const timer = window.setInterval(check, 60000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [anniversary]);
   const [filter, setFilter] = React.useState<string | undefined>(undefined);
   // Mirror the filter state into the ref consumed by the DB-update poll
   // (declared earlier in the component than `filter` is).
@@ -711,7 +759,9 @@ export const Slideshow: React.FC<{
   // Synchronous mirror for reads inside the async topic seed, whose snapshot
   // must capture the mode at seed time without recreating the callback.
   const slideshowModeRef = React.useRef(slideshowMode);
-  slideshowModeRef.current = slideshowMode;
+  useSafeLayoutEffect(() => {
+    slideshowModeRef.current = slideshowMode;
+  }, [slideshowMode]);
   // When true, every new "next change at" snaps to the next aligned wall-clock
   // boundary (e.g. every :00/:15/:30/:45 for a 15-minute cadence), so the
   // slideshow stays in sync with the clock across days. Default on.
@@ -736,17 +786,6 @@ export const Slideshow: React.FC<{
   } = useControlsAutoHide();
   const [isFullscreenSupported, setIsFullscreenSupported] = React.useState(false);
   const [isFullscreenActive, setIsFullscreenActive] = React.useState(false);
-  // Screen wake-lock lifecycle (acquire on load/resume, release on
-  // unmount/disable) lives in a dedicated hook. Destructured to the same local
-  // names the rest of this component already used, so consumers — the kiosk
-  // DB-update poll, the fallback reload, the touch handlers and the toolbar
-  // button — are unchanged.
-  const {
-    ref: wakeLockRef,
-    isSupported: isWakeLockSupported,
-    isActive: isWakeLockActive,
-    acquire: tryAcquireWakeLock,
-  } = useWakeLock(!!props.disabled || delegateShellLifecycleImmediately);
   const isSessionWakeLockSupported = props.managedCodeReload
     ? (props.shellWakeLock?.isSupported ?? false)
     : isWakeLockSupported;
@@ -840,20 +879,26 @@ export const Slideshow: React.FC<{
   // lazily after the first vector roll meant the first ~37% of remixes
   // silently fell through to the next-priority sync strategy (same-album),
   // which dominated the badge in practice.
-  const embeddingsEnabled = shouldEnableTopicEmbeddings({
-    mode: slideshowMode,
-    remixEnabled,
-    activeTopic: topic,
-    topicPending: topicBusy || topicAwaitingEmbeddings,
-    initialTopicPending: pendingInitialTopic !== null,
-  });
+  const embeddingsEnabled =
+    hasParsedInitialUrl &&
+    shouldEnableTopicEmbeddings({
+      mode: slideshowMode,
+      remixEnabled,
+      activeTopic: topic,
+      topicPending: topicBusy || topicAwaitingEmbeddings,
+      initialTopicPending: pendingInitialTopic !== null,
+    });
   const [loadedEmbeddingsDatabase, embeddingsProgress, , embeddingsError, retryEmbeddings] =
-    useEmbeddingsDatabase(embeddingsEnabled);
+    useEmbeddingsDatabase(embeddingsEnabled, refreshedCatalogue?.embeddingsDatabase);
   const embeddingsDatabase = refreshedCatalogue?.embeddingsDatabase ?? loadedEmbeddingsDatabase;
-  refreshVectorsRef.current = embeddingsEnabled || Boolean(embeddingsDatabase);
+  useSafeLayoutEffect(() => {
+    refreshVectorsRef.current = embeddingsEnabled || Boolean(embeddingsDatabase);
+  });
   // Mirror the embeddings error into a ref so the topic submit can decide
   // whether to re-trigger the load without depending on the reactive value.
-  embeddingsErrorRef.current = embeddingsError;
+  useSafeLayoutEffect(() => {
+    embeddingsErrorRef.current = embeddingsError;
+  });
   const pointerGestureRef = React.useRef<{
     pointerId: number;
     pointerType: string;
@@ -946,6 +991,7 @@ export const Slideshow: React.FC<{
    *   - align=left|center|right  Set details alignment
    *   - delay=<seconds>          Set slide duration in seconds (e.g., 60 = 60 seconds)
    *   - shuffle=<number>         Similar mode only: avoid repeating the last N photos
+   *   - anniversary=1            Same calendar day in earlier years, falling back to the full selection
    *   - filter=<album-name>      Filter to specific album
    *   - clips=1                  Play a clip's video in place of its poster frame (default on;
    *                              clips=0 shows the still, which is what every slide did before)
@@ -976,6 +1022,7 @@ export const Slideshow: React.FC<{
     }
     const parsed = parseSlideshowSearchParams(window.location.search, storedMode);
 
+    setAnniversary(parsed.anniversary);
     if (parsed.filter) {
       setFilter(parsed.filter);
     }
@@ -1072,7 +1119,7 @@ export const Slideshow: React.FC<{
   // tick, alignment) lives in a hook. The timer fires goNext, which is defined
   // below and changes identity — so the hook receives a STABLE wrapper over a
   // ref to the latest goNext (assigned right after goNext is created).
-  const goNextRef = React.useRef<(source: SlideChangeSource) => void>(
+  const goNextRef = React.useRef<(source: SlideChangeSource, forced?: boolean) => void>(
     /* istanbul ignore next -- replaced during the same render before the cadence can invoke it */
     () => {},
   );
@@ -1100,10 +1147,16 @@ export const Slideshow: React.FC<{
   // The hold-to-pause timer callback fires outside the render cycle and must
   // see the live paused state, not the one captured at pointerdown.
   const isPausedRef = React.useRef(isPaused);
-  isPausedRef.current = isPaused;
+  useSafeLayoutEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
 
   const commitNextPhoto = useCallback(
-    (candidatePhoto: RandomPhotoRow, opts?: { trackRecent?: boolean; allowRemix?: boolean }) => {
+    (
+      candidatePhoto: RandomPhotoRow,
+      opts?: { trackRecent?: boolean; allowRemix?: boolean; forced?: boolean },
+    ) => {
+      pendingAdvanceRef.current = null;
       // NB: a commit does NOT advance the user-navigation counter. This runs for
       // every slide, including app-driven ones (cadence advances, pool reloads,
       // the topic seed's own commit) that must not burn an in-flight topic seed.
@@ -1116,26 +1169,11 @@ export const Slideshow: React.FC<{
         );
       }
 
-      // Remix decision: only on forward advance (allowRemix), never on history
-      // navigation or initial seed. Compute companions+strategy BEFORE pushing
-      // the history entry so Previous/Next can replay the full layout. The pure
-      // decision lives in util/slideshowRemix; this shell owns the one-shot
-      // forced flag, the async vector fetch and all setState/history patching.
-      let companions: RandomPhotoRow[] = [];
-      let strategy: RemixStrategy | null = null;
-
-      // Consume the one-shot forced flag here (decideRemixPlan stays pure and
-      // takes `forced` as a value) — same condition/timing as before: a
-      // forward advance that will consider a remix.
-      const forced = forceRemixRef.current;
-      if (opts?.allowRemix && forced) {
-        forceRemixRef.current = false;
-      }
-
+      const entry: NavigationEntry = { seed: candidatePhoto, companions: [], strategy: null };
       const plan = decideRemixPlan({
         allowRemix: !!opts?.allowRemix,
-        forced,
-        remixEnabled,
+        forced: !!opts?.forced,
+        remixEnabled: remixEnabledRef.current,
         // Archive-wide image neighbours can miss every topic match. Resolve
         // topic remixes synchronously inside their text-ranked pool instead.
         vectorReady: !!(database && embeddingsDatabase) && topicMatchesRef.current === null,
@@ -1149,7 +1187,7 @@ export const Slideshow: React.FC<{
         // Async vector path. The history entry starts with no companions and
         // the chosen strategy; the fetch resolves later and patches both the
         // live state and the recorded history entry.
-        strategy = plan.strategy;
+        entry.strategy = plan.strategy;
         const seedPath = candidatePhoto.path;
         const desiredCount = plan.count;
         const isAntiSimilar = plan.isAntiSimilar;
@@ -1169,10 +1207,6 @@ export const Slideshow: React.FC<{
               page: 0,
               pageSize: desiredCount * 4,
             });
-            // Stale guard: if the user has advanced past this slide while we
-            // were fetching, drop the result on the floor.
-            if (currentEntry(historyStateRef.current)?.seed.path !== seedPath) return;
-
             const mapped = mapVectorRemixResult({
               // Normalise the optional similarity (SearchResultRow widens it to
               // `number | undefined`) to the `number | null` the helper reads.
@@ -1190,7 +1224,7 @@ export const Slideshow: React.FC<{
             // and score with no separate live state to keep in sync.
             dispatchHistory({
               type: "patchEntry",
-              seedPath,
+              entry,
               companions: mapped.companions,
               vectorScore: mapped.topSimilarity,
             });
@@ -1210,8 +1244,8 @@ export const Slideshow: React.FC<{
           plan.strategy,
         );
         if (pick.companions.length > 0) {
-          companions = pick.companions;
-          strategy = pick.strategy;
+          entry.companions = pick.companions;
+          entry.strategy = pick.strategy;
         }
       }
 
@@ -1220,23 +1254,17 @@ export const Slideshow: React.FC<{
       // strategy + score) is derived from this entry — no parallel state.
       dispatchHistory({
         type: "commit",
-        entry: { seed: candidatePhoto, companions, strategy },
+        entry,
       });
       setSlideshowError(null);
       scheduleNextChange();
     },
-    [
-      database,
-      embeddingsDatabase,
-      getPlaybackPool,
-      remixEnabled,
-      scheduleNextChange,
-      shuffleHistorySize,
-    ],
+    [database, embeddingsDatabase, getPlaybackPool, scheduleNextChange, shuffleHistorySize],
   );
 
   const showHistoryPhoto = useCallback(
     (index: number, source: SlideChangeSource): RandomPhotoRow | null => {
+      pendingAdvanceRef.current = null;
       const entry = historyStateRef.current.history[index]!;
 
       // A history replay carries its caller's provenance. Previous and a manual
@@ -1290,12 +1318,6 @@ export const Slideshow: React.FC<{
     },
     [slideshowMode, timeAware],
   );
-
-  const resetSimilarQueue = useCallback(() => {
-    similarSeedPathRef.current = null;
-    similarQueueRef.current = [];
-    similarQueueIndexRef.current = -1;
-  }, []);
 
   // Clear all transient topic-seed bookkeeping (busy/awaiting/progress state and
   // any deferred seed), and invalidate any in-flight encode by bumping the seed
@@ -1658,11 +1680,22 @@ export const Slideshow: React.FC<{
     pendingInitialTopic,
   ]);
 
+  // When there is no eligible replacement, keep the current slide and
+  // give the next tick a chance to retry after a connection or pool change.
+  const holdCurrentSlide = useCallback(
+    (message?: string) => {
+      pendingAdvanceRef.current = null;
+      if (message) setSlideshowError(message);
+      scheduleNextChange();
+    },
+    [scheduleNextChange],
+  );
+
   const advanceRandomPhoto = useCallback(
-    (opts?: { trackRecent?: boolean }): RandomPhotoRow | null => {
+    (opts?: { trackRecent?: boolean; forced?: boolean }): RandomPhotoRow | null => {
       const pool = getPlaybackPool();
       if (!pool.length) {
-        setSlideshowError("No photos match this topic in the selected album.");
+        holdCurrentSlide("No photos match this topic in the selected album.");
         return null;
       }
       const nextPhoto = advanceQueued(randomQueueStateRef.current, pool, buildRandomQueue)!;
@@ -1670,7 +1703,7 @@ export const Slideshow: React.FC<{
       commitNextPhoto(nextPhoto, { ...opts, allowRemix: true });
       return nextPhoto;
     },
-    [buildRandomQueue, commitNextPhoto, getPlaybackPool],
+    [buildRandomQueue, commitNextPhoto, getPlaybackPool, holdCurrentSlide],
   );
 
   useEffect(() => {
@@ -1737,18 +1770,21 @@ export const Slideshow: React.FC<{
   }, [databaseError]);
 
   useEffect(() => {
-    if (!database) {
+    if (!database || !hasParsedInitialUrl) {
       return;
     }
 
     let cancelled = false;
 
     fetchSlideshowPhotos({ database, ...(filter ? { filter } : {}) })
-      .then(async (photos) => {
+      .then(async (allPhotos) => {
         if (cancelled) {
           return;
         }
 
+        const matches = anniversary ? anniversaryPhotos(allPhotos, new Date()) : [];
+        const photos = matches.length ? matches : allPhotos;
+        setNoAnniversaries(anniversary && matches.length === 0);
         // The slide (if any) on screen before this (re)load, captured BEFORE the
         // history reset — used below to keep the show alive across a data-only
         // refresh (see decidePoolReloadAction).
@@ -1761,7 +1797,7 @@ export const Slideshow: React.FC<{
         recentPhotoPathsRef.current = [];
         dispatchHistory({ type: "reset" });
         setPoolStats(computePoolStats(photos));
-        resetSimilarQueue();
+        pendingAdvanceRef.current = null;
 
         if (photos.length === 0) {
           // Dead end for the initial `topic=` seed: there is nothing to rank
@@ -1780,9 +1816,14 @@ export const Slideshow: React.FC<{
         if (topicMatchesRef.current !== null && previousEntry) {
           const next = chooseTopicPhoto(getPlaybackPool(), [], previousSeedPath ?? undefined);
           if (next) commitNextPhoto(next, { trackRecent: true });
-          else {
+          else if (anniversary && !photos.some((photo) => photo.path === previousSeedPath)) {
+            dismissTopic();
+            updateSlideshowUrl(slideshowMode, timeDelayRef.current, null);
+            advanceRandomPhoto({ trackRecent: true });
+            setTopicError("No matches for this topic today.");
+          } else {
             dispatchHistory({ type: "replaceSingle", seed: previousEntry.seed });
-            setSlideshowError("No photos match this topic in the selected album.");
+            holdCurrentSlide("No photos match this topic in the selected album.");
           }
           return;
         }
@@ -1858,72 +1899,58 @@ export const Slideshow: React.FC<{
     // fire time because the effect only fires on mount/database/filter, where
     // they reflect the latest render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [database, filter]);
+  }, [database, filter, anniversary, day, hasParsedInitialUrl]);
 
-  const advanceSimilarPhoto = useCallback(async (): Promise<RandomPhotoRow | null> => {
+  // A cadence tick is one-shot. If a mode or catalogue change cancels
+  // its pending advance, no photo will commit to schedule the next tick.
+  const cancelPendingAdvance = React.useEffectEvent(() => {
+    if (pendingAdvanceRef.current !== null) holdCurrentSlide();
+  });
+  useEffect(() => {
+    cancelPendingAdvance();
+  }, [database, filter, slideshowMode, topic, anniversary, day]);
+
+  const advanceSimilarPhoto = async (token: symbol, forced: boolean) => {
+    const options = { trackRecent: true, forced };
+    const activePhoto = currentEntry(historyStateRef.current)?.seed;
     if (topicMatchesRef.current !== null) {
       const next = chooseTopicPhoto(
         getPlaybackPool(),
         recentPhotoPathsRef.current,
-        currentEntry(historyStateRef.current)?.seed.path,
+        activePhoto?.path,
       );
-      if (next) commitNextPhoto(next, { trackRecent: true, allowRemix: true });
-      else setSlideshowError("No photos match this topic in the selected album.");
-      return next;
+      if (next) commitNextPhoto(next, { ...options, allowRemix: true });
+      else holdCurrentSlide("No photos match this topic in the selected album.");
+      return;
     }
-    // Embeddings not ready yet (still loading, or failed to load): keep the
-    // slideshow moving with a random advance rather than freezing on a
-    // no-op. The next advance retries the similar trail once they arrive.
-    if (!embeddingsDatabase) {
-      return advanceRandomPhoto({ trackRecent: true });
+    if (!database || !embeddingsDatabase || !activePhoto) {
+      advanceRandomPhoto(options);
+      return;
     }
 
-    const activePhoto = currentEntry(historyStateRef.current)!.seed;
-
-    const refillSimilarQueue = async (seedPath: string) => {
-      const result = await fetchSimilarResults({
-        database: database!,
-        embeddingsDatabase,
-        path: seedPath,
-        page: 0,
-        pageSize: Math.max(shuffleHistorySize, 100),
-      });
-      const filteredResults = toSimilarQueueRows({
-        results: result.data,
-        pool: randomPhotoPoolRef.current,
-        filter,
-        recent: recentPhotoPathsRef.current,
-      });
-
-      const nextQueue = shufflePhotos(filteredResults, similarQueueLastPathRef.current);
-
-      similarSeedPathRef.current = seedPath;
-      similarQueueRef.current = nextQueue;
-      similarQueueIndexRef.current = -1;
-      return nextQueue;
-    };
-
-    const queue = await refillSimilarQueue(activePhoto.path);
-    const nextPhoto = queue[0] ?? null;
+    const result = await fetchSimilarResults({
+      database,
+      embeddingsDatabase,
+      path: activePhoto.path,
+      page: 0,
+      pageSize: Math.max(shuffleHistorySize, 100),
+    });
+    if (token !== pendingAdvanceRef.current || topicMatchesRef.current !== null) return;
+    const candidates = toSimilarQueueRows({
+      results: result.data,
+      restrictToPool: anniversary,
+      pool: randomPhotoPoolRef.current,
+      filter,
+      recent: recentPhotoPathsRef.current,
+    });
+    const nextPhoto = shufflePhotos(candidates, similarQueueLastPathRef.current)[0];
     if (!nextPhoto) {
-      resetSimilarQueue();
-      return advanceRandomPhoto({ trackRecent: true });
+      advanceRandomPhoto(options);
+      return;
     }
-
-    similarQueueIndexRef.current = 0;
     similarQueueLastPathRef.current = nextPhoto.path;
-    commitNextPhoto(nextPhoto, { trackRecent: true, allowRemix: true });
-    return nextPhoto;
-  }, [
-    advanceRandomPhoto,
-    commitNextPhoto,
-    database,
-    embeddingsDatabase,
-    filter,
-    getPlaybackPool,
-    resetSimilarQueue,
-    shuffleHistorySize,
-  ]);
+    commitNextPhoto(nextPhoto, { ...options, allowRemix: true });
+  };
 
   // `source` is the provenance of whatever triggered this advance: "user" for a
   // manual next (keyboard / toolbar / gesture / click / remix), "app" for the
@@ -1932,85 +1959,64 @@ export const Slideshow: React.FC<{
   // navigation — and thus only stales an in-flight topic seed — when the user
   // actually asked for it.
   const photoOutageUntilRef = React.useRef(0);
-  const cacheAdvanceTokenRef = React.useRef(0);
   useEffect(() => {
     const online = () => {
       photoOutageUntilRef.current = 0;
     };
     window.addEventListener("online", online);
     return () => {
-      cacheAdvanceTokenRef.current += 1;
+      pendingAdvanceRef.current = null;
       window.removeEventListener("online", online);
     };
   }, []);
 
-  const goNext = useCallback(
-    (source: SlideChangeSource) => {
-      if (!database) {
-        return;
-      }
-      const token = ++cacheAdvanceTokenRef.current;
-      if (!navigator.onLine || Date.now() < photoOutageUntilRef.current) {
-        userNavCountRef.current = advanceUserNavCount(userNavCountRef.current, source);
-        const history = historyStateRef.current;
-        const archivePool = randomPhotoPoolRef.current;
-        const matches = topicMatchesRef.current;
-        const pool = getPlaybackPool();
-        void readRecentSlideshowUrls().then((urls) => {
-          if (
-            token !== cacheAdvanceTokenRef.current ||
-            history !== historyStateRef.current ||
-            archivePool !== randomPhotoPoolRef.current ||
-            matches !== topicMatchesRef.current
-          )
-            return;
-          const next = chooseRecentSlideshowPhoto(pool, urls, currentEntry(history)?.seed.path);
-          if (next) commitNextPhoto(next, { trackRecent: true });
-          else if (topicMatchesRef.current === null) advanceRandomPhoto();
-          else setSlideshowError("No cached photos match this topic.");
-        });
-        return;
-      }
-
-      // A pending forced remix ("Remix now" / drag-up) must produce a brand-new
-      // remixed slide. Skip replaying recorded forward history in that case and
-      // fall through to a real advance, which truncates forward history and
-      // honours the forceRemix flag. Without this, pressing "Remix now" while
-      // back in history silently stepped forward with no remix and left the
-      // flag armed to fire on a later, unexpected advance.
-      if (!forceRemixRef.current && hasForwardEntry(historyStateRef.current)) {
-        showHistoryPhoto(historyStateRef.current.index + 1, source);
-        return;
-      }
-
-      // A real forward advance (no recorded forward entry to replay): count user
-      // intent here — showHistoryPhoto owns the replay branch — so an app-driven
-      // advance never moves the counter and never burns a fresh topic seed.
+  const goNext = (source: SlideChangeSource, forced = false) => {
+    if (!database) {
+      return;
+    }
+    const token = Symbol();
+    pendingAdvanceRef.current = token;
+    if (!navigator.onLine || Date.now() < photoOutageUntilRef.current) {
       userNavCountRef.current = advanceUserNavCount(userNavCountRef.current, source);
-
-      if (slideshowMode === "random" || slideshowMode === "weighted") {
-        advanceRandomPhoto();
-        return;
-      }
-
-      // Similar mode: advanceSimilarPhoto falls back to a random advance when the
-      // embeddings DB isn't ready, so the show never freezes waiting on it.
-      advanceSimilarPhoto().catch((err) => {
-        console.error(err);
-        if (topicMatchesRef.current === null) advanceRandomPhoto({ trackRecent: true });
-        else setSlideshowError("Could not advance this topic.");
+      const current = currentEntry(historyStateRef.current)?.seed;
+      const matches = topicMatchesRef.current;
+      const pool = getPlaybackPool();
+      void readRecentSlideshowUrls().then((urls) => {
+        if (token !== pendingAdvanceRef.current || matches !== topicMatchesRef.current) return;
+        const next = chooseRecentSlideshowPhoto(pool, urls, current?.path);
+        if (next) commitNextPhoto(next, { trackRecent: true });
+        else if (current && chooseRecentSlideshowPhoto([current], urls)) holdCurrentSlide();
+        else if (matches === null) advanceRandomPhoto();
+        else holdCurrentSlide("No cached photos match this topic.");
       });
-    },
-    [
-      advanceRandomPhoto,
-      advanceSimilarPhoto,
-      commitNextPhoto,
-      database,
-      getPlaybackPool,
-      showHistoryPhoto,
-      slideshowMode,
-    ],
-  );
+      return;
+    }
+
+    // "Remix now" creates a fresh slide even when forward history exists.
+    if (!forced && hasForwardEntry(historyStateRef.current)) {
+      showHistoryPhoto(historyStateRef.current.index + 1, source);
+      return;
+    }
+
+    // A real forward advance (no recorded forward entry to replay): count user
+    // intent here — showHistoryPhoto owns the replay branch — so an app-driven
+    // advance never moves the counter and never burns a fresh topic seed.
+    userNavCountRef.current = advanceUserNavCount(userNavCountRef.current, source);
+
+    if (slideshowMode === "random" || slideshowMode === "weighted") {
+      advanceRandomPhoto({ forced });
+      return;
+    }
+
+    // Similar mode: advanceSimilarPhoto falls back to a random advance when the
+    // embeddings DB isn't ready, so the show never freezes waiting on it.
+    advanceSimilarPhoto(token, forced).catch((err) => {
+      if (token !== pendingAdvanceRef.current) return;
+      console.error(err);
+      if (topicMatchesRef.current === null) advanceRandomPhoto({ trackRecent: true, forced });
+      else holdCurrentSlide("Could not advance this topic.");
+    });
+  };
 
   const goPrevious = useCallback(() => {
     if (!canGoBack(historyStateRef.current)) {
@@ -2065,9 +2071,8 @@ export const Slideshow: React.FC<{
       return;
     }
 
-    resetSimilarQueue();
     resetRandomQueue(randomQueueStateRef.current);
-  }, [resetSimilarQueue, slideshowMode]);
+  }, [slideshowMode]);
 
   const playbackSubtitle =
     slideshowMode === "similar"
@@ -2090,7 +2095,9 @@ export const Slideshow: React.FC<{
 
   // Keep the cadence timer's advance pointing at the latest goNext (the hook
   // calls it through advanceFromCadence -> goNextRef.current).
-  goNextRef.current = goNext;
+  useSafeLayoutEffect(() => {
+    goNextRef.current = goNext;
+  });
 
   // A broken image schedules a one-second retry-advance so a kiosk never sticks
   // on a 404. Track its timer so a slide change, unmount, or manual navigation
@@ -2104,19 +2111,19 @@ export const Slideshow: React.FC<{
     }
   }, []);
 
-  // Cancel any pending image-error retry, reset the load flag, and advance —
-  // threading the caller's provenance into goNext so only genuine user intent
-  // moves the topic-seed stale counter.
+  // Keep the timer and gesture callbacks on one entry point. Read the current
+  // advance from its ref so those callbacks never keep old catalogue renders alive.
   const advanceCurrentSlide = useCallback(
-    (source: SlideChangeSource) => {
+    (source: SlideChangeSource, forced = false) => {
       clearImageErrorRetry();
-      setImageLoaded(false);
-      goNext(source);
+      goNextRef.current(source, forced);
     },
-    [clearImageErrorRetry, goNext],
+    [clearImageErrorRetry],
   );
   const advanceCurrentSlideRef = React.useRef(advanceCurrentSlide);
-  advanceCurrentSlideRef.current = advanceCurrentSlide;
+  useSafeLayoutEffect(() => {
+    advanceCurrentSlideRef.current = advanceCurrentSlide;
+  }, [advanceCurrentSlide]);
 
   // The manual next handler (keyboard / toolbar / gesture / click / remix): a
   // fresh user intent that supersedes an in-flight topic seed.
@@ -2162,10 +2169,7 @@ export const Slideshow: React.FC<{
     const handleKeyDown = (e: KeyboardEvent) => {
       handleSlideshowKeyboardShortcut(e, {
         goNext: advanceToNextPhoto,
-        goPrevious: () => {
-          setImageLoaded(false);
-          goPrevious();
-        },
+        goPrevious,
         togglePaused,
         exit: exitSlideshow,
         toggleMute: () => toggleClipSoundRef.current(),
@@ -2378,134 +2382,132 @@ export const Slideshow: React.FC<{
     [setPaused, writeLiveDrag],
   );
 
-  const handleImagePointerMove = useCallback(
-    (event: React.PointerEvent<HTMLElement>) => {
-      const gesture = pointerGestureRef.current;
-      if (!gesture || gesture.pointerId !== event.pointerId || !isTouchOrPen(gesture.pointerType)) {
-        return;
-      }
+  // React attaches this handler directly, so its closure can follow the current preview.
+  const handleImagePointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const gesture = pointerGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId || !isTouchOrPen(gesture.pointerType)) {
+      return;
+    }
 
-      const deltaX = event.clientX - gesture.startX;
-      const deltaY = event.clientY - gesture.startY;
+    const deltaX = event.clientX - gesture.startX;
+    const deltaY = event.clientY - gesture.startY;
 
-      // While held (paused), the gesture is inert: no hints, no drag, and the
-      // release resolves to nothing. The finger resting or drifting must not
-      // start navigation out of a pause.
-      if (gesture.held) {
-        return;
-      }
+    // While held (paused), the gesture is inert: no hints, no drag, and the
+    // release resolves to nothing. The finger resting or drifting must not
+    // start navigation out of a pause.
+    if (gesture.held) {
+      return;
+    }
 
-      // Clear drift cancels a pending hold — it is becoming a swipe or pull.
-      if (
-        gesture.holdTimerId !== undefined &&
-        (Math.abs(deltaX) > TAP_MAX_DRIFT_PX || Math.abs(deltaY) > TAP_MAX_DRIFT_PX)
-      ) {
-        window.clearTimeout(gesture.holdTimerId);
-        gesture.holdTimerId = undefined;
-      }
+    // Clear drift cancels a pending hold — it is becoming a swipe or pull.
+    if (
+      gesture.holdTimerId !== undefined &&
+      (Math.abs(deltaX) > TAP_MAX_DRIFT_PX || Math.abs(deltaY) > TAP_MAX_DRIFT_PX)
+    ) {
+      window.clearTimeout(gesture.holdTimerId);
+      gesture.holdTimerId = undefined;
+    }
 
-      const result = resolvePointerMove({
-        deltaX,
-        deltaY,
-        ...(gesture.committedHorizontalDirection
-          ? { committedHorizontal: gesture.committedHorizontalDirection }
-          : {}),
-        ...(gesture.committedVerticalDirection
-          ? { committedVertical: gesture.committedVerticalDirection }
-          : {}),
-        controlsWereVisible: gesture.controlsWereVisible,
-      });
+    const result = resolvePointerMove({
+      deltaX,
+      deltaY,
+      ...(gesture.committedHorizontalDirection
+        ? { committedHorizontal: gesture.committedHorizontalDirection }
+        : {}),
+      ...(gesture.committedVerticalDirection
+        ? { committedVertical: gesture.committedVerticalDirection }
+        : {}),
+      controlsWereVisible: gesture.controlsWereVisible,
+    });
 
-      // The other axis is already committed — leave visuals untouched.
-      if (result.kind === "ignore") {
-        return;
-      }
+    // The other axis is already committed — leave visuals untouched.
+    if (result.kind === "ignore") {
+      return;
+    }
 
-      // Persist any newly-committed axis direction for the rest of the gesture.
-      if (result.committedHorizontal) {
-        gesture.committedHorizontalDirection = result.committedHorizontal;
-      }
-      if (result.committedVertical) {
-        gesture.committedVerticalDirection = result.committedVertical;
-      }
+    // Persist any newly-committed axis direction for the rest of the gesture.
+    if (result.committedHorizontal) {
+      gesture.committedHorizontalDirection = result.committedHorizontal;
+    }
+    if (result.committedVertical) {
+      gesture.committedVerticalDirection = result.committedVertical;
+    }
 
-      // Set only on a change: React renders once more for a repeated value just
-      // after an update, which on the moves following each change was a full
-      // re-render for nothing.
-      const live = liveDragRef.current;
-      if (live.hint !== result.hint) setTouchGestureHint(result.hint);
-      live.hint = result.hint;
-      live.pull = result.pullProgress;
-      live.swipe = result.swipeProgress;
+    // Set only on a change: React renders once more for a repeated value just
+    // after an update, which on the moves following each change was a full
+    // re-render for nothing.
+    const live = liveDragRef.current;
+    if (live.hint !== result.hint) setTouchGestureHint(result.hint);
+    live.hint = result.hint;
+    live.pull = result.pullProgress;
+    live.swipe = result.swipeProgress;
 
-      // Follow horizontal motion before the hint commits an axis. This must
-      // not lock navigation: a small diagonal start can still become a pull.
-      const dragOffset = resolveDragOffset({
-        deltaX,
-        deltaY,
-        dragStarted: gesture.dragStarted === true,
-        ...(gesture.committedHorizontalDirection
-          ? { committedHorizontal: gesture.committedHorizontalDirection }
-          : {}),
-        ...(gesture.committedVerticalDirection
-          ? { committedVertical: gesture.committedVerticalDirection }
-          : {}),
-      });
-      if (dragOffset !== 0) {
-        gesture.dragStarted = true;
-      }
-      const previewSrc = dragOffset < 0 ? bufferedPhotoSrc : previousPhotoSrc;
-      // The commit cue fills after 48px; a photographic reveal needs the breadth
-      // of the screen. Keeping these separate avoids a near-opaque flash as soon
-      // as the gesture arms.
-      const previewProgress = Math.min(
-        1,
-        Math.abs(dragOffset) / Math.max(1, window.innerWidth * 0.6),
-      );
-      live.x = dragOffset;
-      live.peekProgress = dragOffset === 0 ? 0 : previewProgress;
-      const peek =
-        dragOffset !== 0 && previewSrc
-          ? { src: previewSrc, direction: -Math.sign(dragOffset) }
-          : undefined;
-      // State changes only when the drag starts or ends, or the neighbour it
-      // uncovers changes; the offset itself is written below.
-      const keepAtRest =
-        gesture.committedHorizontalDirection !== undefined || (deltaX === 0 && deltaY === 0);
-      const shape =
-        dragOffset !== 0
-          ? `${peek?.src ?? ""} ${peek?.direction ?? 0}`
-          : keepAtRest
-            ? live.shape
-            : null;
-      if (shape !== live.shape) {
-        live.shape = shape;
-        setLayerDrag(shape === null ? null : { x: 0, settling: false, ...(peek ? { peek } : {}) });
-      }
-      const top = topLayerElementRef.current;
-      if (top) {
-        const keep =
-          gesture.dragStarted === true &&
-          (gesture.committedHorizontalDirection !== undefined || (deltaX === 0 && deltaY === 0));
-        top.style.transform =
-          dragOffset !== 0 ? `translateX(${dragOffset}px)` : keep ? "translateX(0px)" : "";
-      }
-      writeLiveDrag();
+    // Follow horizontal motion before the hint commits an axis. This must
+    // not lock navigation: a small diagonal start can still become a pull.
+    const dragOffset = resolveDragOffset({
+      deltaX,
+      deltaY,
+      dragStarted: gesture.dragStarted === true,
+      ...(gesture.committedHorizontalDirection
+        ? { committedHorizontal: gesture.committedHorizontalDirection }
+        : {}),
+      ...(gesture.committedVerticalDirection
+        ? { committedVertical: gesture.committedVerticalDirection }
+        : {}),
+    });
+    if (dragOffset !== 0) {
+      gesture.dragStarted = true;
+    }
+    const previewSrc = dragOffset < 0 ? bufferedPhotoSrc : previousPhotoSrc;
+    // The commit cue fills after 48px; a photographic reveal needs the breadth
+    // of the screen. Keeping these separate avoids a near-opaque flash as soon
+    // as the gesture arms.
+    const previewProgress = Math.min(
+      1,
+      Math.abs(dragOffset) / Math.max(1, window.innerWidth * 0.6),
+    );
+    live.x = dragOffset;
+    live.peekProgress = dragOffset === 0 ? 0 : previewProgress;
+    const peek =
+      dragOffset !== 0 && previewSrc
+        ? { src: previewSrc, direction: -Math.sign(dragOffset) }
+        : undefined;
+    // State changes only when the drag starts or ends, or the neighbour it
+    // uncovers changes; the offset itself is written below.
+    const keepAtRest =
+      gesture.committedHorizontalDirection !== undefined || (deltaX === 0 && deltaY === 0);
+    const shape =
+      dragOffset !== 0
+        ? `${peek?.src ?? ""} ${peek?.direction ?? 0}`
+        : keepAtRest
+          ? live.shape
+          : null;
+    if (shape !== live.shape) {
+      live.shape = shape;
+      setLayerDrag(shape === null ? null : { x: 0, settling: false, ...(peek ? { peek } : {}) });
+    }
+    const top = topLayerElementRef.current;
+    if (top) {
+      const keep =
+        gesture.dragStarted === true &&
+        (gesture.committedHorizontalDirection !== undefined || (deltaX === 0 && deltaY === 0));
+      top.style.transform =
+        dragOffset !== 0 ? `translateX(${dragOffset}px)` : keep ? "translateX(0px)" : "";
+    }
+    writeLiveDrag();
 
-      if (result.armed !== (gesture.armed === true)) setTouchArmed(result.armed);
-      gesture.armed = result.armed;
-      if (result.armed) {
-        // Fire the commit haptic exactly once per gesture.
-        if (!gesture.hapticFired) {
-          gesture.hapticFired = true;
-          if (navigator.vibrate) {
-            navigator.vibrate(8);
-          }
+    if (result.armed !== (gesture.armed === true)) setTouchArmed(result.armed);
+    gesture.armed = result.armed;
+    if (result.armed) {
+      // Fire the commit haptic exactly once per gesture.
+      if (!gesture.hapticFired) {
+        gesture.hapticFired = true;
+        if (navigator.vibrate) {
+          navigator.vibrate(8);
         }
       }
-    },
-    [bufferedPhotoSrc, previousPhotoSrc, writeLiveDrag],
-  );
+    }
+  };
 
   const handleImagePointerUp = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
@@ -2575,12 +2577,6 @@ export const Slideshow: React.FC<{
           Math.abs(releaseDragOffset) >= DEFAULT_GESTURE_THRESHOLDS.swipeCommitPx &&
           (action === "next" || (action === "previous" && canGoPrevious));
         const exitDistance = Math.max(window.innerWidth * 0.6, Math.abs(releaseDragOffset) + 160);
-        if (exiting) {
-          const exitX = Math.sign(releaseDragOffset) * exitDistance;
-          setLayers((current) =>
-            current.map((layer) => (layer.key === topLayerKey ? { ...layer, exitX } : layer)),
-          );
-        }
         setLayerDrag((current) => ({
           ...current,
           key: topLayerKey,
@@ -2605,16 +2601,14 @@ export const Slideshow: React.FC<{
           dismissControls();
           break;
         case "remix":
-          // Drag-up forces the next advance to be a remix (mirrors the
-          // "Remix now" button); advanceToNextPhoto honours forceRemix.
-          forceRemixRef.current = true;
-          advanceToNextPhoto();
+          advanceCurrentSlide("user", true);
           break;
         case "none":
           break;
       }
     },
     [
+      advanceCurrentSlide,
       advanceToNextPhoto,
       canGoPrevious,
       clearImagePointerGesture,
@@ -2631,6 +2625,7 @@ export const Slideshow: React.FC<{
       origin: window.location.origin,
       mode: slideshowMode,
       photoPath,
+      anniversary,
       ...(filter ? { filter } : {}),
       ...(topic ? { topic } : {}),
       // The link reproduces what the sender was watching, clips included.
@@ -2639,27 +2634,20 @@ export const Slideshow: React.FC<{
       loop: clipLoop,
       volume: clipVolume,
     });
-  }, [filter, slideshowMode, topic, playClips, clipMuted, clipLoop, clipVolume]);
+  }, [anniversary, filter, slideshowMode, topic, playClips, clipMuted, clipLoop, clipVolume]);
 
   const copyCurrentPhotoLink = useCallback(async () => {
     const photoLink = getCurrentPhotoLink();
 
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(photoLink);
-      } else {
-        const textArea = document.createElement("textarea");
-        textArea.value = photoLink;
-        textArea.setAttribute("readonly", "");
-        textArea.style.position = "fixed";
-        textArea.style.inset = "0 auto auto -9999px";
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textArea);
-      }
+      await copyToClipboard(photoLink);
+      if (!catalogueMountedRef.current) return;
       setCopiedPhotoLink(true);
-      window.setTimeout(() => setCopiedPhotoLink(false), 1800);
+      if (copiedPhotoTimerRef.current !== null) window.clearTimeout(copiedPhotoTimerRef.current);
+      copiedPhotoTimerRef.current = window.setTimeout(() => {
+        copiedPhotoTimerRef.current = null;
+        setCopiedPhotoLink(false);
+      }, 1800);
     } catch (err) {
       console.error("Failed to copy slideshow photo link", err);
       setSlideshowError("Could not copy photo link");
@@ -2713,7 +2701,7 @@ export const Slideshow: React.FC<{
     const displayed = `${Math.round(box.width)}×${Math.round(box.height)}`;
     let sizeKb: string | null = null;
     try {
-      const head = await fetch(src, { method: "HEAD", cache: "no-store" });
+      const head = await fetchWithDeadline(src, { method: "HEAD", cache: "no-store" });
       const bytes = head.headers.get("content-length");
       if (bytes) {
         sizeKb = `${(parseInt(bytes, 10) / 1024).toFixed(0)} KB`;
@@ -2728,7 +2716,7 @@ export const Slideshow: React.FC<{
       `displayed ${displayed} @ ${dpr.toFixed(2)}× DPR`,
       sizeKb ? `bytes ${sizeKb}` : null,
     ].filter(Boolean);
-    alert(lines.join("\n"));
+    if (catalogueMountedRef.current) alert(lines.join("\n"));
   }, []);
 
   const activePhotoSrc = getSlideshowPhotoSrc(currentPhotoPath);
@@ -2842,9 +2830,9 @@ export const Slideshow: React.FC<{
   const slideKey = slideKeyOf(currentSnapshot);
 
   // Push the current slide as a new top layer whenever its identity changes;
-  // same key just refreshes its snapshot. Resetting imageLoaded re-gates the
-  // new top's single-image decode.
+  // the same key just refreshes its snapshot.
   const topKeyRef = React.useRef<string | null>(null);
+  const failedCompanions = React.useRef(new Set<string>());
   const decodedCellsRef = React.useRef<{ key: string; sources: Set<string> } | null>(null);
   const [decodedPresentationKey, setDecodedPresentationKey] = React.useState<string | null>(null);
   const topLayerElementRef = React.useRef<HTMLElement | null>(null);
@@ -2868,7 +2856,6 @@ export const Slideshow: React.FC<{
     (element: HTMLVideoElement, key: string, src: string) => {
       if (topKeyRef.current !== key || element.readyState < 2) return;
       markDecoded(key, src, [src]);
-      setImageLoaded(true);
     },
     [markDecoded],
   );
@@ -2881,8 +2868,8 @@ export const Slideshow: React.FC<{
     if (topKeyRef.current !== slideKey) {
       topKeyRef.current = slideKey;
       decodedCellsRef.current = null;
+      failedCompanions.current.clear();
       setDecodedPresentationKey(null);
-      setImageLoaded(false);
       // A new slide is on screen — drop any retry armed by the previous slide's
       // failed image so it can't fire late and skip this one.
       clearImageErrorRetry();
@@ -2901,6 +2888,22 @@ export const Slideshow: React.FC<{
     seedPath: currentPhotoPath?.path,
     companionPaths: remixCompanionPaths,
   });
+
+  // A broken companion settles its slot without skipping a healthy seed.
+  // Keep that missing image out of the shell's retained presentation too.
+  const settleImageFailure = useCallback(
+    (key: string, cell: SlideCell, sources: string[]) => {
+      if (topKeyRef.current !== key) return;
+      if (cell.src === sources[0]) {
+        scheduleImageErrorRetry();
+        return;
+      }
+      failedCompanions.current.add(cell.src);
+      markRemixCellLoaded(cell.path);
+      markDecoded(key, cell.src, sources);
+    },
+    [scheduleImageErrorRetry, markRemixCellLoaded, markDecoded],
+  );
 
   // A reversed cross-fade reuses its existing element, so the browser need not
   // fire load/loadeddata again. Revalidate what already completed in the
@@ -2925,17 +2928,20 @@ export const Slideshow: React.FC<{
     for (const image of images) {
       const source = image.getAttribute("src");
       const cell = currentSnapshot.cells.find((candidate) => candidate.src === source);
-      if (!cell || !image.complete || image.naturalWidth === 0) continue;
+      if (!cell || !image.complete) continue;
+      if (image.naturalWidth === 0) {
+        settleImageFailure(slideKey, cell, sources);
+        continue;
+      }
       void image
         .decode()
         .then(() => {
           if (cancelled || topKeyRef.current !== slideKey) return;
           markDecoded(slideKey, cell.src, sources);
           markRemixCellLoaded(cell.path);
-          if (cell === currentSnapshot.cells[0]) setImageLoaded(true);
         })
         .catch(() => {
-          if (!cancelled && topKeyRef.current === slideKey) scheduleImageErrorRetry();
+          if (!cancelled) settleImageFailure(slideKey, cell, sources);
         });
     }
     return () => {
@@ -2949,7 +2955,7 @@ export const Slideshow: React.FC<{
     markDecoded,
     markVideoReady,
     markRemixCellLoaded,
-    scheduleImageErrorRetry,
+    settleImageFailure,
   ]);
 
   // The incoming (top) slide is "ready" once it has fully decoded — a single
@@ -2957,7 +2963,7 @@ export const Slideshow: React.FC<{
   // cell).
   const incomingReady = isIncomingReady({
     isRemix,
-    imageLoaded,
+    imageLoaded: decodedPresentationKey === slideKey,
     remixGridReady: isRemixGridReady && decodedPresentationKey === slideKey,
   });
 
@@ -3012,7 +3018,9 @@ export const Slideshow: React.FC<{
           type: SLIDESHOW_RUNTIME_STATE_MESSAGE,
           buildVersion: BUILD_VERSION,
           presentation: {
-            sources: currentSnapshot.cells.map((cell) => cell.src),
+            sources: currentSnapshot.cells
+              .map((cell) => cell.src)
+              .filter((src) => !failedCompanions.current.has(src)),
             cover: showCover,
           },
         },
@@ -3218,14 +3226,30 @@ export const Slideshow: React.FC<{
     }
     setClipMuted(!clipMuted);
   }, [playClips, soundBlocked, clipMuted, restoreClipSound, setClipMuted]);
-  toggleClipSoundRef.current = toggleClipSound;
+  useSafeLayoutEffect(() => {
+    toggleClipSoundRef.current = toggleClipSound;
+  });
 
   // A hung replacement must not erase the last good photograph. Skip/retry it
   // instead of fabricating a successful decode after the deadline.
-  const layersRef = React.useRef(layers);
-  layersRef.current = layers;
-  // A render that uncovers a different neighbour adds its data-drag-peek after
-  // the move that caused it; bring the live values onto it.
+  // Only send a layer off-screen when a replacement is ready to take its
+  // place. A one-photo pool or a pending lookup leaves the same key on top.
+  const settleSwipe = React.useEffectEvent((key: string, x: number) => {
+    if (slideKey === key) {
+      setLayerDrag((drag) => (drag ? { ...drag, x: 0 } : null));
+      return;
+    }
+    setLayers((current) =>
+      current.map((layer) => (layer.key === key ? { ...layer, exitX: x } : layer)),
+    );
+  });
+  useSafeLayoutEffect(() => {
+    // Decide once on release. Reversing the fade is a new navigation.
+    if (layerDrag?.settling && layerDrag.x && layerDrag.key) {
+      settleSwipe(layerDrag.key, layerDrag.x);
+    }
+  }, [layerDrag]);
+
   // When the drag ends — however it ends — take the neighbour back down too: a
   // preview no longer being uncovered falls back to an opacity drawn from its
   // last progress, and by then it holds the photograph after the new one, which
@@ -3362,9 +3386,37 @@ export const Slideshow: React.FC<{
   // Seed photo plus any remix companions, in render order. Consumed by
   // both the bottom-bar overlay and the image layer below.
   const slidePhotos = [currentPhotoPath, ...remixCompanions];
+  const settings = {
+    mode: slideshowMode,
+    ...(filter ? { filter } : {}),
+    ...(topic ? { topic } : {}),
+    delay: timeDelay / 1000,
+    shuffle: shuffleHistorySize,
+    align: detailsAlignment,
+    volume: clipVolume,
+    clock: showClock,
+    details: showDetails,
+    cover: showCover,
+    map: showMap,
+    time: timeAware,
+    remix: remixEnabled,
+    align_cadence: alignCadence,
+    clips: playClips,
+    muted: clipMuted,
+    loop: clipLoop,
+    anniversary,
+  };
+  const applyPreset = (search: string) => {
+    const query = new URLSearchParams(search);
+    query.delete("shell");
+    query.delete("shellVersion");
+    if (props.managedCodeReload) navigateFromSlideshow("/slideshow/shell?" + query);
+    else window.location.replace("/slideshow?" + query);
+  };
   // Diagnostics is another document; it is told what to come back to.
   const diagnosticsHref = buildSlideshowDiagnosticsHref(
     new URLSearchParams({
+      ...(anniversary ? { anniversary: "1" } : {}),
       ...(filter ? { filter } : {}),
       ...(topic ? { topic } : {}),
     }).toString(),
@@ -3517,6 +3569,20 @@ export const Slideshow: React.FC<{
         ) : null}
 
         <SlideshowToolbar
+          anniversary={anniversary}
+          noAnniversaries={noAnniversaries}
+          onToggleAnniversary={() =>
+            applyPreset(presetQuery({ ...settings, anniversary: !anniversary }))
+          }
+          presets={<SlideshowPresets query={presetQuery(settings)} apply={applyPreset} />}
+          filmstrip={
+            controlsVisible ? (
+              <SlideshowFilmstrip
+                state={historyState}
+                onSelect={(index) => showHistoryPhoto(index, "user")}
+              />
+            ) : null
+          }
           onFocusCapture={showControlsForDesktop}
           onPointerOverToolbar={setIsPointerOverToolbar}
           poolStats={poolStats}
@@ -3526,7 +3592,7 @@ export const Slideshow: React.FC<{
           onCheckDataVersion={() => {
             void checkForDbUpdates();
           }}
-          sessionStartedAt={props.shellSessionStart ?? runtimeStartedAtRef.current}
+          sessionStartedAt={props.shellSessionStart ?? runtimeStartedAt}
           codeBuiltAt={BUILD_METADATA.builtAt}
           {...(filter ? { filter } : {})}
           albumName={albumName}
@@ -3553,17 +3619,11 @@ export const Slideshow: React.FC<{
           isClipSlide={currentPhotoPath.mediaKind === "video"}
           diagnosticsHref={diagnosticsHref}
           onKeyboardFocusChange={setKeyboardFocusInControls}
-          onRemixNow={() => {
-            forceRemixRef.current = true;
-            advanceToNextPhoto();
-          }}
+          onRemixNow={() => advanceCurrentSlide("user", true)}
           isPaused={isPaused}
           onTogglePaused={togglePaused}
           canGoPrevious={canGoPrevious}
-          onPrevious={() => {
-            setImageLoaded(false);
-            goPrevious();
-          }}
+          onPrevious={goPrevious}
           onNext={advanceToNextPhoto}
           onHide={hideDesktopControls}
           controlsHideProgress={controlsHideProgress}
@@ -3809,30 +3869,21 @@ export const Slideshow: React.FC<{
                                       layer.slide.cells.map((c) => c.src),
                                     );
                                     markRemixCellLoaded(cell.path);
-                                    if (isSeed) setImageLoaded(true);
                                   })
-                                  .catch(() => {
-                                    if (topKeyRef.current === layer.key) scheduleImageErrorRetry();
-                                  });
-                              },
-                              onError: () => {
-                                // Mark loaded on error so one broken companion
-                                // can't pin the grid hidden; the seed keeps the
-                                // auto-advance so kiosks don't stick on a 404.
-                                markRemixCellLoaded(cell.path);
-                                if (isSeed) {
-                                  scheduleImageErrorRetry();
-                                } else {
-                                  // The reveal also waits for every source to
-                                  // decode, which a broken one never will: it
-                                  // is settled, as an empty cell.
-                                  markDecoded(
-                                    layer.key,
-                                    cell.src,
-                                    layer.slide.cells.map((c) => c.src),
+                                  .catch(() =>
+                                    settleImageFailure(
+                                      layer.key,
+                                      cell,
+                                      layer.slide.cells.map((c) => c.src),
+                                    ),
                                   );
-                                }
                               },
+                              onError: () =>
+                                settleImageFailure(
+                                  layer.key,
+                                  cell,
+                                  layer.slide.cells.map((c) => c.src),
+                                ),
                             }
                           : {})}
                       />
@@ -3947,7 +3998,6 @@ export const Slideshow: React.FC<{
                         .then(() => {
                           if (topKeyRef.current !== layer.key) return;
                           markDecoded(layer.key, seedCell.src, [seedCell.src]);
-                          setImageLoaded(true);
                         })
                         .catch(() => {
                           if (topKeyRef.current === layer.key) scheduleImageErrorRetry();

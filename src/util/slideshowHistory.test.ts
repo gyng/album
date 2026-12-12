@@ -6,6 +6,7 @@ import {
   type NavigationEntry,
   type SlideshowHistoryState,
   initialHistoryState,
+  MAX_SLIDESHOW_HISTORY,
   previousSeed,
   upcomingSeed,
 } from "./slideshowHistory";
@@ -28,6 +29,21 @@ describe("advanceHistory reducer", () => {
     expect(seeds(s)).toEqual(["a", "b"]);
     expect(s.index).toBe(1);
     expect(currentEntry(s)?.seed.path).toBe("b");
+  });
+
+  it("retains the latest slides across long sessions and can branch from the oldest retained slide", () => {
+    let state = initialHistoryState();
+    for (let index = 0; index < MAX_SLIDESHOW_HISTORY * 5; index++) {
+      state = advanceHistory(state, { type: "commit", entry: entry(String(index), ["companion"]) });
+    }
+    expect(state.history).toHaveLength(MAX_SLIDESHOW_HISTORY);
+    expect(state.index).toBe(MAX_SLIDESHOW_HISTORY - 1);
+    expect(currentEntry(state)?.seed.path).toBe(String(MAX_SLIDESHOW_HISTORY * 5 - 1));
+    expect(previousSeed(state)?.path).toBe(String(MAX_SLIDESHOW_HISTORY * 5 - 2));
+    state = advanceHistory(state, { type: "goTo", index: 0 });
+    expect(canGoBack(state)).toBe(false);
+    state = advanceHistory(state, { type: "commit", entry: entry("new") });
+    expect(seeds(state)).toEqual([String(MAX_SLIDESHOW_HISTORY * 4), "new"]);
   });
 
   it("commit after going back truncates the forward history", () => {
@@ -58,7 +74,7 @@ describe("advanceHistory reducer", () => {
     s = advanceHistory(s, { type: "commit", entry: entry("seed") });
     s = advanceHistory(s, {
       type: "patchEntry",
-      seedPath: "seed",
+      entry: currentEntry(s)!,
       companions: [row("x"), row("y")],
       vectorScore: 0.91,
     });
@@ -76,7 +92,7 @@ describe("advanceHistory reducer", () => {
     s = advanceHistory(s, { type: "commit", entry: entry("dup") }); // index 2, current
     s = advanceHistory(s, {
       type: "patchEntry",
-      seedPath: "dup",
+      entry: currentEntry(s)!,
       companions: [row("x")],
       vectorScore: 0.8,
     });
@@ -93,20 +109,20 @@ describe("advanceHistory reducer", () => {
     const before = s;
     s = advanceHistory(s, {
       type: "patchEntry",
-      seedPath: "seed", // resolve for the now-not-current slide
+      entry: s.history[0]!,
       companions: [row("x")],
       vectorScore: 0.5,
     });
     expect(s).toEqual(before);
   });
 
-  it("patchEntry is a no-op when no entry matches the seed (stale resolve)", () => {
+  it("patchEntry is a no-op for a different showing of the same seed", () => {
     let s = initialHistoryState();
     s = advanceHistory(s, { type: "commit", entry: entry("a") });
     const before = s;
     s = advanceHistory(s, {
       type: "patchEntry",
-      seedPath: "gone",
+      entry: entry("a"),
       companions: [row("x")],
       vectorScore: 0.5,
     });

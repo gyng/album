@@ -130,15 +130,16 @@ describe("fetchWithProgress", () => {
     jest.restoreAllMocks();
   });
 
-  it("loads the database even when content-length is unavailable", async () => {
-    const response = {
-      ok: true,
-      body: {},
-      headers: {
-        get: jest.fn().mockReturnValue(null),
-      },
-      arrayBuffer: jest.fn(),
-    } as any;
+  it("reports ongoing downloads to the worker even without a content length", async () => {
+    const response = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1, 2]));
+          controller.enqueue(new Uint8Array([3]));
+          controller.close();
+        },
+      }),
+    );
     const fetchMock = jest.fn().mockResolvedValue(response);
     global.fetch = fetchMock as typeof fetch;
     const onProgress = jest.fn();
@@ -146,8 +147,9 @@ describe("fetchWithProgress", () => {
     const result = await databaseLoaderInternals.fetchWithProgress("/search.sqlite", onProgress);
 
     expect(fetchMock).toHaveBeenCalledWith("/search.sqlite");
-    expect(onProgress).toHaveBeenCalledWith(0, { loaded: 0, total: 0 });
-    expect(result).toBe(response);
+    expect(new Uint8Array(await result.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(onProgress).toHaveBeenCalledWith(0, { loaded: 2, total: 0 });
+    expect(onProgress).toHaveBeenLastCalledWith(0, { loaded: 3, total: 0 });
   });
 
   it("reports loaded and total bytes when content-length is available", async () => {
@@ -322,10 +324,11 @@ describe("initializeSQLite", () => {
 
 describe("database cache", () => {
   const originalFetch = global.fetch;
+  const closeOf = (database: unknown) => (database as { close: jest.Mock }).close;
   const sqlite = {
     version: { libVersion: "mock" },
     wasm: { allocFromTypedArray: jest.fn().mockReturnValue(1) },
-    oo1: { DB: jest.fn(() => ({ pointer: 1, checkRc: jest.fn() })) },
+    oo1: { DB: jest.fn(() => ({ pointer: 1, checkRc: jest.fn(), close: jest.fn() })) },
     capi: { sqlite3_deserialize: jest.fn(() => 0), SQLITE_DESERIALIZE_FREEONCLOSE: 1 },
   };
 
@@ -455,7 +458,31 @@ describe("database cache", () => {
   it("invalidates dormant vectors so enabling them after a catalogue update loads fresh data", async () => {
     const old = await databaseLoaderInternals.getDatabase("/vectors.sqlite");
     await refreshDatabasePair("/core.sqlite", "/vectors.sqlite", false);
+    expect(closeOf(old)).toHaveBeenCalledTimes(1);
     expect(await databaseLoaderInternals.getDatabase("/vectors.sqlite")).not.toBe(old);
+  });
+
+  it("closes a partial refresh and keeps the last working pair after a failed update", async () => {
+    const first = await refreshDatabasePair("/core.sqlite", "/vectors.sqlite", true);
+    const stagedClose = jest.fn();
+    sqlite.oo1.DB.mockImplementationOnce(() => ({
+      pointer: 1,
+      checkRc: jest.fn(),
+      close: stagedClose,
+    }));
+    (global.fetch as jest.Mock).mockImplementation(async (url: string) =>
+      url === "/vectors.sqlite"
+        ? { ok: false, status: 503 }
+        : { ok: true, body: null, arrayBuffer: async () => new ArrayBuffer(0) },
+    );
+    await expect(refreshDatabasePair("/core.sqlite", "/vectors.sqlite", true)).rejects.toThrow();
+    expect(stagedClose).toHaveBeenCalledTimes(1);
+    expect(closeOf(first.database)).not.toHaveBeenCalled();
+    expect(closeOf(first.embeddingsDatabase)).not.toHaveBeenCalled();
+    await expect(databaseLoaderInternals.getDatabase("/core.sqlite")).resolves.toBe(first.database);
+    await expect(databaseLoaderInternals.getDatabase("/vectors.sqlite")).resolves.toBe(
+      first.embeddingsDatabase,
+    );
   });
 
   it("evicts a failed promise so a retry refetches", async () => {

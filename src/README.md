@@ -41,17 +41,21 @@ Fast-track is now the default behavior, so `npm run publish:wizard` asks the ind
 
 ## Dependency compatibility
 
-The gallery uses Next.js 16.4 and React 19.3. Keep SQLite WASM on
+The gallery uses Next.js 16.5 and React 19.3. Keep SQLite WASM on
 `3.51.2-build9`: `3.53.4-build2` introduces a dynamic worker URL that Turbopack
-cannot resolve during a production build. Oxlint `1.88` enforces the React
+cannot resolve during a production build. Oxlint `1.94` enforces the React
 Compiler rules (`set-state-in-effect`, `refs`, `purity`,
 `preserve-manual-memoization`) as errors. The few remaining suppressions each
 name the external system an effect synchronises with.
 
-Playwright is pinned to `1.64.1`. It was held at `1.61.1` because the WebKit
-bundled with `1.64.0` appeared to stall the iPad slideshow recovery tests, but
-as of October 2026 those tests (`PLAYWRIGHT_SLIDESHOW_WEBKIT=1`) fail the same
-way on `1.61.1`, so the pin no longer avoids anything; the cause is open.
+Jest and its coverage tools still request older releases of `glob` and
+`minimatch`. The npm overrides keep those packages on patched versions.
+Remove the overrides when the upstream ranges include the fixes.
+
+Playwright is pinned to `1.66.0`. Run `npx playwright install chromium` after
+updating it. The optional iPad slideshow recovery tests
+(`PLAYWRIGHT_SLIDESHOW_WEBKIT=1`) also require WebKit. Those tests stalled
+with both `1.61.1` and `1.64.0` in October 2026.
 
 Local-file EXIF reads disable exifr's chunked reader: it passes a file path to
 `FileHandle.stat()`, which Node 26.11 rejects. The build reads each photograph's

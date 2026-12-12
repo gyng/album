@@ -6,6 +6,7 @@ export type DetailsAlignment = "left" | "center" | "right";
 // `value | null`, where null means "param absent — leave the current state
 // untouched", matching the page's `!== null` apply guards.
 export type ParsedSlideshowParams = {
+  anniversary: boolean;
   filter: string | null;
   // The explicitly-requested mode (drives setSlideshowMode) — null when the
   // mode param is absent or invalid.
@@ -111,6 +112,7 @@ export const parseSlideshowSearchParams = (
     nextMode === "similar" && shuffleRaw !== null && shuffleRaw > 0 ? shuffleRaw : null;
 
   return {
+    anniversary: isTruthy(params.get("anniversary")),
     filter: params.get("filter") || null,
     mode,
     nextMode,
@@ -224,6 +226,7 @@ export const buildSlideshowPermalink = (opts: {
   origin: string;
   mode: SlideshowMode;
   photoPath: string;
+  anniversary?: boolean;
   filter?: string;
   topic?: string;
   clips?: boolean;
@@ -233,6 +236,7 @@ export const buildSlideshowPermalink = (opts: {
 }): string => {
   const url = new URL("/slideshow/shell", opts.origin);
   url.searchParams.set("mode", opts.mode);
+  if (opts.anniversary) url.searchParams.set("anniversary", "1");
   if (opts.filter) {
     url.searchParams.set("filter", opts.filter);
   }

@@ -218,17 +218,17 @@ export const deserializeVideoBlock = async (
 //
 // Reported once per build, with a sample of what the indexed keys actually look
 // like, because the difference between the two prefixes is the whole diagnosis.
-let warnedAboutKeyMismatch = false;
+let checkedIndexPrefix = false;
 
 export const resetSearchIndexKeyMismatchWarning = (): void => {
-  warnedAboutKeyMismatch = false;
+  checkedIndexPrefix = false;
 };
 
 const reportSearchIndexKeyMismatch = (db: DatabaseSync, missedPath: string): void => {
-  if (warnedAboutKeyMismatch) {
+  if (checkedIndexPrefix) {
     return;
   }
-  warnedAboutKeyMismatch = true;
+  checkedIndexPrefix = true;
 
   let row: { path?: string } | undefined;
   try {
@@ -238,7 +238,11 @@ const reportSearchIndexKeyMismatch = (db: DatabaseSync, missedPath: string): voi
     return;
   }
 
-  if (row?.path) {
+  // A partial index with the same album root is a normal incremental build.
+  if (
+    row?.path &&
+    path.dirname(path.dirname(row.path)) !== path.dirname(path.dirname(missedPath))
+  ) {
     console.warn(
       `[album] Search index has entries but none matched "${missedPath}".\n` +
         `[album] Indexed paths look like "${row.path}".\n` +

@@ -2,10 +2,6 @@
   min-inline-size: 0;
 }
 
-.clear:disabled {
-  display: none;
-}
-
 .feedback {
   min-block-size: var(--tap-target);
   display: grid;
@@ -38,6 +34,10 @@
 .clear {
   position: absolute;
   inset-inline-end: var(--line-hairline);
+}
+
+.clear:disabled {
+  display: none;
 }
 
 .query {

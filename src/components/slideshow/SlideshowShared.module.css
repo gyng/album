@@ -615,20 +615,6 @@ video.image {
   right: calc(env(safe-area-inset-right, 0) + var(--m-m));
 }
 
-/* While a touch is active but no direction is committed yet, the side
-   chevrons peek in at low opacity so the tap zones are discoverable. They
-   stay completely hidden in idle (no pointer down) and when controls are open.
-   The data-controls-visible="false" qualifier is load-bearing: without it,
-   the peek selector outranks the controls-visible hide rule below and the
-   chevrons would flash whenever the user touched the image with the toolbar
-   open. */
-.touchAffordances[data-touch-active="true"][data-touch-hint="idle"][data-controls-visible="false"]
-  .touchSideAffordanceLeft,
-.touchAffordances[data-touch-active="true"][data-touch-hint="idle"][data-controls-visible="false"]
-  .touchSideAffordanceRight {
-  opacity: 0.32;
-}
-
 .touchAffordances[data-controls-visible="true"] .touchSideAffordanceLeft,
 .touchAffordances[data-controls-visible="true"] .touchSideAffordanceRight {
   opacity: 0;
@@ -669,6 +655,20 @@ video.image {
   box-shadow:
     0 0 0 var(--size-3) color-mix(in oklch, var(--c-white) 75%, transparent),
     0 0 0 var(--size-5) color-mix(in oklch, var(--c-black) 35%, transparent);
+}
+
+/* While a touch is active but no direction is committed yet, the side
+   chevrons peek in at low opacity so the tap zones are discoverable. They
+   stay completely hidden in idle (no pointer down) and when controls are open.
+   The data-controls-visible="false" qualifier is load-bearing: without it,
+   the peek selector outranks the controls-visible hide rule above and the
+   chevrons would flash whenever the user touched the image with the toolbar
+   open. */
+.touchAffordances[data-touch-active="true"][data-touch-hint="idle"][data-controls-visible="false"]
+  .touchSideAffordanceLeft,
+.touchAffordances[data-touch-active="true"][data-touch-hint="idle"][data-controls-visible="false"]
+  .touchSideAffordanceRight {
+  opacity: 0.32;
 }
 
 .touchAffordances[data-touch-armed="true"][data-touch-hint="remix"] .touchPullChevron {

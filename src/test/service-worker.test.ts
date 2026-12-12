@@ -7,6 +7,7 @@ type FetchEvent = {
     url: string;
     mode: string;
     destination: string;
+    cache?: RequestCache;
     referrer?: string;
   };
   respondWith: (response: Promise<Response>) => void;
@@ -133,6 +134,8 @@ const loadFetchHandler = (options: {
   const handlers = new Map<string, (event: FetchEvent) => void>();
   const cache = {
     addAll: jest.fn(),
+    delete: jest.fn().mockResolvedValue(false),
+    keys: jest.fn().mockResolvedValue([]),
     match: jest.fn(options.cacheMatch ?? (() => Promise.resolve(options.cachedResponse))),
     put: jest.fn(options.cachePut ?? (() => Promise.resolve())),
   };
@@ -142,6 +145,7 @@ const loadFetchHandler = (options: {
     AbortController,
     URL,
     Response,
+    Blob,
     caches: {
       open: jest.fn().mockResolvedValue(cache),
       keys: jest.fn().mockResolvedValue([]),
@@ -181,6 +185,69 @@ const request = (pathname: string, destination = "") => ({
   url: `https://photos.example.com${pathname}`,
   mode: "cors",
   destination,
+});
+
+it("rejects a disconnected catalogue refresh even with an older database cached", async () => {
+  const handler = loadFetchHandler({
+    cachedResponse: new Response("old catalogue"),
+    networkError: new Error("disconnected"),
+  });
+  let response!: Promise<Response>;
+  handler({
+    request: { ...request("/search.sqlite"), cache: "no-store" },
+    respondWith: (value) => {
+      response = value;
+    },
+  });
+  await expect(response).rejects.toThrow("disconnected");
+});
+
+it.each([404, 503])("preserves HTTP %i on a forced embeddings refresh", async (status) => {
+  const network = new Response(null, { status });
+  const handler = loadFetchHandler({
+    cachedResponse: new Response("old vectors"),
+    networkResponse: network,
+  });
+  let response!: Promise<Response>;
+  handler({
+    request: { ...request("/search-embeddings.sqlite"), cache: "no-store" },
+    respondWith: (value) => {
+      response = value;
+    },
+  });
+  await expect(response).resolves.toBe(network);
+});
+
+it("streams a database to the loader while keeping the offline write alive", async () => {
+  let finish!: () => void;
+  const write = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const network = new Response("new catalogue");
+  const handler = loadFetchHandler({
+    cachedResponse: new Response("old catalogue"),
+    networkResponse: network,
+    cachePut: () => write,
+  });
+  let response!: Promise<Response>;
+  let stored!: Promise<unknown>;
+  handler({
+    request: { ...request("/search.sqlite"), cache: "no-store" },
+    respondWith: (value) => {
+      response = value;
+    },
+    waitUntil: (value) => {
+      stored = value;
+    },
+  });
+  const nextTurn = new Promise<void>((resolve) => setImmediate(resolve));
+  try {
+    await expect(Promise.race([response, nextTurn])).resolves.toBe(network);
+    expect(stored).toBeDefined();
+  } finally {
+    finish();
+    await stored;
+  }
 });
 
 it("falls back to a cached database when the network never answers", async () => {
@@ -291,6 +358,45 @@ it("bounds the rolling photo cache by count and entry size, and never stores err
   await load("error");
   expect(entries.size).toBe(24);
   expect([...entries.keys()].some((url) => /oversized|error/.test(url))).toBe(false);
+});
+
+it("bounds pending offline photo writes without delaying playback when storage stalls", async () => {
+  let finishWrite!: () => void;
+  const storage = new Promise<void>((resolve) => {
+    finishWrite = resolve;
+  });
+  const cachePut = jest.fn(() => storage);
+  const handler = loadFetchHandler({
+    cachedResponse: new Response("offline"),
+    networkFetch: async () => new Response("photo", { headers: { "content-type": "image/avif" } }),
+    cachePut,
+  });
+  const writes: Promise<unknown>[] = [];
+  const play = async (index: number) => {
+    let response!: Promise<Response>;
+    handler({
+      request: {
+        ...request(`/data/albums/test-simple/${index}.avif`, "image"),
+        referrer: "https://photos.example.com/slideshow",
+      },
+      respondWith: (value) => {
+        response = value;
+      },
+      waitUntil: (write) => {
+        writes.push(write);
+      },
+    });
+    return (await response).text();
+  };
+
+  const photographs = await Promise.all(Array.from({ length: 30 }, (_, index) => play(index)));
+  expect(photographs.every((photo) => photo === "photo")).toBe(true);
+  expect(writes).toHaveLength(6);
+  finishWrite();
+  await Promise.all(writes);
+  await play(30);
+  await Promise.all(writes);
+  expect(cachePut).toHaveBeenCalledTimes(7);
 });
 
 describe("service worker data caching", () => {
