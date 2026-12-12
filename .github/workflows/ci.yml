@@ -8,6 +8,10 @@ on:
       - main
       - release/*
   workflow_dispatch:
+env:
+  # The Linux runners use the bundled CPU runtime. Avoid downloading CUDA
+  # libraries from NuGet during each npm install.
+  ONNXRUNTIME_NODE_INSTALL: "skip"
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -33,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - name: Set up Python
