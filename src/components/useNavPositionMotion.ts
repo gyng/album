@@ -12,6 +12,15 @@ const STORAGE_KEY = "gallery-nav-position";
 type Region = "left" | "right" | "trailing";
 const lastPositions = new Map<Region, Position>();
 
+// The navigation starts paused while the first layout settles. Keep expensive
+// work off the main thread until both that phase and the move have finished.
+export const isNavigationMoving = () =>
+  Array.from(document.querySelectorAll<HTMLElement>("[data-nav-motion-region]")).some((region) =>
+    region
+      .getAnimations?.()
+      .some((motion) => motion.playState === "running" || motion.playState === "paused"),
+  );
+
 // Animate the measured position rather than the page padding: both the map's
 // fixed chrome and the ordinary page shell can participate in the same move.
 export const useNavPositionMotion = (
@@ -21,8 +30,7 @@ export const useNavPositionMotion = (
 ) => {
   const previous = useRef<Position | null>(null);
   const animation = useRef<Animation | null>(null);
-  const startFrame = useRef<number | null>(null);
-  const idleStart = useRef<number | null>(null);
+  const motionFrame = useRef<number | null>(null);
   const continued = useRef(false);
   const measure = useCallback(
     (visual = false): Position | null => {
@@ -103,38 +111,35 @@ export const useNavPositionMotion = (
         dy = from.y - target.y;
       if (Math.hypot(dx, dy) < 0.5) return;
       animation.current?.cancel();
-      if (startFrame.current !== null) cancelAnimationFrame(startFrame.current);
-      if (idleStart.current !== null) window.cancelIdleCallback(idleStart.current);
+      if (motionFrame.current !== null) cancelAnimationFrame(motionFrame.current);
+      const duration = 180;
       const motion = node.animate(
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-        { duration: 180, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)" },
+        { duration, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)" },
       );
-      // Mount effects and the first layout can occupy the entire duration on
-      // Explore. Paint the carried position and let startup work settle before
-      // starting its animation clock.
+      // A busy Explore mount can consume the entire transition between
+      // paints, even after an idle callback. Keep the native easing but
+      // advance its clock by at most two 60 Hz frames per paint.
       motion.pause();
       motion.currentTime = 0;
       animation.current = motion;
-      const play = () => {
-        startFrame.current = requestAnimationFrame(() => {
-          startFrame.current = null;
-          if (animation.current === motion) motion.play();
-        });
-      };
-      startFrame.current = requestAnimationFrame(() => {
-        startFrame.current = null;
-        if (typeof window.requestIdleCallback === "function") {
-          idleStart.current = window.requestIdleCallback(
-            () => {
-              idleStart.current = null;
-              play();
-            },
-            { timeout: 1000 },
-          );
-        } else {
-          play();
+      let lastPaint: number | null = null;
+      let elapsed = 0;
+      const tick = (time: number) => {
+        if (animation.current !== motion) return;
+        if (lastPaint !== null) elapsed += Math.min(time - lastPaint, 1000 / 30);
+        lastPaint = time;
+        if (elapsed >= duration) {
+          // The underlying layout already has the final position.
+          motion.cancel();
+          animation.current = null;
+          motionFrame.current = null;
+          return;
         }
-      });
+        motion.currentTime = elapsed;
+        motionFrame.current = requestAnimationFrame(tick);
+      };
+      motionFrame.current = requestAnimationFrame(tick);
     },
     [measure, ref, region],
   );
@@ -142,10 +147,8 @@ export const useNavPositionMotion = (
   useLayoutEffect(() => {
     const save = () => {
       const measured = measure(true) ?? previous.current;
-      if (startFrame.current !== null) cancelAnimationFrame(startFrame.current);
-      startFrame.current = null;
-      if (idleStart.current !== null) window.cancelIdleCallback(idleStart.current);
-      idleStart.current = null;
+      if (motionFrame.current !== null) cancelAnimationFrame(motionFrame.current);
+      motionFrame.current = null;
       animation.current?.cancel();
       animation.current = null;
       // Client navigation updates the URL before unmounting the old screen.

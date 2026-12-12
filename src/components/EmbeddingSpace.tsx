@@ -1,3 +1,4 @@
+import { isNavigationMoving } from "./useNavPositionMotion";
 import React from "react";
 import { CloudSpotlight } from "./CloudSpotlight";
 import { selectCloudIndices } from "../util/cloudSelection";
@@ -643,14 +644,7 @@ export const EmbeddingSpace: React.FC<EmbeddingSpaceProps> = ({ className, heigh
     const draw = (time: number) => {
       // The cloud can fill every frame on a large archive. Let navigation paint
       // and finish its move before resuming this continuous canvas work.
-      const navigationMoving = Array.from(
-        document.querySelectorAll<HTMLElement>("[data-nav-motion-region]"),
-      ).some((region) =>
-        region
-          .getAnimations()
-          .some((motion) => motion.playState === "running" || motion.playState === "paused"),
-      );
-      if (navigationMoving) {
+      if (isNavigationMoving()) {
         previous = 0;
         frame = requestAnimationFrame(draw);
         return;

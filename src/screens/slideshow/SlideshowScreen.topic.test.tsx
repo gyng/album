@@ -212,7 +212,7 @@ describe("SlideshowScreen topic seeding (screen-level)", () => {
         cadenceOnAdvance();
       });
       await flush();
-      const current = document.querySelector('img[alt]:not([aria-hidden="true"])');
+      const current = document.querySelector('[data-media-kind]:not([aria-hidden="true"])');
       expect(current?.getAttribute("src")).not.toContain("/a.jpg");
       expect(current?.getAttribute("src")).toMatch(/\/(b|c)\.jpg/);
     }
@@ -244,7 +244,7 @@ describe("SlideshowScreen topic seeding (screen-level)", () => {
     await flush();
     fireEvent.click(screen.getByRole("button", { name: /Remix now/ }));
     await flush();
-    const seed = document.querySelector('img[alt]:not([aria-hidden="true"])');
+    const seed = document.querySelector('[data-media-kind]:not([aria-hidden="true"])');
     const grid = seed?.closest("[data-count]");
     expect(grid).toBeTruthy();
     const sources = Array.from(grid?.querySelectorAll("img") ?? []).map((image) =>
@@ -268,7 +268,7 @@ describe("SlideshowScreen topic seeding (screen-level)", () => {
     view.rerender(<SlideshowScreen />);
     await flush();
     expect(
-      document.querySelector('img[alt]:not([aria-hidden="true"])')?.getAttribute("src"),
+      document.querySelector('[data-media-kind]:not([aria-hidden="true"])')?.getAttribute("src"),
     ).toContain("/b.jpg");
     expect(screen.getByText("No photos match this topic in the selected album.")).toBeTruthy();
     expect(chipVisible()).toBe(true);

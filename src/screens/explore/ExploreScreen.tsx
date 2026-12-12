@@ -1,3 +1,4 @@
+import { isNavigationMoving } from "../../components/useNavPositionMotion";
 import { useEffect, useMemo, useState } from "react";
 import { AppLink as Link } from "../../components/platform";
 import { GlobalNav } from "../../components/GlobalNav";
@@ -107,14 +108,27 @@ const ExploreScreen = ({
   useEffect(() => {
     if (!deferredDetails || failed) return;
     const controller = new AbortController();
-    fetchExploreDetails(controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setDetails(result);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
+    // A local cache hit can otherwise unpack the entire archive during
+    // the short transition from the album's navigation to Explore.
+    let frame: number | null = null;
+    const load = () => {
+      if (isNavigationMoving()) {
+        frame = requestAnimationFrame(load);
+        return;
+      }
+      fetchExploreDetails(controller.signal)
+        .then((result) => {
+          if (!controller.signal.aborted) setDetails(result);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setFailed(true);
+        });
+    };
+    load();
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      controller.abort();
+    };
   }, [deferredDetails, failed]);
   // A linked section may only exist once its examples have arrived.
   useEffect(() => {

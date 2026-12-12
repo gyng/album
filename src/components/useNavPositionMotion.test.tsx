@@ -105,10 +105,18 @@ it("retains the presented position when navigation interrupts an unfinished anim
     useNavPositionMotion(ref, "trailing");
     return <div ref={ref} />;
   };
+  const frames = jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
   const view = render(<Region />);
   target = 200;
   history.replaceState(null, "", "/motion-middle");
   view.rerender(<Region />);
+  // One long frame must leave a visible move to interrupt.
+  const motion = animate.mock.results.at(-1)!.value as Animation;
+  frames.mock.calls.at(-1)![0](100);
+  frames.mock.calls.at(-1)![0](350);
+  expect(motion.currentTime).toBeGreaterThan(0);
+  expect(motion.currentTime).toBeLessThan(180);
+  frames.mockRestore();
   translation = -50;
   history.replaceState(null, "", "/motion-next");
   view.unmount();
