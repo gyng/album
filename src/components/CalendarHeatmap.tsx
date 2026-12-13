@@ -104,7 +104,7 @@ const CalendarHeatmapYear = React.memo(
           ) : null}
 
           <div className={styles.grid}>
-            {dates.map((date) => {
+            {dates.map((date, index) => {
               const dateEntries = entriesByDate.get(date) ?? [];
               const count = dateEntries.length;
               const formattedDate = formatCalendarShortDate(date);
@@ -112,61 +112,56 @@ const CalendarHeatmapYear = React.memo(
               const isHighlighted = highlightedDates.has(date);
               const isToday = effectiveTodayDate != null && date === effectiveTodayDate;
               const isFuture = effectiveTodayDate != null && date > effectiveTodayDate;
-              const cellDate = new Date(`${date}T00:00:00Z`);
               const isInteractive = count > 0 && !isFuture;
 
-              // The day's own colour, which the cell is painted in. It used to
-              // also carry up to four pips of the individual photographs'
-              // colours — three more elements on every day of every year, which
-              // on a thirteen-year archive is tens of thousands of nodes for a
-              // detail two pixels across.
-              const dominantColor = getCalendarDominantColor(dateEntries, count);
+              const colour =
+                isInteractive && !isToday ? getCalendarDominantColor(dateEntries, count) : null;
+              // Column flow fills the rest of the year in date order. Only
+              // New Year's Day needs an explicit weekday.
+              const style =
+                index === 0 || colour
+                  ? {
+                      ...(index === 0
+                        ? { gridRowStart: new Date(Date.UTC(year, 0, 1)).getUTCDay() + 1 }
+                        : {}),
+                      ...(colour ? { backgroundColor: colour } : {}),
+                    }
+                  : undefined;
 
               return (
-                <div
+                <button
                   key={date}
-                  className={styles.cellWrap}
-                  style={{
-                    gridColumnStart: getCalendarWeekIndex(cellDate) + 1,
-                    gridRowStart: cellDate.getUTCDay() + 1,
-                  }}
-                >
-                  <button
-                    type="button"
-                    data-date={date}
-                    className={[
-                      styles.cell,
-                      isInteractive
-                        ? LEVEL_CLASSES[getCalendarLevel(count)]
-                        : isFuture
-                          ? styles.future
-                          : styles.level0,
-                      isToday ? styles.today : "",
-                      isSelected ? styles.selected : "",
-                      isHighlighted ? styles.memoryHighlighted : "",
-                      !isInteractive ? styles.emptyCell : styles.interactiveCell,
-                    ].join(" ")}
-                    style={
-                      dominantColor && isInteractive && !isToday
-                        ? { backgroundColor: dominantColor }
-                        : undefined
-                    }
-                    aria-label={
-                      isInteractive
-                        ? `${formattedDate}: ${formatMediaCountOf(dateEntries)}`
-                        : `${formattedDate}: ${isFuture ? "future date" : "no photos"}`
-                    }
-                    aria-current={isToday ? "date" : undefined}
-                    aria-pressed={isSelected}
-                    aria-disabled={!isInteractive}
-                    tabIndex={isInteractive ? undefined : -1}
-                    onClick={isInteractive ? () => onSelectDate(date) : undefined}
-                    onMouseEnter={(event) => openPopup(date, event.currentTarget)}
-                    onMouseLeave={closePopupSoon}
-                    onFocus={(event) => openPopup(date, event.currentTarget)}
-                    onBlur={closePopupSoon}
-                  />
-                </div>
+                  type="button"
+                  data-date={date}
+                  className={[
+                    styles.cell,
+                    isInteractive
+                      ? LEVEL_CLASSES[getCalendarLevel(count)]
+                      : isFuture
+                        ? styles.future
+                        : styles.level0,
+                    isToday ? styles.today : "",
+                    isSelected ? styles.selected : "",
+                    isHighlighted ? styles.memoryHighlighted : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  style={style}
+                  aria-label={
+                    isInteractive
+                      ? `${formattedDate}: ${formatMediaCountOf(dateEntries)}`
+                      : `${formattedDate}: ${isFuture ? "future date" : "no photos"}`
+                  }
+                  aria-current={isToday ? "date" : undefined}
+                  aria-pressed={isSelected}
+                  aria-disabled={!isInteractive}
+                  tabIndex={isInteractive ? undefined : -1}
+                  onClick={isInteractive ? () => onSelectDate(date) : undefined}
+                  onMouseEnter={(event) => openPopup(date, event.currentTarget)}
+                  onMouseLeave={closePopupSoon}
+                  onFocus={(event) => openPopup(date, event.currentTarget)}
+                  onBlur={closePopupSoon}
+                />
               );
             })}
           </div>
@@ -220,18 +215,9 @@ export const CalendarHeatmap = ({
     () => years.map((year) => ({ year, dates: getCalendarYearDates(year) })),
     [years],
   );
-  // Every year, drawn. It used to open on two and ask for the rest a few at a
-  // time, which put the archive's own shape — the years it is thin in, the
-  // years it is not — behind a control nobody pressed.
-  const visibleYearGroups = yearGroups;
-
-  // Only decorate "today"/future once the parent resolves the client's local
-  // date (todayDate is undefined during SSG). Falling back to the build
-  // machine's clock here would bake a stale "today" ring and future cells into
-  // the static HTML that React never patches on hydration; when the parent's
-  // client effect supplies the real date this prop changes, so the memoised
-  // year re-renders instead of bailing on identical props.
-  const effectiveTodayDate = todayDate ?? null;
+  // Completed years have no today or future cells. Keep their props stable
+  // when hydration supplies the viewer's date.
+  const todayYear = todayDate ? Number(todayDate.slice(0, 4)) : Infinity;
   const highlightedDatesByYear = React.useMemo(() => {
     const grouped = new Map<number, Set<string>>();
 
@@ -301,20 +287,20 @@ export const CalendarHeatmap = ({
   return (
     <div className={styles.heatmap}>
       <div className={styles.yearsScroller}>
-        {visibleYearGroups.map((group) => (
+        {yearGroups.map((group) => (
           <CalendarHeatmapYear
             key={group.year}
             year={group.year}
             dates={group.dates}
             entriesByDate={entriesByDate}
-            effectiveTodayDate={effectiveTodayDate}
+            effectiveTodayDate={group.year >= todayYear ? (todayDate ?? null) : null}
             highlightedDates={highlightedDatesByYear.get(group.year) ?? EMPTY_DATE_SET}
             isHighlightedYear={highlightedYearSet.has(group.year)}
             onSelectDate={onSelectDate}
             openPopup={openPopup}
             closePopupSoon={closePopupSoon}
             selectedDate={selectedDate?.startsWith(`${group.year}-`) ? selectedDate : null}
-            showWeekdayLabels={group.year === visibleYearGroups[0]?.year}
+            showWeekdayLabels={group.year === yearGroups[0]?.year}
           />
         ))}
       </div>

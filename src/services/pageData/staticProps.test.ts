@@ -13,3 +13,15 @@ it("keeps small page props and round trips large pages including custom links", 
   expect(JSON.stringify(packed).length).toBeLessThan(1000);
   expect(unpackStaticProps(packed)).toEqual(props);
 });
+
+it("decodes compressed props in browsers without native Base64 support", () => {
+  const props = { title: "夜空 🌌".repeat(15000) };
+  const native = Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64");
+  try {
+    Object.defineProperty(Uint8Array, "fromBase64", { value: undefined, configurable: true });
+    expect(unpackStaticProps(packStaticProps(props))).toEqual(props);
+  } finally {
+    if (native) Object.defineProperty(Uint8Array, "fromBase64", native);
+    else Reflect.deleteProperty(Uint8Array, "fromBase64");
+  }
+});

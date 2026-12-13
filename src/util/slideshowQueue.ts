@@ -44,18 +44,21 @@ export const weightedShufflePhotos = (
   // runs once per photo, not twice) and track min/max with a reduce-style
   // loop. A previous version spread the timestamp array into Math.min/max,
   // which overflows the call stack on very large pools (>~100k photos).
+  let dated = 0;
   let minTimestamp = Infinity;
   let maxTimestamp = -Infinity;
   const stamped = photos.map((photo) => {
     const timestamp = extractRowDate(photo)?.getTime() ?? null;
     if (timestamp !== null) {
+      dated++;
       if (timestamp < minTimestamp) minTimestamp = timestamp;
       if (timestamp > maxTimestamp) maxTimestamp = timestamp;
     }
     return { photo, timestamp };
   });
 
-  if (minTimestamp === Infinity) {
+  // Equal weights give a uniform permutation. Avoid sorting in that case.
+  if (dated === 0 || (dated === photos.length && minTimestamp === maxTimestamp)) {
     return shufflePhotos(photos, previousLastPath);
   }
 

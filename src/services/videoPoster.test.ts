@@ -19,6 +19,19 @@ import {
   scorePosterFrame,
 } from "./videoPoster";
 
+const temporaryDirectories: string[] = [];
+const posterTestDirectory = () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-"));
+  temporaryDirectories.push(directory);
+  return directory;
+};
+
+afterEach(() => {
+  for (const directory of temporaryDirectories.splice(0)) {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 describe("parseIso6709Location", () => {
   it("reads decimal-degree coordinates written by Apple devices", () => {
     expect(parseIso6709Location("+35.6895+139.6917/")).toEqual({
@@ -317,7 +330,7 @@ describe("scenePosterPathsFor", () => {
 
 describe("readVideoPosterSidecar", () => {
   it("returns null when the sidecar is missing or corrupt", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-sidecar-"));
+    const root = posterTestDirectory();
     expect(readVideoPosterSidecar(path.join(root, "absent.json"))).toBeNull();
 
     const corrupt = path.join(root, "corrupt.json");
@@ -326,7 +339,7 @@ describe("readVideoPosterSidecar", () => {
   });
 
   it("reads a written sidecar back", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-sidecar-"));
+    const root = posterTestDirectory();
     const sidecar = path.join(root, "clip.mov@poster.json");
     fs.writeFileSync(
       sidecar,
@@ -366,7 +379,7 @@ describe("ensureVideoPoster", () => {
   const fixture = path.resolve(__dirname, "..", "..", "albums", "test-simple", "DSCF0159.MOV");
 
   it("extracts a decodable frame, encodes display variants, and reuses them", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-"));
+    const root = posterTestDirectory();
     const albumDir = path.join(root, "albums", "trip");
     fs.mkdirSync(albumDir, { recursive: true });
     const video = path.join(albumDir, "clip.mov");
@@ -376,6 +389,7 @@ describe("ensureVideoPoster", () => {
       publicAlbumsDir: path.join(root, "public", "data", "albums"),
       sizes: [800],
       avif: { quality: 60, effort: 0 },
+      candidateFractions: [0.5],
     };
 
     const first = await ensureVideoPoster(video, options);
@@ -403,7 +417,7 @@ describe("ensureVideoPoster", () => {
   // it. A synthetic one keeps the committed fixtures small while still driving
   // real ffmpeg seeks and real encodes.
   it("extracts a frame per interval and records the offsets in the sidecar", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-scenes-"));
+    const root = posterTestDirectory();
     const albumDir = path.join(root, "albums", "trip");
     fs.mkdirSync(albumDir, { recursive: true });
     const video = path.join(albumDir, "long.mp4");
@@ -413,7 +427,7 @@ describe("ensureVideoPoster", () => {
       publicAlbumsDir: path.join(root, "public", "data", "albums"),
       sizes: [800],
       avif: { quality: 60, effort: 0 },
-      candidateFractions: [0.5],
+      // Exercise the default candidate search on the small synthetic clip.
       // Stand in for a minute, so the test stays seconds long.
       sceneInterval: 6,
     };
@@ -439,7 +453,7 @@ describe("ensureVideoPoster", () => {
   // cache sweep traces them to a clip that is still there, and every one of them
   // ships in the deploy.
   it("collects the frames of scenes a clip no longer has", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-scenes-"));
+    const root = posterTestDirectory();
     const albumDir = path.join(root, "albums", "trip");
     fs.mkdirSync(albumDir, { recursive: true });
     const video = path.join(albumDir, "clip.mp4");
@@ -475,7 +489,7 @@ describe("ensureVideoPoster", () => {
   // list it holds is compared against the one just computed, and a string of the
   // right length would reach `.every` and throw.
   it("survives a sidecar whose scene list is not a list", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-hostile-"));
+    const root = posterTestDirectory();
     const albumDir = path.join(root, "albums", "trip");
     fs.mkdirSync(albumDir, { recursive: true });
     const video = path.join(albumDir, "clip.mp4");
@@ -507,7 +521,7 @@ describe("ensureVideoPoster", () => {
   // The clip is untouched here, so its poster is never re-extracted and the
   // sidecar is only patched — the path where a stale list survives a spread.
   it("stops claiming scenes when the interval leaves the clip with none", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-scenes-"));
+    const root = posterTestDirectory();
     const albumDir = path.join(root, "albums", "trip");
     fs.mkdirSync(albumDir, { recursive: true });
     const video = path.join(albumDir, "clip.mp4");
@@ -530,7 +544,7 @@ describe("ensureVideoPoster", () => {
   }, 120_000);
 
   it("takes no scenes from a clip shorter than the interval", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-scenes-"));
+    const root = posterTestDirectory();
     const albumDir = path.join(root, "albums", "trip");
     fs.mkdirSync(albumDir, { recursive: true });
     const video = path.join(albumDir, "short.mp4");
@@ -549,11 +563,11 @@ describe("ensureVideoPoster", () => {
   }, 120_000);
 
   it("re-extracts when the source video changes", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-poster-"));
+    const root = posterTestDirectory();
     const albumDir = path.join(root, "albums", "trip");
     fs.mkdirSync(albumDir, { recursive: true });
     const video = path.join(albumDir, "clip.mov");
-    fs.copyFileSync(fixture, video);
+    makeSyntheticVideo(video, 2);
 
     const options = {
       publicAlbumsDir: path.join(root, "public", "data", "albums"),

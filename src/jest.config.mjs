@@ -31,6 +31,11 @@ const config = {
 
   testEnvironment: "node",
   testTimeout: 30000,
+  // Keep generated copies of the site out of Jest's module index.
+  modulePathIgnorePatterns: [
+    "<rootDir>/\\.(?:next(?:-e2e)?|vercel)/",
+    "<rootDir>/playwright-report/",
+  ],
   testPathIgnorePatterns: [
     "<rootDir>/.next/",
     "<rootDir>/node_modules/",

@@ -6,6 +6,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { CalendarHeatmap } from "./CalendarHeatmap";
 import type { TimelineEntry } from "../util/pageDataTypes";
 
+// Each year has at least 365 buttons. Match the day's explicit label directly
+// instead of computing every button's accessible name for each interaction.
+const dayButton = (name: RegExp) => screen.getByLabelText(name, { selector: "button" });
+
 describe("CalendarHeatmap", () => {
   const entries: TimelineEntry[] = [
     {
@@ -63,9 +67,7 @@ describe("CalendarHeatmap", () => {
 
     expect(screen.getByRole("heading", { name: "2024" })).toBeTruthy();
     expect(screen.getAllByText("S")).toHaveLength(2); // S for Sunday and Saturday
-    expect(screen.getByRole("button", { name: /^2 Jan 2024:/i }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    expect(dayButton(/^2 Jan 2024:/i).getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: /^2 Jan 2024:/i }));
 
@@ -100,7 +102,7 @@ describe("CalendarHeatmap", () => {
   it("shows a thumbnail preview popup with a remaining-count label on hover", () => {
     render(<CalendarHeatmap entries={entries} selectedDate="2024-01-02" onSelectDate={() => {}} />);
 
-    fireEvent.mouseEnter(screen.getByRole("button", { name: /^2 Jan 2024:/i }));
+    fireEvent.mouseEnter(dayButton(/^2 Jan 2024:/i));
 
     expect(screen.getByRole("link", { name: /view 2 jan 2024 preview/i })).toBeTruthy();
     expect(screen.getByText("+1 more")).toBeTruthy();
@@ -116,7 +118,7 @@ describe("CalendarHeatmap", () => {
       />,
     );
 
-    fireEvent.mouseEnter(screen.getByRole("button", { name: /^1 Jan 2024: no photos/i }));
+    fireEvent.mouseEnter(dayButton(/^1 Jan 2024: no photos/i));
 
     expect(screen.getByText("Monday")).toBeTruthy();
     expect(screen.getByText("1 January 2024")).toBeTruthy();
@@ -132,14 +134,8 @@ describe("CalendarHeatmap", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: /^2 Jan 2024:/i }).getAttribute("aria-current")).toBe(
-      "date",
-    );
-    expect(
-      screen
-        .getByRole("button", { name: /^5 Mar 2024: future date/i })
-        .getAttribute("aria-disabled"),
-    ).toBe("true");
+    expect(dayButton(/^2 Jan 2024:/i).getAttribute("aria-current")).toBe("date");
+    expect(dayButton(/^5 Mar 2024: future date/i).getAttribute("aria-disabled")).toBe("true");
   });
 
   it("does not fabricate a today ring from the build clock when todayDate is absent", () => {
@@ -170,12 +166,8 @@ describe("CalendarHeatmap", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: /^5 Mar 2024:/i }).className).toMatch(
-      /memoryHighlighted/,
-    );
-    expect(screen.getByRole("button", { name: /^2 Jan 2024:/i }).className).toMatch(
-      /memoryHighlighted/,
-    );
+    expect(dayButton(/^5 Mar 2024:/i).className).toMatch(/memoryHighlighted/);
+    expect(dayButton(/^2 Jan 2024:/i).className).toMatch(/memoryHighlighted/);
   });
 
   it("highlights specified years and can receive a scroll target", () => {
@@ -250,7 +242,7 @@ describe("CalendarHeatmap", () => {
       />,
     );
 
-    const cell = screen.getByRole("button", { name: /^2 Jan 2024:/i });
+    const cell = dayButton(/^2 Jan 2024:/i);
     expect(cell.style.backgroundColor).not.toBe("");
     expect(cell.children).toHaveLength(0);
   });
@@ -260,7 +252,7 @@ describe("CalendarHeatmap", () => {
     const view = render(
       <CalendarHeatmap entries={entries} selectedDate={null} onSelectDate={jest.fn()} />,
     );
-    const cell = screen.getByRole("button", { name: /^2 Jan 2024:/i });
+    const cell = dayButton(/^2 Jan 2024:/i);
     fireEvent.focus(cell);
     expect(screen.getByRole("link", { name: /view 2 jan 2024 preview/i })).toBeInTheDocument();
     fireEvent.blur(cell);
@@ -284,18 +276,18 @@ describe("CalendarHeatmap", () => {
     jest.useFakeTimers();
     const onSelectDate = jest.fn();
     render(<CalendarHeatmap entries={entries} selectedDate={null} onSelectDate={onSelectDate} />);
-    const cell = screen.getByRole("button", { name: /^2 Jan 2024:/i });
+    const cell = dayButton(/^2 Jan 2024:/i);
     fireEvent.mouseEnter(cell);
     fireEvent.click(screen.getByRole("button", { name: "+1 more" }));
     expect(onSelectDate).toHaveBeenCalledWith("2024-01-02");
     expect(screen.queryByText("+1 more")).toBeNull();
 
-    fireEvent.mouseEnter(screen.getByRole("button", { name: /^5 Mar 2024:/i }));
+    fireEvent.mouseEnter(dayButton(/^5 Mar 2024:/i));
     expect(screen.queryByRole("button", { name: /more/ })).toBeNull();
     fireEvent.mouseEnter(
       screen.getByRole("link", { name: /view 5 mar 2024 preview/i }).parentElement!,
     );
-    fireEvent.mouseLeave(screen.getByRole("button", { name: /^5 Mar 2024:/i }));
+    fireEvent.mouseLeave(dayButton(/^5 Mar 2024:/i));
     act(() => {
       jest.advanceTimersByTime(120);
     });

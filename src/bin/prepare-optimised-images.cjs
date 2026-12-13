@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const sharp = require("sharp");
+const { imageHeaders, headerCachePath } = require("../services/imageHeaders.ts");
 const imageOptimisationConfig = require("../services/imageOptimisationConfig.json");
 
 const RESIZED_IMAGE_DIR = ".resized_images";
@@ -119,7 +120,7 @@ const listPhotos = ({ albumsDir, includeTestAlbums }) =>
 // AVIF. A byte-count check alone can't tell that apart from a genuine cache
 // hit, so — mirroring photo.ts's own cache-hit check — decode it and confirm
 // it reports real dimensions before trusting it.
-const isUsableCacheFile = async (target) => {
+const isUsableCacheFile = async (target, headers) => {
   let stat;
   try {
     stat = fs.statSync(target);
@@ -134,7 +135,9 @@ const isUsableCacheFile = async (target) => {
   }
 
   try {
+    if (headers?.lookup(target, stat)) return true;
     const metadata = await sharp(target).metadata();
+    if (metadata.width && metadata.height) headers?.record(target, stat, metadata);
     return Boolean(metadata.width && metadata.height);
   } catch {
     return false;
@@ -330,6 +333,7 @@ const prepareOptimisedImages = async ({
   albumsDir = path.resolve(__dirname, "..", "..", "albums"),
   publicAlbumsDir = path.resolve(__dirname, "..", "public", "data", "albums"),
   jobs = 5,
+  headers,
   includeTestAlbums = process.env.ALBUM_INCLUDE_TEST_ALBUMS === "1",
 } = {}) => {
   if (!Number.isInteger(jobs) || jobs < 1) {
@@ -354,7 +358,9 @@ const prepareOptimisedImages = async ({
       size,
       output: path.join(outputDir, `${filename}@${size}.avif`),
     }));
-    const usable = await Promise.all(variants.map(({ output }) => isUsableCacheFile(output)));
+    const usable = await Promise.all(
+      variants.map(({ output }) => isUsableCacheFile(output, headers)),
+    );
     const missing = variants.filter((_, index) => !usable[index]);
 
     summary.variantsCached += variants.length - missing.length;
@@ -417,8 +423,10 @@ module.exports = {
 /* istanbul ignore next -- direct CLI dispatch; preparation is tested through its exported API */
 if (require.main === module) {
   const jobs = Number(process.env.ALBUM_IMAGE_JOBS ?? 5);
-  prepareOptimisedImages({ jobs })
+  const headers = imageHeaders(headerCachePath("variants"));
+  prepareOptimisedImages({ jobs, headers })
     .then((summary) => {
+      headers.save();
       console.log(JSON.stringify(summary, null, 2));
     })
     .catch((err) => {

@@ -414,11 +414,24 @@ export const nearestNeighbours = (
     }
   }
 
-  // Each pair once: a row's similarity to another is the other's to it, and
-  // computing both halves was half of this function's time. The sum runs in the
-  // same order either way, so the stored value is bit-for-bit what each row
-  // would have computed for itself.
-  const similarities = new Float64Array(total * total);
+  // Each endpoint receives candidates in ascending index order. Insert after
+  // ties to keep that order, retaining just k scores per photograph.
+  const wanted = Math.min(Math.ceil(count), total - 1);
+  const neighbours = vectors.map(() => [] as number[]);
+  const scores = new Float64Array(total * wanted);
+  const offer = (row: number, other: number, score: number) => {
+    const best = neighbours[row]!;
+    const offset = row * wanted;
+    if (best.length === wanted && score <= scores[offset + wanted - 1]!) return;
+    let position = Math.min(best.length, wanted - 1);
+    while (position > 0 && score > scores[offset + position - 1]!) {
+      best[position] = best[position - 1]!;
+      scores[offset + position] = scores[offset + position - 1]!;
+      position--;
+    }
+    scores[offset + position] = score;
+    best[position] = other;
+  };
   for (let row = 0; row < total; row += 1) {
     const rowStart = row * dimensions;
     for (let other = row + 1; other < total; other += 1) {
@@ -427,35 +440,10 @@ export const nearestNeighbours = (
       for (let index = 0; index < dimensions; index += 1) {
         similarity += (unit[rowStart + index] as number) * (unit[otherStart + index] as number);
       }
-      similarities[row * total + other] = similarity;
-      similarities[other * total + row] = similarity;
+      offer(row, other, similarity);
+      offer(other, row, similarity);
     }
   }
-
-  const wanted = Math.min(count, total - 1);
-  const neighbours: number[][] = [];
-
-  for (let row = 0; row < total; row += 1) {
-    // A short list kept sorted beats sorting a thousand similarities per row.
-    const best: { index: number; similarity: number }[] = [];
-
-    for (let other = 0; other < total; other += 1) {
-      if (other === row) continue;
-
-      const similarity = similarities[row * total + other] as number;
-
-      if (best.length < wanted) {
-        best.push({ index: other, similarity });
-        best.sort((a, b) => b.similarity - a.similarity);
-      } else if (similarity > (best.at(-1)?.similarity ?? 0)) {
-        best[best.length - 1] = { index: other, similarity };
-        best.sort((a, b) => b.similarity - a.similarity);
-      }
-    }
-
-    neighbours.push(best.map((entry) => entry.index));
-  }
-
   return neighbours;
 };
 

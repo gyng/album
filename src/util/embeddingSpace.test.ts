@@ -308,6 +308,23 @@ describe("nearestNeighbours", () => {
     expect(nearestNeighbours(vectors, 3)[0]).toEqual([1, 2, 3]);
   });
 
+  it("keeps tied neighbours in input order when a later score displaces the weakest", () => {
+    const vectors = [
+      [1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+    ];
+    expect(nearestNeighbours(vectors, 2)).toEqual([
+      [3, 1],
+      [0, 3],
+      [0, 3],
+      [0, 1],
+      [1, 2],
+    ]);
+  });
+
   it("never makes a photograph its own neighbour", () => {
     const vectors = Array.from({ length: 6 }, (_, index) => spike(8, index % 3, 1 + index));
 

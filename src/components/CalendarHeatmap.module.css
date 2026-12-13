@@ -102,10 +102,6 @@
   padding-block-start: var(--size-2);
 }
 
-.cellWrap {
-  position: relative;
-}
-
 .cell {
   inline-size: 100%;
   block-size: 100%;
@@ -119,10 +115,6 @@
     transform var(--t-fast) var(--ease-out),
     box-shadow var(--t-fast) var(--ease-out),
     background-color var(--t-fast) var(--ease-out);
-}
-
-.interactiveCell {
-  cursor: pointer;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -199,7 +191,7 @@
   background-color: var(--c-heatmap-peak);
 }
 
-.emptyCell {
+.cell[aria-disabled="true"] {
   cursor: default;
 }
 

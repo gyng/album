@@ -12,6 +12,14 @@ import { Content, PhotoBlock, SerializedContent } from "./types";
 // Replace only the public root so the real encoder still produces the URLs
 // under test, even when a build is running alongside Jest.
 const mockPublicRoot = fs.mkdtempSync(".serialization-");
+// Reuse the checked-in AVIFs. photo.test.ts covers the cold encode separately.
+beforeAll(() => {
+  fs.cpSync(
+    "fixtures/fixtures/.resized_images",
+    `${mockPublicRoot}/data/albums/fixtures/.resized_images`,
+    { recursive: true },
+  );
+});
 afterAll(() => fs.rmSync(mockPublicRoot, { recursive: true, force: true }));
 jest.mock("./photo", () => {
   const photo = jest.requireActual<typeof import("./photo")>("./photo");

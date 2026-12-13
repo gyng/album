@@ -6,14 +6,20 @@ export const clusterVectors = (vectors: readonly (readonly number[])[], k: numbe
     return v.map((x) => x / norm);
   };
   const rows = vectors.map(normalise);
-  const dot = (a: readonly number[], b: readonly number[]) =>
-    a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0);
+  const dot = (a: readonly number[], b: readonly number[]) => {
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) sum += a[i]! * (b[i] ?? 0);
+    return sum;
+  };
+  const distances = new Float64Array(rows.length).fill(Infinity);
   let centres = [rows[0]!];
   while (centres.length < Math.min(k, rows.length)) {
     let candidate = 0,
       distance = -1;
+    const latest = centres[centres.length - 1]!;
     rows.forEach((row, index) => {
-      const nearest = Math.min(...centres.map((centre) => 1 - dot(row, centre)));
+      const nearest = Math.min(distances[index]!, 1 - dot(row, latest));
+      distances[index] = nearest;
       if (nearest > distance) {
         distance = nearest;
         candidate = index;
@@ -23,7 +29,9 @@ export const clusterVectors = (vectors: readonly (readonly number[])[], k: numbe
     centres.push(rows[candidate]!);
   }
   let members: number[][] = [];
+  const assignments = new Int32Array(rows.length).fill(-1);
   for (let step = 0; step < 16; step++) {
+    let changed = false;
     members = centres.map(() => []);
     rows.forEach((row, index) => {
       let best = 0,
@@ -35,8 +43,11 @@ export const clusterVectors = (vectors: readonly (readonly number[])[], k: numbe
           similarity = score;
         }
       });
+      if (assignments[index] !== best) changed = true;
+      assignments[index] = best;
       members[best]!.push(index);
     });
+    if (!changed) break;
     centres = centres.map((centre, group) =>
       members[group]!.length
         ? normalise(

@@ -183,7 +183,9 @@ elsewhere &mdash; this is a standard Next.js application.
 
 2. Deploy on Vercel (or elsewhere).
 
-   Due to the large size of `public/data/*` (and a long time taken to optimise images/videos), deploys are done manually from your (my?) local machine. Image and video optimisations are cached locally on `next build` or `vercel build` (`.resized_images` / `.resized_videos`). Local videos are transcoded to web-optimised MP4 outputs via FFmpeg and only the optimised output path is used for playback. Outdated cached video sizes are pruned automatically.
+   Build locally and upload the prebuilt site. The build reuses optimised images and videos in `.resized_images` and `.resized_videos`. FFmpeg transcodes local videos to MP4 for playback. The build prunes outdated video sizes automatically.
+
+   Two disposable caches live outside the published site. `.cache/image-headers/` holds dimensions and parsed EXIF, which can include locations. `.cache/embedding-analysis/` holds Explore's projection, clusters and neighbours. Both rebuild automatically if removed. To measure a repeat build, run `npm run build:profile` from `src/` and inspect `.next/album-build-profiles/` for cache hits and timings.
 
    ```
    $ npx vercel@latest login

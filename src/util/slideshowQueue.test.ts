@@ -99,7 +99,6 @@ describe("weightedShufflePhotos", () => {
     for (let i = 0; i < 200000; i += 1) {
       big.push(makePhoto(`p${i}`, "2020-01-01"));
     }
-    expect(() => weightedShufflePhotos(big)).not.toThrow();
     expect(weightedShufflePhotos(big)).toHaveLength(big.length);
   });
 });

@@ -36,6 +36,34 @@ test.describe("Timeline", () => {
     await expect(selectedSection.locator('a[href*="/album/"]').first()).toBeVisible();
   });
 
+  test("weeks start on Sunday and dates stay aligned down each column", async ({ page }) => {
+    await gotoHydrated(page, "/timeline");
+    const firstWeek = page.locator('button[data-date$="-01-01"]').first();
+    await expect(firstWeek).toBeVisible();
+    const result = await firstWeek.evaluate((first) => {
+      const days = Array.from(
+        first.parentElement!.querySelectorAll<HTMLButtonElement>("button[data-date]"),
+      );
+      const rows = new Map<number, number>();
+      let columns = 0;
+      let lastX = -Infinity;
+      for (const cell of days) {
+        const weekday = new Date(cell.dataset.date + "T00:00:00Z").getUTCDay();
+        const { x, y } = cell.getBoundingClientRect();
+        if (weekday === 0 || columns === 0) {
+          if (x <= lastX) return false;
+          columns++;
+          lastX = x;
+        }
+        if (Math.abs(x - lastX) > 1) return false;
+        if (Math.abs((rows.get(weekday) ?? y) - y) > 1) return false;
+        rows.set(weekday, y);
+      }
+      return rows.size === 7 && columns >= 53;
+    });
+    expect(result).toBe(true);
+  });
+
   test("mobile layout works", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoHydrated(page, "/timeline");

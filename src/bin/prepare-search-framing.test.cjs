@@ -3,11 +3,14 @@ const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const sharp = require("sharp");
+const { imageHeaders } = require("../services/imageHeaders.ts");
 const { prepareSearchFraming } = require("./prepare-search-framing.cjs");
 it("indexes published dimensions and rotation, then updates framing after a crop", async () => {
   const directory = mkdtempSync(path.join(tmpdir(), "search-framing-"));
   const databasePath = path.join(directory, "search.sqlite");
   const source = path.join(directory, "photo.jpg");
+  const cache = path.join(directory, "headers.json");
+  const prepare = () => prepareSearchFraming(databasePath, imageHeaders(cache));
   const db = new DatabaseSync(databasePath);
   try {
     db.exec(
@@ -18,15 +21,25 @@ it("indexes published dimensions and rotation, then updates framing after a crop
       .withMetadata({ orientation: 6 })
       .jpeg()
       .toFile(source);
-    await prepareSearchFraming(databasePath);
+    await prepare();
     expect(db.prepare("SELECT aspect_ratio, orientation FROM metadata").get()).toEqual({
       aspect_ratio: "3:4",
       orientation: "Portrait",
     });
+    // A rebuilt search database still needs the cached dimensions. Repeating
+    // preparation against identical rows must not fire any update triggers.
+    db.exec("DELETE FROM metadata");
+    await prepare();
+    expect(db.prepare("SELECT orientation FROM metadata").get().orientation).toBe("Portrait");
+    db.exec(
+      "CREATE TRIGGER unchanged BEFORE UPDATE ON metadata BEGIN SELECT RAISE(ABORT, 'redundant update'); END",
+    );
+    await prepare();
+    db.exec("DROP TRIGGER unchanged");
     await sharp({ create: { width: 6, height: 6, channels: 3, background: "red" } })
       .jpeg()
       .toFile(source);
-    await prepareSearchFraming(databasePath);
+    await prepare();
     expect(db.prepare("SELECT aspect_ratio, orientation FROM metadata").get()).toEqual({
       aspect_ratio: "1:1",
       orientation: "Square",

@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { DatabaseSync } from "node:sqlite";
+import { albumHeaders } from "./imageHeaders";
 import { getNextJsSafeExif, getPhotoSize, optimiseImages, stripPublicFromPath } from "./photo";
 import { getOriginalVideoTechnicalData, optimiseVideo, readVideoPoster } from "./video";
 import { parseYoutubeVideoId, youtubeMediaFilename } from "./youtubeExternal";
@@ -395,11 +396,14 @@ const getPhotoDetailsFromSearchIndex = async (
   });
 };
 
+type AlbumHeaders = ReturnType<typeof albumHeaders>;
+
 export const deserializePhotoBlock = async (
   block: SerializedPhotoBlock,
   options: {
     dirname: string;
   },
+  headers?: AlbumHeaders,
 ): Promise<PhotoBlock> => {
   return measureBuild("deserialize.photoBlock", async () => {
     incrementBuildCounter("deserialize.photoBlock.calls");
@@ -410,8 +414,16 @@ export const deserializePhotoBlock = async (
       throw makeMissingFileError(localFilepath);
     }
 
-    const { width, height } = await getPhotoSize(localFilepath);
-    const exif = await getNextJsSafeExif(localFilepath);
+    const stat = headers && fs.statSync(localFilepath);
+    const cached = stat && headers?.lookup(localFilepath, stat);
+    const { width, height } = cached ?? (await getPhotoSize(localFilepath));
+    const exif = cached?.exif ?? (await getNextJsSafeExif(localFilepath));
+    // Empty EXIF and the size reader's fallback can mean transient read
+    // failures. Retry those on the next build.
+    if (cached?.exif) incrementBuildCounter("deserialize.photoBlock.headerHits");
+    else if (stat && Object.keys(exif).length && !(width === 100 && height === 100)) {
+      headers?.record(localFilepath, stat, { width, height }, exif);
+    }
     const srcset = await optimiseImages(localFilepath, "public/data/albums");
 
     // Search metadata is optional, but application consumers rely on the
@@ -450,12 +462,16 @@ export const deserializePhotoBlock = async (
   });
 };
 
-export const deserializeBlock = async (b: SerializedBlock, dirname?: string): Promise<Block> => {
+export const deserializeBlock = async (
+  b: SerializedBlock,
+  dirname?: string,
+  headers?: AlbumHeaders,
+): Promise<Block> => {
   return measureBuild("deserialize.block", async () => {
     switch (b.kind) {
       case "photo":
         if (dirname) {
-          return deserializePhotoBlock(b, { dirname });
+          return deserializePhotoBlock(b, { dirname }, headers);
         }
         throw new Error("Need dirname for photoblock deser");
       case "text":
@@ -480,10 +496,11 @@ export const deserializeContentBlock = async (
     incrementBuildCounter("deserialize.contentBlock.calls");
     incrementBuildCounter("deserialize.contentBlock.blockCount", serialized.blocks.length);
 
+    const headers = process.env.NODE_ENV === "production" ? albumHeaders(dirname) : undefined;
     const deserializedBlocks = await Promise.all(
       serialized.blocks.map(async (b) => {
         try {
-          return await deserializeBlock(b, dirname);
+          return await deserializeBlock(b, dirname, headers);
         } catch (err) {
           const isMissingLocalPhoto = b.kind === "photo" && isMissingLocalMediaError(err);
           const isMissingLocalVideo =
@@ -503,6 +520,7 @@ export const deserializeContentBlock = async (
       }),
     );
 
+    headers?.save();
     return {
       ...serialized,
       blocks: deserializedBlocks.filter((b): b is Block => b !== null),

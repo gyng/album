@@ -1,4 +1,4 @@
-require("@testing-library/jest-dom");
+if (typeof window !== "undefined") require("@testing-library/jest-dom");
 
 // jsdom doesn't ship a ResizeObserver implementation. Provide a minimal stub so
 // components that observe element size (e.g. the mobile nav scroll detector)

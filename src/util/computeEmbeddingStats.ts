@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { cachedEmbeddingCalculation } from "../services/embeddingCache";
 import { loadSemanticProjection } from "../services/embeddingProjection";
 import { clusterVectors } from "./semanticClusters";
 import path from "node:path";
@@ -651,6 +652,52 @@ const resolveEmbeddingsDbPath = (dbPath: string): string | null => {
   return null;
 };
 
+function nearestMatches(
+  parsedRows: { path: string; vector: number[] }[],
+  places: (string | undefined)[],
+) {
+  // Visit each pair once and update both endpoints in index order. Keep
+  // the two winning scores per frame instead of a square similarity table.
+  const total = parsedRows.length;
+  const nearest = parsedRows.map(({ path }) => ({
+    path,
+    nearestScore: -1,
+    nearestIndex: -1,
+    elsewhereScore: -1,
+    elsewhereIndex: -1,
+  }));
+  const offer = (source: number, target: number, score: number) => {
+    const best = nearest[source]!;
+    if (score > best.nearestScore) {
+      best.nearestScore = score;
+      best.nearestIndex = target;
+    }
+    if (
+      score > best.elsewhereScore &&
+      places[source] &&
+      places[target] &&
+      places[source] !== places[target]
+    ) {
+      best.elsewhereScore = score;
+      best.elsewhereIndex = target;
+    }
+  };
+  for (let left = 0; left < total; left++) {
+    const vector = parsedRows[left]!.vector;
+    for (let right = left + 1; right < total; right++) {
+      const score = dotProduct(vector, parsedRows[right]!.vector);
+      if (score >= IDENTICAL_SIMILARITY_THRESHOLD) continue;
+      offer(left, right, score);
+      offer(right, left, score);
+    }
+    const best = nearest[left]!;
+    best.nearestScore = Math.max(0, best.nearestScore);
+    best.elsewhereScore = Math.max(0, best.elsewhereScore);
+  }
+
+  return nearest;
+}
+
 export const computeVisualSamenessStats = async (
   albums: Content[],
   dbPath = DEFAULT_EMBEDDINGS_DB_PATH,
@@ -728,63 +775,13 @@ export const computeVisualSamenessStats = async (
         return null;
       }
 
-      // Every pair's similarity, each computed once and read from both rows: the
-      // pass over every pair is the expensive part of the /explore build.
-      const total = parsedRows.length;
-      const similarities = new Float64Array(total * total);
-      for (let left = 0; left < total; left += 1) {
-        const leftVector = parsedRows[left]!.vector;
-        for (let right = left + 1; right < total; right += 1) {
-          const score = dotProduct(leftVector, parsedRows[right]!.vector);
-          similarities[left * total + right] = score;
-          similarities[right * total + left] = score;
-        }
-      }
-
-      const nearest = parsedRows.map((source, sourceIndex) => {
-        let bestScore = -1;
-        let bestIndex = -1;
-        // The same question asked of everywhere else: the most alike photograph
-        // that was not taken in the same town. Found in the same pass, because
-        // the pass is the expensive part.
-        let elsewhereScore = -1;
-        let elsewhereIndex = -1;
-        const sourcePlace = photoPlaceLookup.get(source.path);
-
-        for (let targetIndex = 0; targetIndex < parsedRows.length; targetIndex += 1) {
-          if (targetIndex === sourceIndex) {
-            continue;
-          }
-
-          // invariant: targetIndex < parsedRows.length, so the row is defined
-          const target = parsedRows[targetIndex]!;
-          const score = similarities[sourceIndex * total + targetIndex] as number;
-          if (score >= IDENTICAL_SIMILARITY_THRESHOLD) {
-            continue;
-          }
-
-          if (score > bestScore) {
-            bestScore = score;
-            bestIndex = targetIndex;
-          }
-
-          if (score > elsewhereScore && sourcePlace) {
-            const targetPlace = photoPlaceLookup.get(target.path);
-            if (targetPlace && targetPlace !== sourcePlace) {
-              elsewhereScore = score;
-              elsewhereIndex = targetIndex;
-            }
-          }
-        }
-
-        return {
-          path: source.path,
-          nearestIndex: bestIndex,
-          nearestScore: Math.max(0, bestScore),
-          elsewhereIndex,
-          elsewhereScore: Math.max(0, elsewhereScore),
-        };
-      });
+      const places = parsedRows.map(({ path }) => photoPlaceLookup.get(path));
+      const nearest = cachedEmbeddingCalculation(
+        "neighbours",
+        parsedRows.map((row) => row.vector),
+        [parsedRows.map((row) => row.path), places],
+        () => nearestMatches(parsedRows, places),
+      );
 
       const validNearest = nearest.filter((item) => item.nearestIndex >= 0);
       if (validNearest.length < MIN_EMBEDDING_SAMPLE) {
@@ -948,14 +945,14 @@ export const computeVisualSamenessStats = async (
           );
           // invariant: length >= 48 guard above ensures index 0 is present
           const seeds = [centroidCandidates[0]!];
+          const closest = new Float64Array(centroidCandidates.length).fill(-Infinity);
           while (seeds.length < Math.min(visualEraCount, centroidCandidates.length)) {
             let bestCandidate = centroidCandidates[0]!;
             let bestDistance = -1;
-            centroidCandidates.forEach((candidate) => {
-              const nearestSeed = Math.max(
-                ...seeds.map((seed) => dotProduct(candidate.vector, seed.vector)),
-              );
-              const distance = 1 - nearestSeed;
+            const latest = seeds[seeds.length - 1]!.vector;
+            centroidCandidates.forEach((candidate, index) => {
+              closest[index] = Math.max(closest[index]!, dotProduct(candidate.vector, latest));
+              const distance = 1 - closest[index]!;
               if (distance > bestDistance) {
                 bestDistance = distance;
                 bestCandidate = candidate;
@@ -1128,7 +1125,9 @@ export const computeVisualSamenessStats = async (
         const byCamera = new Map<string, typeof parsedRows>();
         for (const row of parsedRows) {
           for (const key of photoCameraLookup.get(row.path) ?? []) {
-            byCamera.set(key, [...(byCamera.get(key) ?? []), row]);
+            const group = byCamera.get(key);
+            if (group) group.push(row);
+            else byCamera.set(key, [row]);
           }
         }
 
@@ -1337,13 +1336,21 @@ export const loadEmbeddingSpacePoints = async (
       }
 
       const vectors = decoded.map((entry) => entry.vector);
-      const { points: positions, axisScale } = projectToThreeDimensions(vectors);
+      const {
+        points: positions,
+        axisScale,
+        neighbours,
+        groups,
+      } = cachedEmbeddingCalculation("cloud", vectors, [WANDER_NEIGHBOURS, CLUSTERS], () => ({
+        ...projectToThreeDimensions(vectors),
+        neighbours: nearestNeighbours(vectors, WANDER_NEIGHBOURS),
+        groups: clusterVectors(vectors, CLUSTERS),
+      }));
       const semantic = loadSemanticProjection(
         resolvedDbPath,
         path.join(process.cwd(), "public/data/embedding-umap.json"),
         selectedModelId,
       );
-      const neighbours = nearestNeighbours(vectors, WANDER_NEIGHBOURS);
 
       // What each clump turned out to be about, from the tags of whatever
       // landed in it.
@@ -1354,7 +1361,7 @@ export const loadEmbeddingSpacePoints = async (
         }
       }
 
-      const named = clusterVectors(vectors, CLUSTERS)
+      const named = groups
         .map((members) => ({
           members,
           centre: {

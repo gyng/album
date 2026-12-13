@@ -2,6 +2,7 @@
 // Run one after another they took about nine seconds of a thirty-second warm
 // build; most of them neither read nor write anything another step touches.
 const { spawn } = require("node:child_process");
+const { scripts } = require("../package.json");
 
 /**
  * Each lane runs in order; lanes run side by side. A step shares a lane with
@@ -9,6 +10,7 @@ const { spawn } = require("node:child_process");
  * - the embedding atlas packs the 800px variants of photographs (images) and
  *   video posters (posters), and the image step's cache cleanup walks the same
  *   directories the posters write into;
+ * - search framing reads the clip sidecars written by posters;
  * - map styles read the photographs' palette from the search database, which
  *   search framing writes — a read during that write would find it locked and
  *   quietly fall back to the default palette;
@@ -17,11 +19,24 @@ const { spawn } = require("node:child_process");
  *   has run.
  */
 const BUILD_PREPARE_LANES = [
-  ["prepare:images", "prepare:posters", "prepare:embedding-atlas"],
+  [
+    "prepare:images",
+    "prepare:posters",
+    "prepare:embedding-atlas",
+    "prepare:search-framing",
+    "prepare:map-styles",
+  ],
   ["prepare:build-manifest", "typecheck"],
-  ["prepare:search-framing", "prepare:map-styles"],
   ["prepare:feeds", "prepare:pwa-icons", "prepare:vendor-maplibre"],
 ];
+
+// Dev serves the same public assets but does not generate the atlas, amend
+// search metadata or typecheck before starting the server.
+const DEV_PREPARE_LANES = BUILD_PREPARE_LANES.map((lane) =>
+  lane.filter(
+    (step) => !["prepare:embedding-atlas", "prepare:search-framing", "typecheck"].includes(step),
+  ),
+);
 
 /**
  * Runs the lanes concurrently. After a failure no further step starts, steps
@@ -52,7 +67,14 @@ const runLanes = async (lanes, runStep) => {
 const runNpmScript = (step, signal) =>
   new Promise((resolve, reject) => {
     const startedAt = Date.now();
-    const child = spawn("npm", ["run", "--silent", step], {
+    // Reuse the script definition without booting npm again for each plain
+    // Node command. Leave shell expressions and lifecycle hooks to npm.
+    const direct = /^node (\.\/bin\/[a-z-]+\.cjs)$/.exec(scripts[step]);
+    const [command, args] =
+      direct && !scripts["pre" + step] && !scripts["post" + step]
+        ? [process.execPath, [direct[1]]]
+        : ["npm", ["run", "--silent", step]];
+    const child = spawn(command, args, {
       cwd: __dirname + "/..",
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -89,7 +111,8 @@ const runNpmScript = (step, signal) =>
 
 if (require.main === module) {
   const startedAt = Date.now();
-  runLanes(BUILD_PREPARE_LANES, runNpmScript)
+  const dev = process.argv.includes("--dev");
+  runLanes(dev ? DEV_PREPARE_LANES : BUILD_PREPARE_LANES, runNpmScript)
     .then(() => {
       console.log(`Build prepared in ${((Date.now() - startedAt) / 1000).toFixed(1)}s.`);
     })
@@ -99,4 +122,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { BUILD_PREPARE_LANES, runLanes };
+module.exports = { BUILD_PREPARE_LANES, DEV_PREPARE_LANES, runLanes };

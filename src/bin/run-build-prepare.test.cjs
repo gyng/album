@@ -1,4 +1,4 @@
-const { BUILD_PREPARE_LANES, runLanes } = require("./run-build-prepare.cjs");
+const { BUILD_PREPARE_LANES, DEV_PREPARE_LANES, runLanes } = require("./run-build-prepare.cjs");
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -71,6 +71,7 @@ describe("BUILD_PREPARE_LANES", () => {
     // The atlas packs the 800px variants of photographs and video posters alike.
     expect(before("prepare:images", "prepare:posters")).toBe(true);
     expect(before("prepare:posters", "prepare:embedding-atlas")).toBe(true);
+    expect(before("prepare:posters", "prepare:search-framing")).toBe(true);
     // Map styles read the search database that search framing writes.
     expect(before("prepare:search-framing", "prepare:map-styles")).toBe(true);
     // The typecheck imports lib/buildVersion.ts, which the build manifest step
@@ -78,4 +79,16 @@ describe("BUILD_PREPARE_LANES", () => {
     // failed CI on "Cannot find module '../lib/buildVersion'".
     expect(before("prepare:build-manifest", "typecheck")).toBe(true);
   });
+});
+
+it("prepares the dev assets without running production-only steps", () => {
+  expect(DEV_PREPARE_LANES.flat().sort()).toEqual([
+    "prepare:build-manifest",
+    "prepare:feeds",
+    "prepare:images",
+    "prepare:map-styles",
+    "prepare:posters",
+    "prepare:pwa-icons",
+    "prepare:vendor-maplibre",
+  ]);
 });

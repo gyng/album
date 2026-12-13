@@ -4,6 +4,7 @@ import { Exif, OptimisedPhoto } from "./types";
 import exifr from "exifr";
 import { imageSizeFromFile } from "image-size/fromFile";
 import sharp from "sharp";
+import { imageHeaders, headerCachePath } from "./imageHeaders";
 import { incrementBuildCounter, measureBuild, measureBuildSync } from "./buildTiming";
 import { dateToNaiveIso } from "../util/exifTime";
 import { encodePublicAssetPath } from "../util/encodePublicAssetPath";
@@ -102,7 +103,7 @@ export const getNextJsSafeExif = async (filepath: string): Promise<Exif> => {
   });
 };
 
-// TODO: Handle RAW camera
+let variantHeaders: ReturnType<typeof imageHeaders> | undefined;
 export const optimiseImages = async (
   photoPath: string,
   outputDirectory: string,
@@ -137,13 +138,13 @@ export const optimiseImages = async (
               return fs.statSync(newFile);
             });
             if (stat.size > 0) {
-              // sharp().metadata() benchmarks faster than imageSizeFromFile() here (0.16ms vs 0.25ms)
-              // because of Sharp's native C++ binding. Sidecars were also tried but add management
-              // complexity for negligible gain. This is already the optimal approach.
               try {
-                const metadata = await measureBuild("photo.optimiseImages.cacheHitMetadata", () =>
-                  sharp(newFile).metadata(),
-                );
+                variantHeaders ??= imageHeaders(headerCachePath("variants"));
+                const metadata =
+                  variantHeaders.lookup(newFile, stat) ??
+                  (await measureBuild("photo.optimiseImages.cacheHitMetadata", () =>
+                    sharp(newFile).metadata(),
+                  ));
                 if (metadata.width && metadata.height) {
                   incrementBuildCounter("photo.optimiseImages.cacheHits");
                   return {
