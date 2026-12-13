@@ -1,0 +1,37 @@
+/* The renderer loads these before any feature code or styles have arrived. */
+.map,
+.world {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  background: var(--c-bg-contrast-dark);
+  color: var(--c-on-dark);
+  font-size: var(--fs-sm);
+}
+
+.map {
+  block-size: var(--size-300);
+  max-inline-size: var(--size-300);
+  border-radius: var(--space-1);
+}
+
+.world {
+  inline-size: 100%;
+  block-size: 100dvh;
+}
+
+.guess {
+  inline-size: 100%;
+  block-size: 100%;
+  flex: 1;
+  min-block-size: 0;
+  border-radius: var(--radius-panel);
+  background-color: var(--c-bg-contrast-dark);
+  border: var(--line-hairline) solid var(--c-border);
+}
+
+.similarPhotosStatus {
+  margin: 0;
+  color: var(--c-bg-contrast-light);
+}

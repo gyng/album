@@ -34,6 +34,7 @@ export const createPlatformAdapter = (
     MapWorld: NullComponent,
     PhotoSimilarPhotos: NullComponent,
     SankeyChart: NullComponent,
+    StatsWorldMap: NullComponent,
     TripRouteMap: NullComponent,
     GuessMap: NullComponent,
     SearchWithCoi: NullComponent,

@@ -21,6 +21,35 @@ const markImageCacheCurrent = (publicAlbumsDir) => {
 };
 
 describe("cleanupOptimisedMedia", () => {
+  it("checks the original once per scan across all sizes", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-media-cleanup-"));
+    const albumsDir = path.join(root, "albums");
+    const publicAlbumsDir = path.join(root, "public");
+    const source = path.join(albumsDir, "trip", "photo.jpg");
+    const cache = path.join(publicAlbumsDir, "trip", ".resized_images");
+    const stat = jest.spyOn(fs, "statSync");
+    try {
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.mkdirSync(cache, { recursive: true });
+      markImageCacheCurrent(publicAlbumsDir);
+      fs.writeFileSync(source, "photo");
+      for (const size of imageOptimisationConfig.sizes) {
+        fs.writeFileSync(path.join(cache, `photo.jpg@${size}.avif`), "cached");
+      }
+      await cleanupOptimisedMedia({ albumsDir, publicAlbumsDir });
+      expect(stat.mock.calls.filter(([file]) => file === source)).toHaveLength(1);
+      expect(fs.readdirSync(cache)).toHaveLength(imageOptimisationConfig.sizes.length);
+
+      const later = new Date(Date.now() + 60_000);
+      fs.utimesSync(source, later, later);
+      await cleanupOptimisedMedia({ albumsDir, publicAlbumsDir });
+      expect(fs.readdirSync(cache)).toHaveLength(0);
+    } finally {
+      stat.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("removes stale and outdated cached media variants", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-media-cleanup-"));
     const albumsDir = path.join(root, "albums");

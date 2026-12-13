@@ -9,7 +9,7 @@ import { ExploreFramingFacet } from "../../components/explore/ExploreFramingFace
 import { WeatherIcon, weatherFacetIcon } from "../../components/WeatherIcon";
 import weatherStyles from "./ExploreWeatherExamples.module.css";
 import { StatBar } from "../../components/StatBar";
-import { StatsWorldMap } from "../../components/StatsWorldMap";
+import { StatsWorldMapDeferred } from "../../components/StatsWorldMapDeferred";
 import { TechnicalHeatmaps } from "../../components/TechnicalHeatmaps";
 import { TimeRelationshipExplorer } from "../../components/TimeRelationshipExplorer";
 import type { VisualSamenessStats } from "../../util/computeEmbeddingStats";
@@ -774,7 +774,7 @@ const ExploreScreen = ({
                 " ",
               )}
             >
-              <StatsWorldMap points={stats.mapPoints} />
+              <StatsWorldMapDeferred points={stats.mapPoints} />
             </div>
             {locationView === "sankey" && (
               <div className={styles.desktopOnly}>

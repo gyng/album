@@ -1,8 +1,10 @@
 import React from "react";
-import mapStyles from "../Map.module.css";
-import mapWorldStyles from "../MapWorld.module.css";
-import photoStyles from "../Photo.module.css";
-import guessStyles from "../guess/GuessGame.module.css";
+import {
+  MapPlaceholder,
+  WorldPlaceholder,
+  GuessPlaceholder,
+  SimilarPlaceholder,
+} from "./DeferredPlaceholders";
 import type { ClientComponents } from "./clientComponents";
 
 const clientOnly = <Props extends object>(
@@ -26,26 +28,20 @@ export const browserClientComponents: ClientComponents = {
   EmbeddingSpace: clientOnly(() =>
     import("../EmbeddingSpace").then((module) => ({ default: module.EmbeddingSpace })),
   ),
-  Map: clientOnly(
-    () => import("../Map"),
-    <p className={mapStyles.loadingPlaceholder}>Loading map…</p>,
-  ),
-  MapWorld: clientOnly(
-    () => import("../MapWorld"),
-    <p className={mapWorldStyles.loadingPlaceholder}>Loading map…</p>,
-  ),
+  Map: clientOnly(() => import("../Map"), <MapPlaceholder />),
+  MapWorld: clientOnly(() => import("../MapWorld"), <WorldPlaceholder />),
   PhotoSimilarPhotos: clientOnly(
     () =>
       import("../PhotoSimilarPhotos").then((module) => ({ default: module.PhotoSimilarPhotos })),
-    <p className={photoStyles.similarPhotosStatus}>Loading similar photos…</p>,
+    <SimilarPlaceholder />,
   ),
   SankeyChart: clientOnly(() =>
     import("../SankeyChart").then((module) => ({ default: module.SankeyChart })),
   ),
-  TripRouteMap: clientOnly(() => import("../TripRouteMap")),
-  GuessMap: clientOnly(
-    () => import("../guess/GuessMapExport"),
-    <div className={guessStyles.mapLoading} />,
+  StatsWorldMap: clientOnly(() =>
+    import("../StatsWorldMap").then((module) => ({ default: module.StatsWorldMap })),
   ),
+  TripRouteMap: clientOnly(() => import("../TripRouteMap")),
+  GuessMap: clientOnly(() => import("../guess/GuessMapExport"), <GuessPlaceholder />),
   SearchWithCoi: clientOnly(() => import("../search/SearchWithCoi"), <p>Loading…</p>),
 };

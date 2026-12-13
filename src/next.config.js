@@ -92,6 +92,8 @@ const nextConfig = {
     },
   ],
   experimental: {
+    // Group styles by the routes that actually use them.
+    cssChunking: "graph",
     globalNotFound: true,
     scrollRestoration: true,
     useLightningcss: true,

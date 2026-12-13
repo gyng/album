@@ -256,6 +256,7 @@ describe("platform navigation adapter", () => {
       "PhotoSimilarPhotos",
       "SankeyChart",
       "SearchWithCoi",
+      "StatsWorldMap",
       "TripRouteMap",
     ]);
   });

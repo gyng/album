@@ -3,7 +3,7 @@ import { mergeCssModuleStyles } from "../../util/mergeCssModuleStyles";
 import React from "react";
 import sharedStyles from "./SlideshowShared.module.css";
 import localStyles from "./SlideshowBottomBar.module.css";
-import MMap from "../Map";
+import { MapDeferred } from "../MapDeferred";
 import { RandomPhotoRow } from "../search/api";
 import { DetailsAlignment } from "../../util/slideshowUrl";
 import {
@@ -196,7 +196,7 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
         ].join(" ")}
       >
         {mountMap && props.showMap ? (
-          <MMap
+          <MapDeferred
             coordinates={allCoords.length === 1 ? allCoords[0]! : allCoords}
             attribution={false}
             details={false}

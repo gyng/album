@@ -150,7 +150,7 @@ const TripRoute = ({ trip, activeDate }: { trip: Trip; activeDate: string | null
   const ref = React.useRef<HTMLDivElement>(null);
   // False where the browser cannot observe: with no way to tell which trips are
   // on screen, ninety-four maps at once is worse than the drawing everywhere.
-  const near = useNearViewport(ref, ROUTE_PREFETCH_MARGIN, false);
+  const near = useNearViewport(ref, { rootMargin: ROUTE_PREFETCH_MARGIN, whenUnobservable: false });
   const [mapped, setMapped] = React.useState(false);
 
   // A map that has gone gives its place back to the drawing, so scrolling away

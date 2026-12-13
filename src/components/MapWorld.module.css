@@ -24,20 +24,6 @@
   pointer-events: none;
 }
 
-/* Loading placeholder shown while the MapLibre bundle downloads — fills the
-   viewport so the layout is reserved and there is visible feedback. */
-.loadingPlaceholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 100%;
-  block-size: 100dvh;
-  margin: 0;
-  background: var(--c-bg-contrast-dark);
-  color: var(--c-on-dark);
-  font-size: var(--fs-sm);
-}
-
 .link {
   text-decoration: none;
 }

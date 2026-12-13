@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { gotoHydrated } from "./hydrated";
+import { expectMapLoaded, mapContainer } from "./map-loaded";
+import { stubVectorTileMapAssets } from "./map-network";
 
 test("Explore groups archive views and preserves filtered timeline links", async ({ page }) => {
   await gotoHydrated(page, "/explore");
@@ -380,3 +382,14 @@ test(
     expect(Number(await root.getAttribute("data-cloud-moving-paints"))).toBe(0);
   },
 );
+
+test("Explore mounts the map only as Places comes into view", async ({ page }) => {
+  await stubVectorTileMapAssets(page);
+  await gotoHydrated(page, "/explore");
+  await expect(mapContainer(page)).toHaveCount(0);
+  await page.getByRole("link", { name: "Open Map" }).scrollIntoViewIfNeeded();
+  await expectMapLoaded(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(mapContainer(page)).not.toBeInViewport();
+  await expect(mapContainer(page)).toHaveAttribute("data-map-status", "loaded");
+});

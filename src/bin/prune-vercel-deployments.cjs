@@ -72,11 +72,12 @@ const pruneDeployments = ({ project, origin, run, log = console.log, dryRun = fa
 
   for (let start = 0; start < candidates.length; start += 50) {
     // --safe also protects aliases assigned after the production check.
+    const batch = candidates.slice(start, start + 50);
     const output = run([
       "remove",
-      ...candidates.slice(start, start + 50),
+      ...batch,
       "--safe",
-      "--yes",
+      ...batch.flatMap((url) => ["--confirm-name", url]),
       ...scope,
     ]);
     if (output.trim()) log(output.trim());

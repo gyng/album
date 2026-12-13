@@ -1,8 +1,10 @@
 import dynamic from "next/dynamic";
-import mapStyles from "../../Map.module.css";
-import mapWorldStyles from "../../MapWorld.module.css";
-import photoStyles from "../../Photo.module.css";
-import guessStyles from "../../guess/GuessGame.module.css";
+import {
+  MapPlaceholder,
+  WorldPlaceholder,
+  GuessPlaceholder,
+  SimilarPlaceholder,
+} from "../DeferredPlaceholders";
 import type { ClientComponents } from "../clientComponents";
 
 export const nextClientComponents: ClientComponents = {
@@ -11,26 +13,30 @@ export const nextClientComponents: ClientComponents = {
     { ssr: false },
   ),
   Map: dynamic(() => import("../../Map"), {
-    loading: () => <p className={mapStyles.loadingPlaceholder}>Loading map…</p>,
+    loading: MapPlaceholder,
     ssr: false,
   }),
   MapWorld: dynamic(() => import("../../MapWorld"), {
-    loading: () => <p className={mapWorldStyles.loadingPlaceholder}>Loading map…</p>,
+    loading: WorldPlaceholder,
     ssr: false,
   }),
   PhotoSimilarPhotos: dynamic(
     () => import("../../PhotoSimilarPhotos").then((module) => module.PhotoSimilarPhotos),
     {
-      loading: () => <p className={photoStyles.similarPhotosStatus}>Loading similar photos…</p>,
+      loading: SimilarPlaceholder,
       ssr: false,
     },
   ),
   SankeyChart: dynamic(() => import("../../SankeyChart").then((module) => module.SankeyChart), {
     ssr: false,
   }),
+  StatsWorldMap: dynamic(
+    () => import("../../StatsWorldMap").then((module) => module.StatsWorldMap),
+    { ssr: false },
+  ),
   TripRouteMap: dynamic(() => import("../../TripRouteMap"), { ssr: false }),
   GuessMap: dynamic(() => import("../../guess/GuessMapExport"), {
-    loading: () => <div className={guessStyles.mapLoading} />,
+    loading: GuessPlaceholder,
     ssr: false,
   }),
   SearchWithCoi: dynamic(() => import("../../search/SearchWithCoi"), {

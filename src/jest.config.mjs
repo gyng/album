@@ -31,6 +31,8 @@ const config = {
 
   testEnvironment: "node",
   testTimeout: 30000,
+  // Parallel jsdom workers can take longer than 500 ms to exit under load.
+  workerGracefulExitTimeout: 2000,
   // Keep generated copies of the site out of Jest's module index.
   modulePathIgnorePatterns: [
     "<rootDir>/\\.(?:next(?:-e2e)?|vercel)/",

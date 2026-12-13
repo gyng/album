@@ -14,9 +14,8 @@ import { getRelativeTimeString } from "../../util/time";
 import { SlideshowBottomBar } from "./SlideshowBottomBar";
 
 const mapProps = jest.fn();
-jest.mock("../Map", () => ({
-  __esModule: true,
-  default: (props: unknown) => {
+jest.mock("../MapDeferred", () => ({
+  MapDeferred: (props: unknown) => {
     mapProps(props);
     return <div data-testid="slide-map" />;
   },

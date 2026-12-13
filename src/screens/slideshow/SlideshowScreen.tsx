@@ -1793,7 +1793,7 @@ export const Slideshow: React.FC<{
         const previousSeedPath = previousEntry?.seed.path ?? null;
 
         randomPhotoPoolRef.current = photos;
-        randomQueueStateRef.current = createRandomQueueState();
+        randomQueueStateRef.current = createRandomQueueState(previousSeedPath);
         recentPhotoPathsRef.current = [];
         dispatchHistory({ type: "reset" });
         setPoolStats(computePoolStats(photos));
@@ -1853,6 +1853,9 @@ export const Slideshow: React.FC<{
           initialPhotoPathRef.current = null;
 
           if (seededPhoto) {
+            // A direct link bypasses advanceQueued. Record it before the first
+            // preload so the opening shuffle cannot immediately repeat it.
+            randomQueueStateRef.current.lastPath = seededPhoto.path;
             commitNextPhoto(seededPhoto, {
               trackRecent: slideshowMode === "similar",
             });

@@ -139,7 +139,8 @@ export type RandomQueueState = {
   lastPath?: string;
 };
 
-export const createRandomQueueState = (): RandomQueueState => ({
+export const createRandomQueueState = (lastPath: string | null = null): RandomQueueState => ({
+  ...(lastPath === null ? {} : { lastPath }),
   queue: [],
   index: -1,
 });

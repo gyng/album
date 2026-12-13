@@ -8,9 +8,9 @@ import { useNearViewport } from "./useNearViewport";
 
 type Callback = (entries: Array<{ isIntersecting: boolean }>) => void;
 
-const Probe = ({ whenUnobservable }: { whenUnobservable?: boolean } = {}) => {
+const Probe = (options: Parameters<typeof useNearViewport>[1] = {}) => {
   const ref = React.useRef<HTMLDivElement>(null);
-  const near = useNearViewport(ref, undefined, whenUnobservable);
+  const near = useNearViewport(ref, options);
   return (
     <div ref={ref} data-testid="probe">
       {near ? "near" : "away"}
@@ -47,6 +47,15 @@ describe("useNearViewport", () => {
     act(() => callback([{ isIntersecting: true }]));
 
     expect(screen.getByTestId("probe")).toHaveTextContent("near");
+  });
+
+  it("stops observing once the Explore map comes near", () => {
+    render(<Probe once />);
+    act(() => callback([{ isIntersecting: false }]));
+    expect(disconnect).not.toHaveBeenCalled();
+    act(() => callback([{ isIntersecting: true }]));
+    expect(screen.getByTestId("probe")).toHaveTextContent("near");
+    expect(disconnect).toHaveBeenCalled();
   });
 
   // The reason this exists. A one-way gate would leave a live map behind for

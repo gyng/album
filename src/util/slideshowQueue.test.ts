@@ -110,6 +110,14 @@ describe("random queue peek/advance consistency (preload buffer)", () => {
     expect(state).toEqual({ queue: [], index: -1, lastPath: "a" });
   });
 
+  it("preloads and advances past the photo already on screen at a pool reload", () => {
+    const state = createRandomQueueState("a");
+    const pool = [makePhoto("a"), makePhoto("b")];
+    const build = (rows: RandomPhotoRow[], last?: string) => avoidBoundaryRepeat([...rows], last);
+    expect(peekNextQueued(state, pool, build)?.path).toBe("b");
+    expect(advanceQueued(state, pool, build)?.path).toBe("b");
+  });
+
   it("builds once at a boundary so peek and advance consume the same photo", () => {
     const pool = [makePhoto("a"), makePhoto("b"), makePhoto("c")];
     const build = jest

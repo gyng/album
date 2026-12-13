@@ -53,8 +53,8 @@ jest.mock("../../components/StatBar", () => ({
     <div data-testid={`bar-${label}`} data-href={actionHref ?? "none"} />
   ),
 }));
-jest.mock("../../components/StatsWorldMap", () => ({
-  StatsWorldMap: () => <div data-testid="world-map" />,
+jest.mock("../../components/StatsWorldMapDeferred", () => ({
+  StatsWorldMapDeferred: () => <div data-testid="world-map" />,
 }));
 jest.mock("../../components/TechnicalHeatmaps", () => ({
   TechnicalHeatmaps: ({ data }: { data: { total: number } }) => (

@@ -19,7 +19,7 @@ export const useIntersectionObserverMissing = (): boolean =>
 /**
  * Whether an element is near enough to the viewport to be worth rendering.
  *
- * Unlike the one-way deferral the explore page uses, this **turns off again**
+ * By default this turns off again (use once for the single Explore map)
  * when the element leaves. That is the whole point here: the trip list can grow
  * to every journey in the archive, and each live route map holds a WebGL
  * context — a browser gives out somewhere around sixteen before it starts
@@ -33,8 +33,11 @@ export const useIntersectionObserverMissing = (): boolean =>
  */
 export const useNearViewport = (
   ref: React.RefObject<Element | null>,
-  rootMargin: string = DEFAULT_ROOT_MARGIN,
-  whenUnobservable = true,
+  {
+    rootMargin = DEFAULT_ROOT_MARGIN,
+    whenUnobservable = true,
+    once = false,
+  }: { rootMargin?: string; whenUnobservable?: boolean; once?: boolean } = {},
 ): boolean => {
   const [isNear, setIsNear] = React.useState(false);
   const unobservable = useIntersectionObserverMissing();
@@ -50,14 +53,16 @@ export const useNearViewport = (
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[entries.length - 1];
-        if (entry) setIsNear(entry.isIntersecting);
+        if (!entry) return;
+        setIsNear(entry.isIntersecting);
+        if (entry.isIntersecting && once) observer.disconnect();
       },
       { rootMargin },
     );
     observer.observe(element);
 
     return () => observer.disconnect();
-  }, [ref, rootMargin, unobservable]);
+  }, [ref, rootMargin, unobservable, once]);
 
   return unobservable ? whenUnobservable : isNear;
 };

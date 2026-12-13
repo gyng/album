@@ -89,7 +89,7 @@ jest.mock("../../components/ThemeToggle", () => ({
   ThemeToggle: () => <div>Theme toggle</div>,
 }));
 
-jest.mock("../../components/Map", () => () => null);
+jest.mock("../../components/MapDeferred", () => ({ MapDeferred: () => null }));
 
 jest.mock("next/link", () => ({
   __esModule: true,

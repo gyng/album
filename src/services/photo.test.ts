@@ -2,7 +2,8 @@
  * @jest-environment node
  */
 
-import fs from "fs";
+import fs from "node:fs";
+import sharp from "sharp";
 import { monkeyExif } from "../test/fixtures/monkey_exif";
 import { getNextJsSafeExif, getPhotoSize, optimiseImages, stripPublicFromPath } from "./photo";
 
@@ -56,51 +57,30 @@ describe("photo utilities", () => {
       ]);
     });
 
-    it("src paths start with / and omit the output directory on first encode (regression: encode path must use stripPublicFromPath)", async () => {
-      // Use a relative output dir matching production ("public/data/albums").
-      // Delete it first so there are no cached avifs and we always exercise the encode path.
-      const outputDir = "test-regression-output";
-      fs.rmSync(outputDir, { recursive: true, force: true });
+    it("encodes all widths with public URLs, then reuses each AVIF without the original", async () => {
+      // A shallow panorama exercises the production widths without upscaling
+      // a tiny portrait to fifteen million pixels for a path regression.
+      const root = fs.mkdtempSync(".photo-test-");
+      const source = `${root}/fixtures/panorama.jpg`;
       try {
-        const actual = await optimiseImages("test/fixtures/monkey.jpg", outputDir);
-        expect(actual).toEqual([
-          expect.objectContaining({ src: "/fixtures/.resized_images/monkey.jpg%40800.avif" }),
-          expect.objectContaining({ src: "/fixtures/.resized_images/monkey.jpg%401600.avif" }),
-          expect.objectContaining({ src: "/fixtures/.resized_images/monkey.jpg%403200.avif" }),
-        ]);
-        for (const result of actual) {
-          expect(result.src).toMatch(/^\//);
-          expect(result.src).not.toContain(outputDir);
-        }
+        fs.mkdirSync(`${root}/fixtures`);
+        await sharp({ create: { width: 320, height: 16, channels: 3, background: "red" } })
+          .jpeg()
+          .toFile(source);
+        const first = await optimiseImages(source, root);
+        expect(first).toEqual(
+          [800, 1600, 3200].map((width) => ({
+            src: `/fixtures/.resized_images/panorama.jpg%40${width}.avif`,
+            width,
+            height: width / 20,
+          })),
+        );
+        fs.unlinkSync(source);
+        expect(await optimiseImages(source, root)).toEqual(first);
       } finally {
-        fs.rmSync(outputDir, { recursive: true, force: true });
+        fs.rmSync(root, { recursive: true, force: true });
       }
-    }, 120000);
-
-    // Note that this test is minimal/incomplete as an implementation shortcut
-    // it assumes that file will exist if the promise resolves
-    // Also, this test does not work as intended when running locally
-    // as images will have been cached. It will fail on CI.
-    it("optimised unoptimised images", async () => {
-      const actual = await optimiseImages("test/fixtures/monkey-for-unoptimised.jpg", "fixtures");
-      expect(actual).toEqual([
-        {
-          src: "/fixtures/.resized_images/monkey-for-unoptimised.jpg%40800.avif",
-          width: 800,
-          height: 1176,
-        },
-        {
-          src: "/fixtures/.resized_images/monkey-for-unoptimised.jpg%401600.avif",
-          width: 1600,
-          height: 2353,
-        },
-        {
-          src: "/fixtures/.resized_images/monkey-for-unoptimised.jpg%403200.avif",
-          width: 3200,
-          height: 4706,
-        },
-      ]);
-    }, 120000);
+    });
   });
 
   describe("stripPublicFromPath", () => {

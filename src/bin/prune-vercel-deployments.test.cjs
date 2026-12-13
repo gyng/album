@@ -58,7 +58,15 @@ describe("keep the live Vercel deployment", () => {
     const h = harness();
     expect(h.execute()).toEqual({ kept: current.url, removed: ["gallery-old.vercel.app"] });
     expect(h.removals()).toEqual([
-      ["remove", "gallery-old.vercel.app", "--safe", "--yes", "--scope", project.orgId],
+      [
+        "remove",
+        "gallery-old.vercel.app",
+        "--safe",
+        "--confirm-name",
+        "gallery-old.vercel.app",
+        "--scope",
+        project.orgId,
+      ],
     ]);
     expect(
       h.run.mock.calls.every(([args]) => args.slice(-2).join(" ") === `--scope ${project.orgId}`),
@@ -77,6 +85,12 @@ describe("keep the live Vercel deployment", () => {
       "gallery-cancelled.vercel.app",
     ]);
     expect(h.run).toHaveBeenCalledWith(expect.arrayContaining(["--next", "123"]));
+    expect(h.removals()[0].slice(4, -2)).toEqual([
+      "--confirm-name",
+      "gallery-failed.vercel.app",
+      "--confirm-name",
+      "gallery-cancelled.vercel.app",
+    ]);
   });
 
   it("keeps the live deployment even when a newer unaliased deployment exists", () => {

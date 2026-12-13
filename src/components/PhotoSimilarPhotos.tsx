@@ -1,5 +1,6 @@
 import React from "react";
 import styles from "./Photo.module.css";
+import statusStyles from "./platform/DeferredPlaceholders.module.css";
 import { useDatabase, useEmbeddingsDatabase } from "./database/useDatabase";
 import { fetchSimilarResults } from "./search/api";
 import { SearchResultRow } from "./search/searchTypes";
@@ -122,27 +123,31 @@ export const PhotoSimilarPhotos: React.FC<{
       {/* This section appears on every photo detail view, so a missing index
           used to leave "Loading search index…" on screen permanently. */}
       {databaseError ? (
-        <p className={styles.similarPhotosStatus}>
+        <p className={statusStyles.similarPhotosStatus}>
           Similar photos need a search index, which has not been built yet.
         </p>
       ) : !database ? (
-        <p className={styles.similarPhotosStatus}>
+        <p className={statusStyles.similarPhotosStatus}>
           Loading search index
           {progress > 0 ? ` (${Math.round(progress)}%)` : ""}…
         </p>
       ) : embeddingsError && !embeddingsDatabase ? (
-        <p className={styles.similarPhotosStatus}>The similarity index could not be loaded.</p>
+        <p className={statusStyles.similarPhotosStatus}>
+          The similarity index could not be loaded.
+        </p>
       ) : !embeddingsDatabase ? (
-        <p className={styles.similarPhotosStatus}>
+        <p className={statusStyles.similarPhotosStatus}>
           Loading similarity index
           {embeddingsProgress > 0 ? ` (${Math.round(embeddingsProgress)}%)` : ""}…
         </p>
       ) : isLoadingResults && results.length === 0 ? (
-        <p className={styles.similarPhotosStatus}>Finding similar photos…</p>
+        <p className={statusStyles.similarPhotosStatus}>Finding similar photos…</p>
       ) : error ? (
-        <p className={styles.similarPhotosStatus}>{error}</p>
+        <p className={statusStyles.similarPhotosStatus}>{error}</p>
       ) : results.length === 0 ? (
-        <p className={styles.similarPhotosStatus}>No similar photos indexed for this image yet.</p>
+        <p className={statusStyles.similarPhotosStatus}>
+          No similar photos indexed for this image yet.
+        </p>
       ) : (
         <div className={styles.similarPhotoGrid}>
           {results.map((result) => (

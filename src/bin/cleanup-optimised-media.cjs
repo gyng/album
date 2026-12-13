@@ -120,12 +120,18 @@ const parseCacheFileName = (file) => {
   };
 };
 
-const hasSourceChangedSinceCache = (sourcePath, cachedPath) => {
-  // Compare mtime only. ctime moves on any metadata change (chmod/chown, and an
-  // rsync/restore over albums/), which would needlessly invalidate the entire
-  // media cache and trigger hours of re-encoding despite unchanged content.
-  const sourceStat = fs.statSync(sourcePath);
+// One original backs multiple sizes and possibly many scenes. Share one
+// stat per album scan. Only mtime invalidates an encode, since a chmod or
+// restore can advance ctime without changing a single pixel.
+const sourceStatsForAlbum = () => {
+  const stats = new Map();
+  return (file) => {
+    if (!stats.has(file)) stats.set(file, fs.statSync(file, { throwIfNoEntry: false }));
+    return stats.get(file);
+  };
+};
 
+const hasSourceChangedSinceCache = (sourceStat, cachedPath) => {
   let cachedStat;
   try {
     cachedStat = fs.statSync(cachedPath);
@@ -249,7 +255,7 @@ const isFreshTempFile = (targetPath) => {
   return Date.now() - stat.mtimeMs < STALE_TEMP_FILE_THRESHOLD_MS;
 };
 
-const cleanupImageCache = ({ albumDir, publicAlbumDir, invalidateOptimisedImages }) => {
+const cleanupImageCache = ({ albumDir, publicAlbumDir, invalidateOptimisedImages, sourceStat }) => {
   const resizedDir = path.join(publicAlbumDir, RESIZED_IMAGE_DIR);
 
   if (!isDirectory(resizedDir)) {
@@ -299,12 +305,13 @@ const cleanupImageCache = ({ albumDir, publicAlbumDir, invalidateOptimisedImages
       continue;
     }
 
-    if (!fs.existsSync(originalFile)) {
+    const original = sourceStat(originalFile);
+    if (!original) {
       removedStale += removeFileIfExists(cachedFile) ? 1 : 0;
       continue;
     }
 
-    if (hasSourceChangedSinceCache(originalFile, cachedFile)) {
+    if (hasSourceChangedSinceCache(original, cachedFile)) {
       removedChanged += removeFileIfExists(cachedFile) ? 1 : 0;
       continue;
     }
@@ -317,7 +324,7 @@ const cleanupImageCache = ({ albumDir, publicAlbumDir, invalidateOptimisedImages
   return { removedStale, removedUnneeded, removedChanged, removedOutdated, removedStaleTemp };
 };
 
-const cleanupVideoCache = ({ albumDir, publicAlbumDir }) => {
+const cleanupVideoCache = ({ albumDir, publicAlbumDir, sourceStat }) => {
   const resizedDir = path.join(publicAlbumDir, RESIZED_VIDEO_DIR);
 
   if (!isDirectory(resizedDir)) {
@@ -351,12 +358,13 @@ const cleanupVideoCache = ({ albumDir, publicAlbumDir }) => {
       continue;
     }
 
-    if (!fs.existsSync(originalFile)) {
+    const original = sourceStat(originalFile);
+    if (!original) {
       removedStale += removeFileIfExists(cachedFile) ? 1 : 0;
       continue;
     }
 
-    if (hasSourceChangedSinceCache(originalFile, cachedFile)) {
+    if (hasSourceChangedSinceCache(original, cachedFile)) {
       removedChanged += removeFileIfExists(cachedFile) ? 1 : 0;
       continue;
     }
@@ -466,12 +474,14 @@ const cleanupOptimisedMedia = async ({
     const albumDir = path.join(albumsDir, albumName);
     const publicAlbumDir = path.join(publicAlbumsDir, albumName);
 
+    const sourceStat = sourceStatsForAlbum();
     const imageResults = cleanupImageCache({
+      sourceStat,
       albumDir,
       publicAlbumDir,
       invalidateOptimisedImages: !imageCacheConfigIsCurrent,
     });
-    const videoResults = cleanupVideoCache({ albumDir, publicAlbumDir });
+    const videoResults = cleanupVideoCache({ albumDir, publicAlbumDir, sourceStat });
 
     totals.removedStaleImages += imageResults.removedStale;
     totals.removedChangedImages += imageResults.removedChanged;
