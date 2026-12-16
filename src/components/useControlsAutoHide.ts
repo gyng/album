@@ -8,7 +8,7 @@ const TOUCH_CONTROLS_AUTO_HIDE_MS = 30000;
 export type UseControlsAutoHide = {
   controlsVisible: boolean;
   setControlsVisible: React.Dispatch<React.SetStateAction<boolean>>;
-  controlsHideProgress: number;
+  toolbarRef: React.RefObject<HTMLDivElement | null>;
   isCoarsePointer: boolean;
   setIsPointerOverToolbar: React.Dispatch<React.SetStateAction<boolean>>;
   // Keyboard focus entered or left the controls. While it is inside, they stay
@@ -34,19 +34,18 @@ export type UseControlsAutoHide = {
 // the desktop show/hide + post-Hide suppression.
 export const useControlsAutoHide = (): UseControlsAutoHide => {
   const [controlsVisible, setControlsVisible] = React.useState(true);
-  const [controlsHideProgress, setControlsHideProgressState] = React.useState(1);
-  // Every touch move extends the deadline and re-sets the progress to 1. React
-  // renders once more for a repeated value just after an update, so during a
-  // drag the moves after each hint or arming change re-rendered the whole
-  // slideshow for nothing; an unchanged value is skipped here instead.
-  const controlsHideProgressRef = React.useRef(1);
+  // Both rings inherit this property. Updating the toolbar directly keeps
+  // countdown ticks out of the slideshow's render and media lifecycle.
+  const toolbarRef = React.useRef<HTMLDivElement>(null);
   const setControlsHideProgress = useCallback((progress: number) => {
-    if (controlsHideProgressRef.current === progress) return;
-    controlsHideProgressRef.current = progress;
-    setControlsHideProgressState(progress);
+    toolbarRef.current?.style.setProperty(
+      "--hide-progress",
+      String(Math.max(0, Math.min(1, progress))),
+    );
   }, []);
   const [isCoarsePointer, setIsCoarsePointer] = React.useState(false);
   const [isPointerOverToolbar, setIsPointerOverToolbar] = React.useState(false);
+  const hoverHeld = isPointerOverToolbar && !isCoarsePointer;
   const [isKeyboardFocusInControls, setIsKeyboardFocusInControls] = React.useState(false);
   const controlsHideDeadlineRef = React.useRef<number | null>(null);
   const suppressDesktopShowUntilRef = React.useRef(0);
@@ -76,9 +75,6 @@ export const useControlsAutoHide = (): UseControlsAutoHide => {
   useEffect(() => {
     if (!controlsVisible) {
       controlsHideDeadlineRef.current = null;
-      // Reset the progress ring to empty when controls are hidden — an
-      // external-state sync, not a derived-state cascade.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setControlsHideProgress(0);
       return;
     }
@@ -93,7 +89,7 @@ export const useControlsAutoHide = (): UseControlsAutoHide => {
     // Keyboard focus is different: it only arrives from a key press, and it
     // does leave, so it holds the controls on any pointer type. Without it the
     // toolbar vanished three seconds into tabbing through it.
-    if ((isPointerOverToolbar && !isCoarsePointer) || isKeyboardFocusInControls) {
+    if (hoverHeld || isKeyboardFocusInControls) {
       controlsHideDeadlineRef.current = null;
       setControlsHideProgress(1);
       return;
@@ -103,69 +99,39 @@ export const useControlsAutoHide = (): UseControlsAutoHide => {
     // mouse-out to dismiss. The ring still renders to make the impending
     // auto-hide discoverable.
     const autoHideMs = isCoarsePointer ? TOUCH_CONTROLS_AUTO_HIDE_MS : CONTROLS_AUTO_HIDE_MS;
-    const deadline = Date.now() + autoHideMs;
-    controlsHideDeadlineRef.current = deadline;
-    setControlsHideProgress(1);
-
-    let frameId = 0;
+    controlsHideDeadlineRef.current = Date.now() + autoHideMs;
+    // WebKit can stop delivering animation frames after a locked iPad swaps
+    // runtime iframes. Sample wall time even then, and catch up on resume if
+    // the browser suspended timers too. About 120 steps suffice for the ring.
+    const step = autoHideMs / 120;
     let hideTimerId = 0;
     let active = true;
-
-    const hideExpiredControls = () => {
-      controlsHideDeadlineRef.current = null;
-      setControlsHideProgress(0);
-      setControlsVisible(false);
-    };
-
-    // A reloaded or suspended iframe may stop receiving animation frames.
-    // Painting the ring must never be what makes the controls disappear.
     const checkDeadline = () => {
-      if (!active) return;
-      const currentDeadline = controlsHideDeadlineRef.current;
-      if (currentDeadline === null) return;
-      const remaining = Math.max(0, currentDeadline - Date.now());
+      const deadline = controlsHideDeadlineRef.current;
+      if (!active || deadline === null) return;
       window.clearTimeout(hideTimerId);
-      if (remaining === 0) {
-        hideExpiredControls();
+      const remaining = deadline - Date.now();
+      setControlsHideProgress(remaining / autoHideMs);
+      if (remaining <= 0) {
+        controlsHideDeadlineRef.current = null;
+        setControlsVisible(false);
         return;
       }
-      setControlsHideProgress(remaining / autoHideMs);
-      hideTimerId = window.setTimeout(checkDeadline, remaining);
+      hideTimerId = window.setTimeout(checkDeadline, Math.min(step, remaining));
     };
 
     const checkOnResume = () => {
       if (document.visibilityState !== "hidden") checkDeadline();
     };
 
-    const tick = () => {
-      if (!active) return;
-      const currentDeadline = controlsHideDeadlineRef.current;
-      if (!currentDeadline) {
-        setControlsHideProgress(0);
-        return;
-      }
-
-      const remaining = Math.max(0, currentDeadline - Date.now());
-      const progress = remaining / autoHideMs;
-      setControlsHideProgress(progress);
-
-      if (remaining <= 0) {
-        hideExpiredControls();
-        return;
-      }
-      frameId = window.requestAnimationFrame(tick);
-    };
-
     checkDeadline();
     window.addEventListener("pageshow", checkOnResume);
     window.addEventListener("focus", checkOnResume);
     document.addEventListener("visibilitychange", checkOnResume);
-    frameId = window.requestAnimationFrame(tick);
 
     return () => {
       active = false;
       window.clearTimeout(hideTimerId);
-      window.cancelAnimationFrame(frameId);
       window.removeEventListener("pageshow", checkOnResume);
       window.removeEventListener("focus", checkOnResume);
       document.removeEventListener("visibilitychange", checkOnResume);
@@ -173,7 +139,7 @@ export const useControlsAutoHide = (): UseControlsAutoHide => {
   }, [
     controlsVisible,
     isCoarsePointer,
-    isPointerOverToolbar,
+    hoverHeld,
     isKeyboardFocusInControls,
     setControlsHideProgress,
   ]);
@@ -211,7 +177,7 @@ export const useControlsAutoHide = (): UseControlsAutoHide => {
   return {
     controlsVisible,
     setControlsVisible,
-    controlsHideProgress,
+    toolbarRef,
     isCoarsePointer,
     setIsPointerOverToolbar,
     setKeyboardFocusInControls,

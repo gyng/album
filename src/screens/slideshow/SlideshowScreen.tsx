@@ -31,7 +31,7 @@ import styles from "../../components/slideshow/SlideshowShared.module.css";
 import commonStyles from "../../styles/common.module.css";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { useLocalStorage } from "usehooks-ts";
-import { getResizedAlbumVideoSrc } from "../../util/getResizedAlbumImageSrc";
+import { SlideshowLayer, type LayerDrag } from "../../components/slideshow/SlideshowLayer";
 import { isPlayableClipPath } from "../../util/videoScenePath";
 import { Seo } from "../../components/Seo";
 import { buildCollectionPageJsonLd, formatPageTitle } from "../../lib/seo";
@@ -68,14 +68,14 @@ import { BUILD_METADATA, BUILD_VERSION } from "../../lib/buildVersion";
 import { useWakeLock } from "../../components/useWakeLock";
 import { useControlsAutoHide } from "../../components/useControlsAutoHide";
 import { useSlideshowCadence } from "../../components/useSlideshowCadence";
-import { useRemixGridReveal } from "../../components/useRemixGridReveal";
+import { watchSlideMedia } from "./watchSlideMedia";
 import {
   buildSlideSnapshot,
   CrossfadeLayer,
-  isIncomingReady,
   pushLayer,
   removeLayer,
   revealLayers,
+  waitingForFade,
   SlideCell,
   slideKeyOf,
 } from "../../util/slideshowCrossfade";
@@ -91,10 +91,7 @@ import {
 } from "../../util/slideshowHistory";
 import { SlideshowToolbar } from "../../components/slideshow/SlideshowToolbar";
 import { SlideshowBottomBar } from "../../components/slideshow/SlideshowBottomBar";
-import {
-  SlideshowDragPreview,
-  type DragPeek,
-} from "../../components/slideshow/SlideshowDragPreview";
+import { SlideshowDragPreview } from "../../components/slideshow/SlideshowDragPreview";
 import { decideBuildUpdate, decideDbUpdateAction } from "../../util/kioskRefresh";
 import { fetchWithDeadline } from "../../util/fetchWithDeadline";
 import { copyToClipboard } from "../../util/copyToClipboard";
@@ -122,7 +119,7 @@ import {
   stripAppliedSlideshowParams,
 } from "../../util/slideshowUrl";
 import { SlideshowClipChip } from "../../components/slideshow/SlideshowClipChip";
-import { canSetMediaVolume, rampMediaVolume } from "../../components/slideshow/clipAudio";
+import { useClipPlayback } from "./useClipPlayback";
 import {
   advanceUserNavCount,
   clampTopicProgress,
@@ -167,7 +164,7 @@ const FALLBACK_RELOAD_MS = 7 * 86400000;
 const DB_POLL_MS = 600000;
 // The cross-fade's own length (`--fade-duration`, --t-medium): a clip's sound
 // fades with its picture.
-const CLIP_AUDIO_FADE_MS = 250;
+const CROSSFADE_MS = 250;
 const useSafeLayoutEffect = typeof window === "undefined" ? useEffect : React.useLayoutEffect;
 
 type FullscreenDocument = Document & {
@@ -775,7 +772,7 @@ export const Slideshow: React.FC<{
   const {
     controlsVisible,
     setControlsVisible,
-    controlsHideProgress,
+    toolbarRef,
     isCoarsePointer,
     setIsPointerOverToolbar,
     setKeyboardFocusInControls,
@@ -810,14 +807,7 @@ export const Slideshow: React.FC<{
   // is down (settling=false) the offset tracks the live top layer; on release
   // it freezes onto the layer that was dragged (key) and transitions to its
   // target — 0 for a spring-back, off-screen for a committed swipe.
-  const [layerDrag, setLayerDrag] = React.useState<{
-    x: number;
-    key?: string;
-    settling: boolean;
-    peek?: DragPeek;
-  } | null>(null);
-  // The layer that should play the tap-acknowledgement dip (set on tap-zone
-  // navigation, cleared when its animation ends).
+  const [layerDrag, setLayerDrag] = React.useState<LayerDrag | null>(null);
   // Which layer the finger is currently on. Held from the moment of contact
   // until it lifts, so the press-in is the gesture rather than a replay of it:
   // the photograph goes down when you touch it, stays down while you hold, and
@@ -1115,8 +1105,7 @@ export const Slideshow: React.FC<{
     setClipLoop,
   ]);
 
-  // The advance cadence (nextChangeAt timer, pause/resume, countdown + clock
-  // tick, alignment) lives in a hook. The timer fires goNext, which is defined
+  // The advance cadence (deadline, pause/resume, alignment) lives in a hook. The timer fires goNext, which is defined
   // below and changes identity — so the hook receives a STABLE wrapper over a
   // ref to the latest goNext (assigned right after goNext is created).
   const goNextRef = React.useRef<(source: SlideChangeSource, forced?: boolean) => void>(
@@ -1127,9 +1116,8 @@ export const Slideshow: React.FC<{
   // user-navigation counter that stales an in-flight topic seed.
   const advanceFromCadence = useCallback(() => goNextRef.current("app"), []);
   const {
-    secondsLeft,
+    pausedRemainingMs,
     nextAdvanceAt,
-    time,
     isPaused,
     togglePaused,
     setPaused,
@@ -1138,8 +1126,6 @@ export const Slideshow: React.FC<{
   } = useSlideshowCadence({
     timeDelay,
     alignCadence,
-    controlsVisible,
-    showClock,
     hasCurrentPhoto: currentPhotoPath !== null,
     onAdvance: advanceFromCadence,
   });
@@ -2033,6 +2019,11 @@ export const Slideshow: React.FC<{
   // Freeze the preview with its gesture so a queue advance cannot replace the
   // image underneath the finger. Keep it mounted through the release fade.
   const dragPeek = layerDrag?.peek;
+  const waitingForSwipe = Boolean(
+    layerDrag?.settling &&
+    layerDrag.x &&
+    layers.some((layer) => layer.key === layerDrag.key && layer.loaded && layer.exit),
+  );
 
   const getUpcomingPhoto = useCallback((): RandomPhotoRow | null => {
     if (hasForwardEntry(historyStateRef.current)) {
@@ -2089,12 +2080,6 @@ export const Slideshow: React.FC<{
       : slideshowMode === "weighted"
         ? "weighted shuffle"
         : "shuffle pass";
-
-  const cycleAlignment = () => {
-    const next =
-      detailsAlignment === "left" ? "center" : detailsAlignment === "center" ? "right" : "left";
-    setDetailsAlignment(next);
-  };
 
   // Keep the cadence timer's advance pointing at the latest goNext (the hook
   // calls it through advanceFromCadence -> goNextRef.current).
@@ -2386,131 +2371,134 @@ export const Slideshow: React.FC<{
   );
 
   // React attaches this handler directly, so its closure can follow the current preview.
-  const handleImagePointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    const gesture = pointerGestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId || !isTouchOrPen(gesture.pointerType)) {
-      return;
-    }
+  const handleImagePointerMove = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      const gesture = pointerGestureRef.current;
+      if (!gesture || gesture.pointerId !== event.pointerId || !isTouchOrPen(gesture.pointerType)) {
+        return;
+      }
 
-    const deltaX = event.clientX - gesture.startX;
-    const deltaY = event.clientY - gesture.startY;
+      const deltaX = event.clientX - gesture.startX;
+      const deltaY = event.clientY - gesture.startY;
 
-    // While held (paused), the gesture is inert: no hints, no drag, and the
-    // release resolves to nothing. The finger resting or drifting must not
-    // start navigation out of a pause.
-    if (gesture.held) {
-      return;
-    }
+      // While held (paused), the gesture is inert: no hints, no drag, and the
+      // release resolves to nothing. The finger resting or drifting must not
+      // start navigation out of a pause.
+      if (gesture.held) {
+        return;
+      }
 
-    // Clear drift cancels a pending hold — it is becoming a swipe or pull.
-    if (
-      gesture.holdTimerId !== undefined &&
-      (Math.abs(deltaX) > TAP_MAX_DRIFT_PX || Math.abs(deltaY) > TAP_MAX_DRIFT_PX)
-    ) {
-      window.clearTimeout(gesture.holdTimerId);
-      gesture.holdTimerId = undefined;
-    }
+      // Clear drift cancels a pending hold — it is becoming a swipe or pull.
+      if (
+        gesture.holdTimerId !== undefined &&
+        (Math.abs(deltaX) > TAP_MAX_DRIFT_PX || Math.abs(deltaY) > TAP_MAX_DRIFT_PX)
+      ) {
+        window.clearTimeout(gesture.holdTimerId);
+        gesture.holdTimerId = undefined;
+      }
 
-    const result = resolvePointerMove({
-      deltaX,
-      deltaY,
-      ...(gesture.committedHorizontalDirection
-        ? { committedHorizontal: gesture.committedHorizontalDirection }
-        : {}),
-      ...(gesture.committedVerticalDirection
-        ? { committedVertical: gesture.committedVerticalDirection }
-        : {}),
-      controlsWereVisible: gesture.controlsWereVisible,
-    });
+      const result = resolvePointerMove({
+        deltaX,
+        deltaY,
+        ...(gesture.committedHorizontalDirection
+          ? { committedHorizontal: gesture.committedHorizontalDirection }
+          : {}),
+        ...(gesture.committedVerticalDirection
+          ? { committedVertical: gesture.committedVerticalDirection }
+          : {}),
+        controlsWereVisible: gesture.controlsWereVisible,
+      });
 
-    // The other axis is already committed — leave visuals untouched.
-    if (result.kind === "ignore") {
-      return;
-    }
+      // The other axis is already committed — leave visuals untouched.
+      if (result.kind === "ignore") {
+        return;
+      }
 
-    // Persist any newly-committed axis direction for the rest of the gesture.
-    if (result.committedHorizontal) {
-      gesture.committedHorizontalDirection = result.committedHorizontal;
-    }
-    if (result.committedVertical) {
-      gesture.committedVerticalDirection = result.committedVertical;
-    }
+      // Persist any newly-committed axis direction for the rest of the gesture.
+      if (result.committedHorizontal) {
+        gesture.committedHorizontalDirection = result.committedHorizontal;
+      }
+      if (result.committedVertical) {
+        gesture.committedVerticalDirection = result.committedVertical;
+      }
 
-    // Set only on a change: React renders once more for a repeated value just
-    // after an update, which on the moves following each change was a full
-    // re-render for nothing.
-    const live = liveDragRef.current;
-    if (live.hint !== result.hint) setTouchGestureHint(result.hint);
-    live.hint = result.hint;
-    live.pull = result.pullProgress;
-    live.swipe = result.swipeProgress;
+      // Set only on a change: React renders once more for a repeated value just
+      // after an update, which on the moves following each change was a full
+      // re-render for nothing.
+      const live = liveDragRef.current;
+      if (live.hint !== result.hint) setTouchGestureHint(result.hint);
+      live.hint = result.hint;
+      live.pull = result.pullProgress;
+      live.swipe = result.swipeProgress;
 
-    // Follow horizontal motion before the hint commits an axis. This must
-    // not lock navigation: a small diagonal start can still become a pull.
-    const dragOffset = resolveDragOffset({
-      deltaX,
-      deltaY,
-      dragStarted: gesture.dragStarted === true,
-      ...(gesture.committedHorizontalDirection
-        ? { committedHorizontal: gesture.committedHorizontalDirection }
-        : {}),
-      ...(gesture.committedVerticalDirection
-        ? { committedVertical: gesture.committedVerticalDirection }
-        : {}),
-    });
-    if (dragOffset !== 0) {
-      gesture.dragStarted = true;
-    }
-    const previewSrc = dragOffset < 0 ? bufferedPhotoSrc : previousPhotoSrc;
-    // The commit cue fills after 48px; a photographic reveal needs the breadth
-    // of the screen. Keeping these separate avoids a near-opaque flash as soon
-    // as the gesture arms.
-    const previewProgress = Math.min(
-      1,
-      Math.abs(dragOffset) / Math.max(1, window.innerWidth * 0.6),
-    );
-    live.x = dragOffset;
-    live.peekProgress = dragOffset === 0 ? 0 : previewProgress;
-    const peek =
-      dragOffset !== 0 && previewSrc
-        ? { src: previewSrc, direction: -Math.sign(dragOffset) }
-        : undefined;
-    // State changes only when the drag starts or ends, or the neighbour it
-    // uncovers changes; the offset itself is written below.
-    const keepAtRest =
-      gesture.committedHorizontalDirection !== undefined || (deltaX === 0 && deltaY === 0);
-    const shape =
-      dragOffset !== 0
-        ? `${peek?.src ?? ""} ${peek?.direction ?? 0}`
-        : keepAtRest
-          ? live.shape
-          : null;
-    if (shape !== live.shape) {
-      live.shape = shape;
-      setLayerDrag(shape === null ? null : { x: 0, settling: false, ...(peek ? { peek } : {}) });
-    }
-    const top = topLayerElementRef.current;
-    if (top) {
-      const keep =
-        gesture.dragStarted === true &&
-        (gesture.committedHorizontalDirection !== undefined || (deltaX === 0 && deltaY === 0));
-      top.style.transform =
-        dragOffset !== 0 ? `translateX(${dragOffset}px)` : keep ? "translateX(0px)" : "";
-    }
-    writeLiveDrag();
+      // Follow horizontal motion before the hint commits an axis. This must
+      // not lock navigation: a small diagonal start can still become a pull.
+      const dragOffset = resolveDragOffset({
+        deltaX,
+        deltaY,
+        dragStarted: gesture.dragStarted === true,
+        ...(gesture.committedHorizontalDirection
+          ? { committedHorizontal: gesture.committedHorizontalDirection }
+          : {}),
+        ...(gesture.committedVerticalDirection
+          ? { committedVertical: gesture.committedVerticalDirection }
+          : {}),
+      });
+      if (dragOffset !== 0) {
+        gesture.dragStarted = true;
+      }
+      const previewSrc = dragOffset < 0 ? bufferedPhotoSrc : previousPhotoSrc;
+      // The commit cue fills after 48px; a photographic reveal needs the breadth
+      // of the screen. Keeping these separate avoids a near-opaque flash as soon
+      // as the gesture arms.
+      const previewProgress = Math.min(
+        1,
+        Math.abs(dragOffset) / Math.max(1, window.innerWidth * 0.6),
+      );
+      live.x = dragOffset;
+      live.peekProgress = dragOffset === 0 ? 0 : previewProgress;
+      const peek =
+        dragOffset !== 0 && previewSrc
+          ? { src: previewSrc, direction: -Math.sign(dragOffset) }
+          : undefined;
+      // State changes only when the drag starts or ends, or the neighbour it
+      // uncovers changes; the offset itself is written below.
+      const keepAtRest =
+        gesture.committedHorizontalDirection !== undefined || (deltaX === 0 && deltaY === 0);
+      const shape =
+        dragOffset !== 0
+          ? `${peek?.src ?? ""} ${peek?.direction ?? 0}`
+          : keepAtRest
+            ? live.shape
+            : null;
+      if (shape !== live.shape) {
+        live.shape = shape;
+        setLayerDrag(shape === null ? null : { x: 0, settling: false, ...(peek ? { peek } : {}) });
+      }
+      const top = topLayerElementRef.current;
+      if (top) {
+        const keep =
+          gesture.dragStarted === true &&
+          (gesture.committedHorizontalDirection !== undefined || (deltaX === 0 && deltaY === 0));
+        top.style.transform =
+          dragOffset !== 0 ? `translateX(${dragOffset}px)` : keep ? "translateX(0px)" : "";
+      }
+      writeLiveDrag();
 
-    if (result.armed !== (gesture.armed === true)) setTouchArmed(result.armed);
-    gesture.armed = result.armed;
-    if (result.armed) {
-      // Fire the commit haptic exactly once per gesture.
-      if (!gesture.hapticFired) {
-        gesture.hapticFired = true;
-        if (navigator.vibrate) {
-          navigator.vibrate(8);
+      if (result.armed !== (gesture.armed === true)) setTouchArmed(result.armed);
+      gesture.armed = result.armed;
+      if (result.armed) {
+        // Fire the commit haptic exactly once per gesture.
+        if (!gesture.hapticFired) {
+          gesture.hapticFired = true;
+          if (navigator.vibrate) {
+            navigator.vibrate(8);
+          }
         }
       }
-    }
-  };
+    },
+    [bufferedPhotoSrc, previousPhotoSrc, writeLiveDrag],
+  );
 
   const handleImagePointerUp = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
@@ -2725,13 +2713,6 @@ export const Slideshow: React.FC<{
   const activePhotoSrc = getSlideshowPhotoSrc(currentPhotoPath);
   const isRemix = remixCompanions.length > 0;
 
-  // Effective mute: an unmuted autoplay is refused by every modern browser, so
-  // with clips off there is nothing to unmute either way.
-  const effectiveClipMuted = clipMuted || !playClips;
-  // A storage value is not validated the way the URL's is, and a volume outside
-  // 0–1 makes the element throw.
-  const safeClipVolume = Number.isFinite(clipVolume) ? Math.min(1, Math.max(0, clipVolume)) : 0.5;
-
   // Clips this session has given up on: one that errored (a codec the browser
   // lacks, an uncached MP4 offline) or whose first frame never came. Each is
   // shown as its poster frame from then on — the clip's own picture — instead
@@ -2763,21 +2744,6 @@ export const Slideshow: React.FC<{
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
   }, []);
-  // iOS ignores a page-set volume, so the slider is not offered there and the
-  // cross-fade's volume ramp is skipped (it would only delay the pause).
-  const [volumeAdjustable, setVolumeAdjustable] = React.useState(true);
-  useEffect(() => {
-    setVolumeAdjustable(canSetMediaVolume());
-  }, []);
-  // A clip is only asked to play while the show is running in a visible
-  // document; the playback effect and the first-frame deadline both read this.
-  const [documentVisible, setDocumentVisible] = React.useState(true);
-  useEffect(() => {
-    const sync = () => setDocumentVisible(document.visibilityState === "visible");
-    sync();
-    document.addEventListener("visibilitychange", sync);
-    return () => document.removeEventListener("visibilitychange", sync);
-  }, []);
   // A clip that has played its once settles back to its poster for the rest of
   // its slide, through the same cross-fade a failed clip takes. It is the slide
   // that remembers, not the session: the mark goes as soon as the slide moves
@@ -2788,20 +2754,15 @@ export const Slideshow: React.FC<{
     if (finishedClipRow && finishedClipRow !== currentPhotoPath) setFinishedClipRow(null);
   }, [currentPhotoPath, finishedClipRow]);
 
-  // The cells of the slide on screen: seed first, then remix companions.
-  // `path` keys the remix-grid reveal hook; `src` is what each cell loads (a
-  // clip's poster frame, always). A cell is marked "video" only when its row is
-  // a clip AND clips are playing — so with `clips=0` the slide is the poster
-  // still, exactly as it was before a clip could play at all. Remix companions
-  // keep their kind for the slide key, but a remix grid is always rendered as
-  // stills: a grid of playing videos would fight its all-at-once reveal (see
-  // the layer render below).
+  // Grid cells always use stills. Changing clip settings must not remount
+  // a grid or start a second fade between identical pictures.
   const currentCells = React.useMemo(() => {
     if (!currentPhotoPath || !activePhotoSrc) return [];
     const toCell = (row: RandomPhotoRow, src: string): SlideCell => {
       const cell: SlideCell = { path: row.path, src };
       // An external is indexed as a video but has no transcoded MP4.
       if (
+        remixCompanions.length === 0 &&
         playClips &&
         !prefersReducedMotion &&
         row.mediaKind === "video" &&
@@ -2834,148 +2795,57 @@ export const Slideshow: React.FC<{
 
   // Push the current slide as a new top layer whenever its identity changes;
   // the same key just refreshes its snapshot.
-  const topKeyRef = React.useRef<string | null>(null);
-  const failedCompanions = React.useRef(new Set<string>());
-  const decodedCellsRef = React.useRef<{ key: string; sources: Set<string> } | null>(null);
-  const [decodedPresentationKey, setDecodedPresentationKey] = React.useState<string | null>(null);
   const topLayerElementRef = React.useRef<HTMLElement | null>(null);
-  const markDecoded = useCallback((key: string, src: string, sources: string[]) => {
-    if (topKeyRef.current !== key) return;
-    if (decodedCellsRef.current?.key !== key) {
-      decodedCellsRef.current = { key, sources: new Set() };
-    }
-    decodedCellsRef.current.sources.add(src);
-    if (sources.every((source) => decodedCellsRef.current!.sources.has(source))) {
-      setDecodedPresentationKey(key);
-    }
-  }, []);
-  // A clip's readiness: a <video> has no decode() promise, so its first frame
-  // being available — readyState >= 2 (HAVE_CURRENT_DATA/HAVE_FUTURE_DATA) — is
-  // the equivalent signal. It feeds the very same markDecoded path, so the
-  // `presentation` message is posted only once the clip can actually be seen,
-  // and a clip that never gets there is shown as its poster by the
-  // hung-replacement timer rather than stalling the show.
-  const markVideoReady = useCallback(
-    (element: HTMLVideoElement, key: string, src: string) => {
-      if (topKeyRef.current !== key || element.readyState < 2) return;
-      markDecoded(key, src, [src]);
-    },
-    [markDecoded],
+  const [decoded, setDecoded] = React.useState<{ key: string; sources: string[] } | null>(null);
+  const topLayer = layers.at(-1);
+  const paintOrder = React.useMemo(
+    () => layers.slice().sort((a, b) => (a.mountOrder ?? 0) - (b.mountOrder ?? 0)),
+    [layers],
   );
+  const mountedKey = topLayer?.key === slideKey ? slideKey : null;
+  const incomingReady = mountedKey !== null && decoded?.key === mountedKey;
+  const revealed = incomingReady && topLayer?.loaded === true;
+
   useEffect(() => {
     if (!slideKey || !currentSnapshot) {
-      topKeyRef.current = null;
       setLayers([]);
       return;
     }
-    if (topKeyRef.current !== slideKey) {
-      topKeyRef.current = slideKey;
-      decodedCellsRef.current = null;
-      failedCompanions.current.clear();
-      setDecodedPresentationKey(null);
-      // A new slide is on screen — drop any retry armed by the previous slide's
-      // failed image so it can't fire late and skip this one.
-      clearImageErrorRetry();
-    }
+    // Going back to the swiped slide cancels its pending preview too.
+    setLayerDrag((drag) => (drag?.settling && drag.x && drag.key === slideKey ? null : drag));
     setLayers((prev) => pushLayer(prev, slideKey, currentSnapshot));
-  }, [slideKey, currentSnapshot, clearImageErrorRetry]);
+  }, [slideKey, currentSnapshot]);
 
-  // Track which cells in the current remix have finished loading so the grid
-  // reveals all at once (see util hook). Memoise the companion paths so the
-  // hook's safety-net effect stays stable across renders within a layout.
-  const remixCompanionPaths = React.useMemo(
-    () => remixCompanions.map((c) => c.path),
-    [remixCompanions],
-  );
-  const { markRemixCellLoaded, isRemixGridReady } = useRemixGridReveal({
-    seedPath: currentPhotoPath?.path,
-    companionPaths: remixCompanionPaths,
-  });
-
-  // A broken companion settles its slot without skipping a healthy seed.
-  // Keep that missing image out of the shell's retained presentation too.
-  const settleImageFailure = useCallback(
-    (key: string, cell: SlideCell, sources: string[]) => {
-      if (topKeyRef.current !== key) return;
-      if (cell.src === sources[0]) {
-        scheduleImageErrorRetry();
-        return;
-      }
-      failedCompanions.current.add(cell.src);
-      markRemixCellLoaded(cell.path);
-      markDecoded(key, cell.src, sources);
-    },
-    [scheduleImageErrorRetry, markRemixCellLoaded, markDecoded],
-  );
-
-  // A reversed cross-fade reuses its existing element, so the browser need not
-  // fire load/loadeddata again. Revalidate what already completed in the
-  // incoming DOM layer; this also covers an image or clip that finished before
-  // hydration attached handlers.
-  useEffect(() => {
-    if (!slideKey || !currentSnapshot || decodedPresentationKey === slideKey) return;
+  // The route can advance a render before the keyed DOM changes. Never let
+  // an outgoing video supply readiness for its replacement.
+  useSafeLayoutEffect(() => {
+    setDecoded(null);
+    clearImageErrorRetry();
     const element = topLayerElementRef.current;
-    if (!element) return;
-    if (element instanceof HTMLVideoElement) {
-      // A re-shown clip keeps its decoded first frame without firing
-      // loadeddata again — or has none yet, and the hung-replacement timer
-      // remains in charge.
-      const cell = currentSnapshot.cells[0];
-      if (cell) markVideoReady(element, slideKey, cell.src);
-      return;
-    }
-    const images =
-      element instanceof HTMLImageElement ? [element] : Array.from(element.querySelectorAll("img"));
-    const sources = currentSnapshot.cells.map((cell) => cell.src);
-    let cancelled = false;
-    for (const image of images) {
-      const source = image.getAttribute("src");
-      const cell = currentSnapshot.cells.find((candidate) => candidate.src === source);
-      if (!cell || !image.complete) continue;
-      if (image.naturalWidth === 0) {
-        settleImageFailure(slideKey, cell, sources);
-        continue;
-      }
-      void image
-        .decode()
-        .then(() => {
-          if (cancelled || topKeyRef.current !== slideKey) return;
-          markDecoded(slideKey, cell.src, sources);
-          markRemixCellLoaded(cell.path);
-        })
-        .catch(() => {
-          if (!cancelled) settleImageFailure(slideKey, cell, sources);
-        });
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    slideKey,
-    currentSnapshot,
-    decodedPresentationKey,
-    layers,
-    markDecoded,
-    markVideoReady,
-    markRemixCellLoaded,
-    settleImageFailure,
-  ]);
+    if (!element || !mountedKey) return;
+    return watchSlideMedia(
+      element,
+      (sources) => setDecoded({ key: mountedKey, sources }),
+      scheduleImageErrorRetry,
+    );
+  }, [mountedKey, clearImageErrorRetry, scheduleImageErrorRetry]);
 
-  // The incoming (top) slide is "ready" once it has fully decoded — a single
-  // image, or EVERY cell of a remix grid (so the grid never pops in cell by
-  // cell).
-  const incomingReady = isIncomingReady({
-    isRemix,
-    imageLoaded: decodedPresentationKey === slideKey,
-    remixGridReady: isRemixGridReady && decodedPresentationKey === slideKey,
-  });
-
+  // A cancelled transition or reduced motion can suppress transitionend.
+  // Bound the wait for a prior pair without blocking an actual reversal.
+  const priorFade = waitingForFade(layers);
   // Reveal the top layer once decoded: it fades in while every other layer
   // fades out — the cross-fade. Normally two animation frames paint opacity:0
   // first, so preloaded photos still fade in. A visible iframe whose frames
   // stall can continue through the scheduler's timer fallback.
   useEffect(() => {
-    if (!incomingReady || !slideKey) return;
+    if (!incomingReady || !slideKey || revealed) return;
+    if (priorFade) {
+      const fallback = window.setTimeout(
+        () => setLayers((prev) => revealLayers(prev, slideKey)),
+        CROSSFADE_MS + 100,
+      );
+      return () => window.clearTimeout(fallback);
+    }
     let cancelInner = () => {};
     const cancelOuter = scheduleSlideshowFrame(() => {
       cancelInner = scheduleSlideshowFrame(() => setLayers((prev) => revealLayers(prev, slideKey)));
@@ -2984,7 +2854,7 @@ export const Slideshow: React.FC<{
       cancelOuter();
       cancelInner();
     };
-  }, [incomingReady, slideKey]);
+  }, [incomingReady, slideKey, priorFade, revealed]);
 
   // Boot/settings messages deliberately do not claim readiness. A new runtime
   // may replace the shell's retained photograph only once actual decode AND
@@ -2998,15 +2868,7 @@ export const Slideshow: React.FC<{
     nextAdvanceAt: nextAdvanceAt ?? null,
   });
   useEffect(() => {
-    if (
-      !props.managedCodeReload ||
-      !currentSnapshot ||
-      !slideKey ||
-      decodedPresentationKey !== slideKey ||
-      !layers.some((l) => l.key === slideKey && l.loaded)
-    ) {
-      return;
-    }
+    if (!props.managedCodeReload || !revealed || !decoded) return;
     let cancelFrame = () => {};
     const revealStartedAt = performance.now();
     const reportWhenPresented = () => {
@@ -3021,220 +2883,39 @@ export const Slideshow: React.FC<{
           type: SLIDESHOW_RUNTIME_STATE_MESSAGE,
           buildVersion: BUILD_VERSION,
           presentation: {
-            sources: currentSnapshot.cells
-              .map((cell) => cell.src)
-              .filter((src) => !failedCompanions.current.has(src)),
+            sources: decoded.sources,
             cover: showCover,
           },
         },
         window.location.origin,
       );
-      reportPresented(slideKey);
+      reportPresented(decoded.key);
     };
     cancelFrame = scheduleSlideshowFrame(reportWhenPresented);
     return () => cancelFrame();
-  }, [
-    props.managedCodeReload,
-    currentSnapshot,
-    slideKey,
-    decodedPresentationKey,
-    layers,
-    showCover,
-    reportPresented,
-  ]);
+  }, [props.managedCodeReload, revealed, decoded, showCover, reportPresented]);
 
-  // Clip playback lifecycle.
-  //
-  // A clip's <video> is never left to the autoplay attribute: the runtime plays
-  // it itself, so it can be paused again. Exactly one element plays — the one
-  // that is the top layer — and every other one (the outgoing layer
-  // fading out beneath, a clip waiting under a remix grid, one being replaced)
-  // is paused, so a cross-fade does not leave the old clip running on behind
-  // the new slide. `isPaused` (the Pause button and the hold-to-pause gesture)
-  // holds it too, as does a hidden document, where there is nothing on screen
-  // to move. Playback simply starts again from wherever it got to; a clip that
-  // reaches its end without looping hands its slide back to its poster (see
-  // `finishedClipRow`), so an ended element is never asked to play again.
-  //
-  // play() is called through `.catch()`: a refused unmuted autoplay is retried
-  // muted, and a clip that cannot play at all is shown as its poster by its
-  // error handler or the hung-replacement timer — never skipped.
-  const videoElementsRef = React.useRef(new Map<string, HTMLVideoElement>());
-  const registerVideoElement = useCallback((key: string, element: HTMLVideoElement | null) => {
-    if (element) {
-      videoElementsRef.current.set(key, element);
-      return;
-    }
-    const removed = videoElementsRef.current.get(key);
-    videoElementsRef.current.delete(key);
-    if (removed) {
-      clipRampsRef.current.get(removed)?.cancel();
-      clipRampsRef.current.delete(removed);
-    }
-    // An inline ref is detached and re-attached on every render, so only a
-    // clip that has really left the page is released — otherwise a dropped
-    // `preload="auto"` element keeps buffering until it is collected.
-    queueMicrotask(() => {
-      if (removed && !removed.isConnected) {
-        removed.removeAttribute("src");
-        removed.load();
-      }
-    });
-  }, []);
-  // The slide whose unmuted autoplay the browser refused. The clip plays on
-  // muted, and this is what remembers that the mute was the browser's and not
-  // the reader's: the next gesture anywhere on the page — the only thing that
-  // can permit sound — takes it off again. It used to be written to the
-  // element and nowhere else, so the setting said sound and the clip stayed
-  // silent until the reader toggled Mute twice.
-  const [soundBlockedKey, setSoundBlockedKey] = React.useState<string | null>(null);
-  const soundBlocked = soundBlockedKey !== null && soundBlockedKey === slideKey;
-  const playClipElement = useCallback((key: string, element: HTMLVideoElement) => {
-    element.play().catch((error: unknown) => {
-      // An unmuted autoplay without a gesture — a reload or a kiosk restart
-      // after the reader unmuted — is refused. Play it muted rather than leave
-      // it on its first frame. Anything else is the clip failing, which its
-      // error handler shows as the poster.
-      if (error instanceof Error && error.name === "NotAllowedError" && !element.muted) {
-        element.muted = true;
-        setSoundBlockedKey(key);
-        element.play().catch(() => {});
-      }
-    });
-  }, []);
-  // Volume ramps in flight, by element. An outgoing clip fades out across the
-  // cross-fade and an incoming one stays silent until its layer is revealed,
-  // then fades in — only with sound on, and only where a volume can be set.
-  const clipRampsRef = React.useRef(
-    new Map<HTMLVideoElement, { phase: "in" | "out"; active: boolean; cancel: () => void }>(),
-  );
-  const cancelClipRamp = useCallback((element: HTMLVideoElement) => {
-    clipRampsRef.current.get(element)?.cancel();
-    clipRampsRef.current.delete(element);
-  }, []);
-  useEffect(() => {
-    const ramps = clipRampsRef.current;
-    return () => {
-      for (const ramp of ramps.values()) ramp.cancel();
-      ramps.clear();
-    };
-  }, []);
-  const clipShouldPlay = !isPaused && documentVisible;
-  useEffect(() => {
-    const ramps = clipRampsRef.current;
-    const rampSound = !effectiveClipMuted && volumeAdjustable;
-    const startRamp = (
-      element: HTMLVideoElement,
-      phase: "in" | "out",
-      to: number,
-      onDone?: () => void,
-    ) => {
-      ramps.get(element)?.cancel();
-      const entry = { phase, active: true, cancel: () => {} };
-      ramps.set(element, entry);
-      entry.cancel = rampMediaVolume(element, to, CLIP_AUDIO_FADE_MS, () => {
-        entry.active = false;
-        onDone?.();
-      });
-    };
-    for (const [key, element] of videoElementsRef.current) {
-      const ramp = ramps.get(element);
-      if (key !== slideKey) {
-        // The outgoing clip. With sound it fades out under the cross-fade and
-        // pauses at the end; silent, it pauses as the cross-fade starts.
-        if (rampSound && !element.paused) {
-          if (ramp?.phase !== "out") startRamp(element, "out", 0, () => element.pause());
-        } else {
-          cancelClipRamp(element);
-          element.pause();
-        }
-        continue;
-      }
-      // React does not reliably manage a media element's volume property, so
-      // it is written here through the element ref.
-      if (!rampSound) {
-        cancelClipRamp(element);
-        element.volume = safeClipVolume;
-      } else if (!layers.some((layer) => layer.key === key && layer.loaded)) {
-        // Playing but not yet revealed: it must not be heard over the slide
-        // still on screen.
-        cancelClipRamp(element);
-        element.volume = 0;
-      } else if (ramp?.phase === "in" && !ramp.active) {
-        element.volume = safeClipVolume;
-      } else {
-        startRamp(element, "in", safeClipVolume);
-      }
-      // The incoming clip plays from the moment it is the top layer, not
-      // only once revealed: iOS fetches no media for a video until it is
-      // asked to play, so waiting for the first frame before playing waited
-      // forever.
-      if (clipShouldPlay) {
-        playClipElement(key, element);
-      } else {
-        element.pause();
-      }
-    }
-  }, [
-    layers,
-    slideKey,
+  const {
+    registerVideoElement,
     clipShouldPlay,
-    safeClipVolume,
     effectiveClipMuted,
+    soundBlocked,
     volumeAdjustable,
-    playClipElement,
-    cancelClipRamp,
-  ]);
-
-  // Take the browser's mute off again. Called from inside a gesture, which is
-  // what makes the unmuted play() permissible.
-  const restoreClipSound = useCallback(() => {
-    setSoundBlockedKey(null);
-    for (const [key, element] of videoElementsRef.current) {
-      element.muted = false;
-      if (key === topKeyRef.current && clipShouldPlay) playClipElement(key, element);
-    }
-  }, [clipShouldPlay, playClipElement]);
-  useEffect(() => {
-    if (!soundBlocked) return;
-    if (effectiveClipMuted) {
-      // The reader muted in the meantime: there is no sound left to restore.
-      setSoundBlockedKey(null);
-      return;
-    }
-    const onGesture = (event: Event) => {
-      // The chip is a gesture too, and answers for itself.
-      if (event.target instanceof Element && event.target.closest("[data-clip-chip]")) return;
-      restoreClipSound();
-    };
-    const gestures = ["pointerup", "keydown", "click"] as const;
-    for (const type of gestures) window.addEventListener(type, onGesture, true);
-    return () => {
-      for (const type of gestures) window.removeEventListener(type, onGesture, true);
-    };
-  }, [soundBlocked, effectiveClipMuted, restoreClipSound]);
-  // Mute, from the chip, the M key or the toolbar. Where the browser forced
-  // the mute, the press asks for the sound the setting already promises.
-  // Unmuting also writes the element here, inside the gesture, rather than
-  // waiting for the render that follows it.
-  const toggleClipSound = useCallback(() => {
-    if (!playClips) return;
-    if (soundBlocked && !clipMuted) {
-      restoreClipSound();
-      return;
-    }
-    if (clipMuted) {
-      const top = topKeyRef.current ? videoElementsRef.current.get(topKeyRef.current) : undefined;
-      if (top) top.muted = false;
-    }
-    setClipMuted(!clipMuted);
-  }, [playClips, soundBlocked, clipMuted, restoreClipSound, setClipMuted]);
+    toggleClipSound,
+  } = useClipPlayback({
+    mountedKey,
+    revealed,
+    isPaused,
+    playClips,
+    clipMuted,
+    setClipMuted,
+    clipVolume,
+    fadeMs: CROSSFADE_MS,
+  });
   useSafeLayoutEffect(() => {
     toggleClipSoundRef.current = toggleClipSound;
   });
 
-  // A hung replacement must not erase the last good photograph. Skip/retry it
-  // instead of fabricating a successful decode after the deadline.
   // Only send a layer off-screen when a replacement is ready to take its
   // place. A one-photo pool or a pending lookup leaves the same key on top.
   const settleSwipe = React.useEffectEvent((key: string, x: number) => {
@@ -3242,8 +2923,14 @@ export const Slideshow: React.FC<{
       setLayerDrag((drag) => (drag ? { ...drag, x: 0 } : null));
       return;
     }
+    // Continue a little beyond the finger while decode catches up. Leave
+    // most of the photograph visible even for a long drag on a slow link.
+    const pendingX =
+      Math.sign(x) * Math.min(window.innerWidth * 0.36, Math.abs(liveDragRef.current.x) + 28);
     setLayers((current) =>
-      current.map((layer) => (layer.key === key ? { ...layer, exitX: x } : layer)),
+      current.map((layer) =>
+        layer.key === key ? { ...layer, exit: { pendingX, targetX: x } } : layer,
+      ),
     );
   });
   useSafeLayoutEffect(() => {
@@ -3278,8 +2965,7 @@ export const Slideshow: React.FC<{
   }, [layers, layerDrag]);
   useEffect(() => {
     if (!slideKey) return;
-    const top = layersRef.current[layersRef.current.length - 1];
-    if (top?.key === slideKey && top.loaded && decodedPresentationKey === slideKey) return;
+    if (revealed) return;
     // A clip whose first frame has not come shows its poster instead; the
     // poster is then a slide like any other, with its own deadline. A remix
     // grid is stills whatever its seed is, so a slow grid is never a hung clip.
@@ -3294,15 +2980,179 @@ export const Slideshow: React.FC<{
       6000,
     );
     return () => window.clearTimeout(t);
-  }, [
-    slideKey,
-    layers,
-    decodedPresentationKey,
-    currentCells,
-    showClipAsPoster,
-    isRemix,
-    clipShouldPlay,
-  ]);
+  }, [slideKey, revealed, currentCells, showClipAsPoster, isRemix, clipShouldPlay]);
+
+  const finishFade = useCallback((key: string) => setLayers((prev) => removeLayer(prev, key)), []);
+  const finishSettle = useCallback(() => setLayerDrag(null), []);
+  const finishClip = useCallback(() => {
+    if (mountedKey && !clipLoop && currentPhotoPath) setFinishedClipRow(currentPhotoPath);
+  }, [mountedKey, clipLoop, currentPhotoPath]);
+  const layerHandlers = React.useMemo(
+    () => ({
+      onPointerDown: handleImagePointerDown,
+      onPointerMove: handleImagePointerMove,
+      onPointerCancel: clearImagePointerGesture,
+      onPointerUp: handleImagePointerUp,
+      onClick: () => {
+        if (suppressImageClickRef.current) {
+          suppressImageClickRef.current = false;
+          return;
+        }
+        advanceToNextPhoto();
+      },
+    }),
+    [
+      handleImagePointerDown,
+      handleImagePointerMove,
+      clearImagePointerGesture,
+      handleImagePointerUp,
+      advanceToNextPhoto,
+    ],
+  );
+
+  const slidePhotos = React.useMemo(
+    () => (currentPhotoPath ? [currentPhotoPath, ...remixCompanions] : []),
+    [currentPhotoPath, remixCompanions],
+  );
+  const settings = React.useMemo(
+    () => ({
+      mode: slideshowMode,
+      ...(filter ? { filter } : {}),
+      ...(topic ? { topic } : {}),
+      delay: timeDelay / 1000,
+      shuffle: shuffleHistorySize,
+      align: detailsAlignment,
+      volume: clipVolume,
+      clock: showClock,
+      details: showDetails,
+      cover: showCover,
+      map: showMap,
+      time: timeAware,
+      remix: remixEnabled,
+      align_cadence: alignCadence,
+      clips: playClips,
+      muted: clipMuted,
+      loop: clipLoop,
+      anniversary,
+    }),
+    [
+      slideshowMode,
+      filter,
+      topic,
+      timeDelay,
+      shuffleHistorySize,
+      detailsAlignment,
+      clipVolume,
+      showClock,
+      showDetails,
+      showCover,
+      showMap,
+      timeAware,
+      remixEnabled,
+      alignCadence,
+      playClips,
+      clipMuted,
+      clipLoop,
+      anniversary,
+    ],
+  );
+  const applyPreset = useCallback(
+    (search: string) => {
+      const query = new URLSearchParams(search);
+      query.delete("shell");
+      query.delete("shellVersion");
+      if (props.managedCodeReload) navigateFromSlideshow("/slideshow/shell?" + query);
+      else window.location.replace("/slideshow?" + query);
+    },
+    [props.managedCodeReload, navigateFromSlideshow],
+  );
+
+  const presets = React.useMemo(
+    () => <SlideshowPresets query={presetQuery(settings)} apply={applyPreset} />,
+    [settings, applyPreset],
+  );
+  const filmstrip = React.useMemo(
+    () =>
+      controlsVisible ? (
+        <SlideshowFilmstrip
+          state={historyState}
+          onSelect={(index) => showHistoryPhoto(index, "user")}
+        />
+      ) : null,
+    [controlsVisible, historyState, showHistoryPhoto],
+  );
+
+  // Keep the memoised toolbar independent of drag, decode and fade state.
+  const toolbarActions = React.useMemo(
+    () => ({
+      onToggleAnniversary: () =>
+        applyPreset(presetQuery({ ...settings, anniversary: !settings.anniversary })),
+      onToggleTimeAware: () => setTimeAware((value) => !value),
+      onToggleRemix: () => setRemixEnabled((value) => !value),
+      onTogglePlayClips: () => setPlayClips((value) => !value),
+      onToggleClipLoop: () => setClipLoop((value) => !value),
+      onToggleClock: () => setShowClock((value) => !value),
+      onToggleDetails: () => setShowDetails((value) => !value),
+      onToggleMap: () => setShowMap((value) => !value),
+      onToggleCover: () => setShowCover((value) => !value),
+      onToggleLongTimings: () => setShowLongTimings((value) => !value),
+      onCycleAlignment: () =>
+        setDetailsAlignment((current) =>
+          current === "left" ? "center" : current === "center" ? "right" : "left",
+        ),
+      onRemixNow: () => advanceCurrentSlide("user", true),
+      onToggleAlign: () => {
+        setAlignCadence(!alignCadence);
+        if (!alignCadence) alignNextChangeToCadence();
+      },
+      onCheckDataVersion: () => {
+        void checkForDbUpdates();
+      },
+      onToggleFullscreen: () => {
+        void handleFullscreenToggle().catch(console.error);
+      },
+      onTryWakeLock: () => {
+        void requestSessionWakeLock().catch(console.error);
+      },
+      onSubmitTopic: (value: string) => {
+        void seedTopic(value);
+      },
+      onInspectImage: () => {
+        void inspectCurrentImage();
+      },
+      onCopyLink: () => {
+        void copyCurrentPhotoLink();
+      },
+      onShare: () => {
+        void shareCurrentPhoto();
+      },
+    }),
+    [
+      applyPreset,
+      settings,
+      setTimeAware,
+      setRemixEnabled,
+      setPlayClips,
+      setClipLoop,
+      setShowClock,
+      setShowDetails,
+      setShowMap,
+      setShowCover,
+      setShowLongTimings,
+      setDetailsAlignment,
+      advanceCurrentSlide,
+      setAlignCadence,
+      alignCadence,
+      alignNextChangeToCadence,
+      checkForDbUpdates,
+      handleFullscreenToggle,
+      requestSessionWakeLock,
+      seedTopic,
+      inspectCurrentImage,
+      copyCurrentPhotoLink,
+      shareCurrentPhoto,
+    ],
+  );
 
   if (currentPhotoPath === null) {
     // Effective download progress for whichever database the current mode is
@@ -3386,36 +3236,6 @@ export const Slideshow: React.FC<{
     currentPhotoPath?.mediaKind === "video" ? "Slideshow video" : "Slideshow photo",
   );
 
-  // Seed photo plus any remix companions, in render order. Consumed by
-  // both the bottom-bar overlay and the image layer below.
-  const slidePhotos = [currentPhotoPath, ...remixCompanions];
-  const settings = {
-    mode: slideshowMode,
-    ...(filter ? { filter } : {}),
-    ...(topic ? { topic } : {}),
-    delay: timeDelay / 1000,
-    shuffle: shuffleHistorySize,
-    align: detailsAlignment,
-    volume: clipVolume,
-    clock: showClock,
-    details: showDetails,
-    cover: showCover,
-    map: showMap,
-    time: timeAware,
-    remix: remixEnabled,
-    align_cadence: alignCadence,
-    clips: playClips,
-    muted: clipMuted,
-    loop: clipLoop,
-    anniversary,
-  };
-  const applyPreset = (search: string) => {
-    const query = new URLSearchParams(search);
-    query.delete("shell");
-    query.delete("shellVersion");
-    if (props.managedCodeReload) navigateFromSlideshow("/slideshow/shell?" + query);
-    else window.location.replace("/slideshow?" + query);
-  };
   // Diagnostics is another document; it is told what to come back to.
   const diagnosticsHref = buildSlideshowDiagnosticsHref(
     new URLSearchParams({
@@ -3453,7 +3273,9 @@ export const Slideshow: React.FC<{
         data-touch-hold={String(touchHoldActive)}
         ref={stageRef}
         onPointerDownCapture={extendControlsHideDeadline}
-        onPointerMoveCapture={extendControlsHideDeadline}
+        onPointerMoveCapture={(event) => {
+          if (event.buttons) extendControlsHideDeadline();
+        }}
         onTouchStartCapture={handleAnyTouchStartCapture}
       >
         {isFullscreenActive ? (
@@ -3574,27 +3396,15 @@ export const Slideshow: React.FC<{
         <SlideshowToolbar
           anniversary={anniversary}
           noAnniversaries={noAnniversaries}
-          onToggleAnniversary={() =>
-            applyPreset(presetQuery({ ...settings, anniversary: !anniversary }))
-          }
-          presets={<SlideshowPresets query={presetQuery(settings)} apply={applyPreset} />}
-          filmstrip={
-            controlsVisible ? (
-              <SlideshowFilmstrip
-                state={historyState}
-                onSelect={(index) => showHistoryPhoto(index, "user")}
-              />
-            ) : null
-          }
+          {...toolbarActions}
+          presets={presets}
+          filmstrip={filmstrip}
           onFocusCapture={showControlsForDesktop}
           onPointerOverToolbar={setIsPointerOverToolbar}
           poolStats={poolStats}
           dataVersionLabel={searchDbVersion?.label ?? null}
           dataVersionTitle={searchDbVersion?.title ?? null}
           isCheckingDataVersion={isCheckingSearchDbVersion}
-          onCheckDataVersion={() => {
-            void checkForDbUpdates();
-          }}
           sessionStartedAt={props.shellSessionStart ?? runtimeStartedAt}
           codeBuiltAt={BUILD_METADATA.builtAt}
           {...(filter ? { filter } : {})}
@@ -3607,62 +3417,40 @@ export const Slideshow: React.FC<{
           slideshowMode={slideshowMode}
           onSelectMode={handleSelectMode}
           timeAware={timeAware}
-          onToggleTimeAware={() => setTimeAware(!timeAware)}
           remixEnabled={remixEnabled}
-          onToggleRemix={() => setRemixEnabled(!remixEnabled)}
           playClips={playClips}
-          onTogglePlayClips={() => setPlayClips(!playClips)}
           clipMuted={clipMuted}
           onToggleClipMuted={toggleClipSound}
           clipLoop={clipLoop}
-          onToggleClipLoop={() => setClipLoop(!clipLoop)}
           clipVolume={clipVolume}
           onChangeClipVolume={setClipVolume}
           volumeAdjustable={volumeAdjustable}
           isClipSlide={currentPhotoPath.mediaKind === "video"}
           diagnosticsHref={diagnosticsHref}
           onKeyboardFocusChange={setKeyboardFocusInControls}
-          onRemixNow={() => advanceCurrentSlide("user", true)}
           isPaused={isPaused}
           onTogglePaused={togglePaused}
           canGoPrevious={canGoPrevious}
           onPrevious={goPrevious}
           onNext={advanceToNextPhoto}
           onHide={hideDesktopControls}
-          controlsHideProgress={controlsHideProgress}
+          toolbarRef={toolbarRef}
           showClock={showClock}
-          onToggleClock={() => setShowClock(!showClock)}
           showDetails={showDetails}
-          onToggleDetails={() => setShowDetails(!showDetails)}
           showMap={showMap}
-          onToggleMap={() => setShowMap(!showMap)}
           detailsAlignment={detailsAlignment}
-          onCycleAlignment={cycleAlignment}
           showCover={showCover}
-          onToggleCover={() => setShowCover(!showCover)}
           isFullscreenActive={isFullscreenActive}
           isFullscreenSupported={isFullscreenSupported}
-          onToggleFullscreen={() => {
-            handleFullscreenToggle().catch(console.error);
-          }}
           isWakeLockActive={isSessionWakeLockActive}
           isWakeLockSupported={isSessionWakeLockSupported}
-          onTryWakeLock={() => {
-            requestSessionWakeLock().catch(console.error);
-          }}
           timeDelay={timeDelay}
           onSelectDelay={setTimeDelayAndUrl}
           showLongTimings={showLongTimings}
-          onToggleLongTimings={() => setShowLongTimings(!showLongTimings)}
-          secondsLeft={secondsLeft}
+          pausedRemainingMs={pausedRemainingMs}
+          nextAdvanceAt={nextAdvanceAt}
+          controlsVisible={controlsVisible}
           alignCadence={alignCadence}
-          onToggleAlign={() => {
-            const next = !alignCadence;
-            setAlignCadence(next);
-            if (next) {
-              alignNextChangeToCadence();
-            }
-          }}
           topic={topic}
           topicBusy={topicBusy}
           topicBusyLabel={
@@ -3673,53 +3461,10 @@ export const Slideshow: React.FC<{
                 : "Seeding…"
           }
           topicError={topicError}
-          onSubmitTopic={(value) => {
-            void seedTopic(value);
-          }}
           onClearTopic={clearTopic}
-          onInspectImage={() => {
-            void inspectCurrentImage();
-          }}
-          onCopyLink={() => {
-            void copyCurrentPhotoLink();
-          }}
           copiedPhotoLink={copiedPhotoLink}
-          onShare={() => {
-            void shareCurrentPhoto();
-          }}
         />
 
-        {/* Hack: render the elements twice so we can get a different context
-        to get mix-blend-mode working on ONLY the map and not on the text.
-        However we still want the positioning of the map to to be handled by the box model,
-        so we render details twice (but hide with visibility: hidden). We need a different
-        context because the drop shadows disappear when mix-blend-mode is applied.
-        */}
-        {/*
-          New layout: one fixed bottom-anchored flex stack.
-          • Per-photo descriptions row on top (1 cell for single, N for remix).
-          • Slide-level chrome (map + clock + remix badge) below.
-          The chrome is rendered once regardless of cell count, so the clock
-          and map don't shift position when going from single to remix.
-          The chrome render is doubled for the mix-blend-mode hack that
-          preserves drop-shadows on the text below.
-        */}
-        {/* One fixed-position grid that owns the descriptions + chrome.
-            data-count drives the grid-template-areas so the description
-            cells split into 1, 2, or 3 columns and the chrome row below
-            spans the full width. Single source of truth means the clock
-            never moves between single/remix and there's no parallel
-            "centered" description block taking layout space. */}
-        {/* Dual-rendered stack. Both copies share the same fixed position
-            and identical layout (every grid-area present) so they overlay
-            pixel-for-pixel. Layer 1 has `mix-blend-mode: screen` on the
-            stack itself — this blend reaches the photo because the stack
-            is a direct child of the slideshow container. Layer 1 shows
-            only the map; other cells have visibility: hidden but still
-            occupy layout so positioning stays in lockstep with Layer 2.
-            Layer 2 has no blending; map cell is visibility:hidden, the
-            text cells are visible. Net result: map blends with the photo,
-            text/clock render with their full text-shadow intact. */}
         {/* A clip slide's own mark: sound state, length, and the press that
             changes the first. Outside the layer stack, so pressing it is not
             the tap that advances. */}
@@ -3742,7 +3487,6 @@ export const Slideshow: React.FC<{
           detailsAlignment={detailsAlignment}
           remixStrategy={remixStrategy}
           remixVectorScore={remixVectorScore}
-          time={time}
         />
 
         {/* What the drag uncovers: the photograph it is heading towards, coming
@@ -3756,262 +3500,33 @@ export const Slideshow: React.FC<{
           nextSrc={bufferedPhotoSrc === photoBlock.data.src ? null : bufferedPhotoSrc}
           previousSrc={previousPhotoSrc}
           peek={dragPeek}
-          settling={layerDrag?.settling === true}
+          settling={layerDrag?.settling === true && !waitingForSwipe}
           cover={showCover}
         />
 
-        {/* Cross-fade layer stack: the newest (last) layer is the interactive
-            current slide; it fades in once decoded while older layers fade out.
-            Each layer is keyed by its slideKey so advancing mid-fade reverses
-            that element's opacity smoothly instead of re-mounting and flashing.
-            A faded-out layer removes itself on its opacity transitionend. */}
-        {layers.map((layer, layerIdx) => {
-          const isTop = layerIdx === layers.length - 1;
-          const hidden = layer.loaded ? "" : styles.layerHidden;
-          const onFadeEnd = (e: React.TransitionEvent) => {
-            if (e.propertyName === "opacity" && !layer.loaded) {
-              setLayers((prev) => removeLayer(prev, layer.key));
-            }
-            // Finish the gesture/preview, but an outgoing layer keeps its own
-            // exitX until its opacity fade removes it from the stack.
-            if (
-              e.propertyName === "transform" &&
-              layerDrag?.settling &&
-              layerDrag.key === layer.key
-            ) {
-              setLayerDrag(null);
-            }
-          };
-          // The gesture owns live movement and spring-back. Committed exits
-          // belong to each layer, so finishing a transform or starting the
-          // next swipe cannot reset a still-fading photograph to the centre.
-          const dragsThisLayer =
-            layerDrag !== null &&
-            (layerDrag.settling ? layerDrag.key === layer.key && layerDrag.x === 0 : isTop);
-          // While the finger is down the gesture writes the offset itself; React
-          // takes over again for the settle.
-          const liveDrag = dragsThisLayer && !layerDrag.settling;
-          const dragX = liveDrag ? undefined : dragsThisLayer ? layerDrag.x : layer.exitX;
-          const settlingClass = (dragsThisLayer ? layerDrag.settling : layer.exitX !== undefined)
-            ? styles.layerSettling
-            : "";
-          const motionStyle = {
-            ...(isTop ? { touchAction: "none" as const } : {}),
-            ...(dragX !== undefined ? { transform: `translateX(${dragX}px)` } : {}),
-          };
-          // Pressed while the finger is down, on the `scale` property so it
-          // composes with the drag translate. Both pointer types take this
-          // path: a mouse press pushes the photograph in exactly as a finger
-          // does, and the release is what advances.
-          const tapAckProps = pressedLayerKey === layer.key ? { "data-pressed": "true" } : {};
-          const topImageHandlers = {
-            onPointerDown: handleImagePointerDown,
-            onPointerMove: handleImagePointerMove,
-            onPointerCancel: clearImagePointerGesture,
-            onPointerUp: handleImagePointerUp,
-            onClick: () => {
-              if (suppressImageClickRef.current) {
-                suppressImageClickRef.current = false;
-                return;
-              }
-              advanceToNextPhoto();
-            },
-          };
-
-          if (layer.slide.remix) {
-            return (
-              <div
-                key={layer.key}
-                ref={
-                  isTop
-                    ? (element) => {
-                        topLayerElementRef.current = element;
-                      }
-                    : null
-                }
-                className={[
-                  styles.remixGrid,
-                  hidden,
-                  settlingClass,
-                  isTop ? "" : styles.backdropLayer,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                data-count={layer.slide.cells.length}
-                style={motionStyle}
-                onTransitionEnd={onFadeEnd}
-                {...tapAckProps}
-                {...(isTop ? topImageHandlers : { "aria-hidden": true })}
-              >
-                {layer.slide.cells.map((cell, cellIdx) => {
-                  const isSeed = cellIdx === 0;
-                  return (
-                    <div key={cell.path} className={styles.remixCell}>
-                      <img
-                        className={styles.remixImage}
-                        src={cell.src}
-                        // A remix grid is always stills, even when a cell's row
-                        // is a clip: a grid of playing videos would fight the
-                        // all-at-once grid reveal, and the clip's own slide (a
-                        // lone cell) plays instead.
-                        data-media-kind="photo"
-                        alt={isTop && isSeed ? photoAltText : ""}
-                        aria-hidden={isTop && isSeed ? undefined : true}
-                        decoding="async"
-                        {...(isTop
-                          ? {
-                              onLoad: (e: React.SyntheticEvent<HTMLImageElement>) => {
-                                const img = e.currentTarget;
-                                img
-                                  .decode()
-                                  .then(() => {
-                                    if (topKeyRef.current !== layer.key) return;
-                                    markDecoded(
-                                      layer.key,
-                                      cell.src,
-                                      layer.slide.cells.map((c) => c.src),
-                                    );
-                                    markRemixCellLoaded(cell.path);
-                                  })
-                                  .catch(() =>
-                                    settleImageFailure(
-                                      layer.key,
-                                      cell,
-                                      layer.slide.cells.map((c) => c.src),
-                                    ),
-                                  );
-                              },
-                              onError: () =>
-                                settleImageFailure(
-                                  layer.key,
-                                  cell,
-                                  layer.slide.cells.map((c) => c.src),
-                                ),
-                            }
-                          : {})}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          }
-
-          // invariant: every slide has at least a seed cell
-          const seedCell = layer.slide.cells[0]!;
-          const layerClasses = [
-            styles.image,
-            hidden,
-            settlingClass,
-            showCover ? styles.cover : "",
-            isTop ? "" : styles.backdropLayer,
-          ]
-            .filter(Boolean)
-            .join(" ");
-
-          // A clip plays in place of its poster frame. Everything about the
-          // element is the <img> path verbatim — the same classes and `.cover`
-          // geometry, the same inline motion style, the same tap-ack and drag
-          // handlers, the same layer refs — so the cross-fade, the drag
-          // translate and the tap acknowledgement are unchanged; only the thing
-          // being faded is moving. Its `poster` is the URL the `presentation`
-          // message already names, so the shell's retained still is the same
-          // frame the slide starts from.
-          if (seedCell.mediaKind === "video") {
-            return (
-              // A gallery clip is the reader's own footage: there is no caption
-              // track to attach, and an empty one would claim captions exist.
-              // It starts muted, and unmuting with sound is a deliberate
-              // choice, so the rule's muted exemption cannot be seen here.
-              // oxlint-disable-next-line jsx-a11y/media-has-caption
-              <video
-                key={layer.key}
-                ref={(element) => {
-                  registerVideoElement(layer.key, element);
-                  if (isTop) topLayerElementRef.current = element;
-                }}
-                className={layerClasses}
-                data-media-kind="video"
-                // The only client-safe way to address the transcoded clip; a
-                // scene path normalises to its clip inside the helper.
-                src={getResizedAlbumVideoSrc(seedCell.path)}
-                poster={seedCell.src}
-                muted={effectiveClipMuted}
-                playsInline
-                loop={clipLoop}
-                preload="auto"
-                style={motionStyle}
-                onTransitionEnd={onFadeEnd}
-                {...tapAckProps}
-                {...(isTop
-                  ? {
-                      ...topImageHandlers,
-                      // A <video> has no `alt`: the accessible name is the
-                      // element's own label. No controls either — the kiosk has
-                      // none, and playback is the runtime's job (see the
-                      // playback effect).
-                      "aria-label": photoAltText,
-                      // A clip has no decode() promise. The honest readiness
-                      // signal is its first frame being available — readyState
-                      // >= 2 — and it goes through the very same
-                      // markDecoded/decodedPresentationKey path the <img>
-                      // onLoad uses, so `presentation` still fires only once
-                      // the slide can actually be seen.
-                      onLoadedData: (e: React.SyntheticEvent<HTMLVideoElement>) =>
-                        markVideoReady(e.currentTarget, layer.key, seedCell.src),
-                      onCanPlay: (e: React.SyntheticEvent<HTMLVideoElement>) =>
-                        markVideoReady(e.currentTarget, layer.key, seedCell.src),
-                      // A clip that cannot play is shown as its poster, not
-                      // skipped as a broken image would be.
-                      onError: () => showClipAsPoster(seedCell.path),
-                      onEnded: () => {
-                        if (!clipLoop && currentPhotoPath) setFinishedClipRow(currentPhotoPath);
-                      },
-                    }
-                  : { "aria-hidden": true })}
-              />
-            );
-          }
-
-          return (
-            <img
-              key={layer.key}
-              ref={
-                isTop
-                  ? (element) => {
-                      topLayerElementRef.current = element;
-                    }
-                  : null
-              }
-              className={layerClasses}
-              data-media-kind="photo"
-              src={seedCell.src}
-              alt={isTop ? photoAltText : ""}
-              decoding="async"
-              style={motionStyle}
-              onTransitionEnd={onFadeEnd}
-              {...tapAckProps}
-              {...(isTop
-                ? {
-                    ...topImageHandlers,
-                    onLoad: (e: React.SyntheticEvent<HTMLImageElement>) => {
-                      const img = e.currentTarget;
-                      img
-                        .decode()
-                        .then(() => {
-                          if (topKeyRef.current !== layer.key) return;
-                          markDecoded(layer.key, seedCell.src, [seedCell.src]);
-                        })
-                        .catch(() => {
-                          if (topKeyRef.current === layer.key) scheduleImageErrorRetry();
-                        });
-                    },
-                    onError: () => scheduleImageErrorRetry(),
-                  }
-                : { "aria-hidden": true })}
-            />
-          );
-        })}
+        {/* Keep mounted nodes in insertion order through a reversal. Only
+            the logical top receives input, regardless of its DOM position. */}
+        {paintOrder.map((layer) => (
+          <SlideshowLayer
+            key={layer.key}
+            layer={layer}
+            isTop={layer === topLayer}
+            pressed={pressedLayerKey === layer.key}
+            cover={showCover}
+            muted={effectiveClipMuted}
+            loop={clipLoop}
+            alt={photoAltText}
+            drag={layerDrag}
+            waitingForSwipe={waitingForSwipe}
+            topRef={topLayerElementRef}
+            registerVideo={registerVideoElement}
+            onClipError={showClipAsPoster}
+            onClipEnd={finishClip}
+            onFadeEnd={finishFade}
+            onSettle={finishSettle}
+            handlers={layerHandlers}
+          />
+        ))}
       </div>
     </>
   );

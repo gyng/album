@@ -71,8 +71,8 @@ jest.mock("../../components/useSlideshowCadence", () => ({
   useSlideshowCadence: (input: { onAdvance: () => void }) => {
     cadenceOnAdvance = input.onAdvance;
     return {
-      secondsLeft: 0,
-      time: null,
+      nextAdvanceAt: null,
+      pausedRemainingMs: null,
       isPaused: false,
       togglePaused: jest.fn(),
       scheduleNextChange: mockScheduleNextChange,

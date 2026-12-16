@@ -3,8 +3,7 @@ import { getNextAlignedSlideshowChange } from "../util/slideshowTiming";
 
 export type UseSlideshowCadence = {
   nextAdvanceAt: number | null;
-  secondsLeft: number;
-  time: Date | null;
+  pausedRemainingMs: number | null;
   isPaused: boolean;
   togglePaused: () => void;
   // Explicit form for gesture-driven pausing (hold-to-pause), where a toggle
@@ -18,72 +17,54 @@ export type UseSlideshowCadence = {
   alignNextChangeToCadence: () => void;
 };
 
-// Owns the slideshow's advance cadence: the nextChangeAt timer that fires the
-// advance, pause/resume (freezing and restoring the remaining time), the
-// per-second countdown + clock tick, and the wall-clock alignment. The advance
-// action is supplied via onAdvance — pass a stable wrapper over a ref to the
-// latest goNext, since goNext is defined after this hook is called and changes
-// identity. Extracted verbatim from the slideshow page.
+// Only scheduling, pausing or resuming changes the cadence state. Display
+// clocks subscribe independently, so ticks never render the slideshow.
+type Schedule = { deadline: number | null } | { remaining: number };
+
 export const useSlideshowCadence = (input: {
   timeDelay: number;
   alignCadence: boolean;
-  controlsVisible: boolean;
-  showClock: boolean;
   hasCurrentPhoto: boolean;
   onAdvance: () => void;
 }): UseSlideshowCadence => {
-  const { timeDelay, alignCadence, controlsVisible, showClock, hasCurrentPhoto, onAdvance } = input;
+  const { timeDelay, alignCadence, hasCurrentPhoto, onAdvance } = input;
 
-  const [nextChangeAt, setNextChangeAt] = React.useState<Date>(() => new Date());
-  const [secondsLeft, setSecondsLeft] = React.useState<number>(0);
-  // Wall-clock output cannot be rendered during SSR: the build server and the
-  // browser never share an exact clock or necessarily a timezone.
-  const [time, setTime] = React.useState<Date | null>(null);
-  const [isPaused, setIsPaused] = React.useState(false);
-  const pausedRemainingMsRef = React.useRef<number | null>(null);
+  const [schedule, setSchedule] = React.useState<Schedule>({ deadline: null });
+  const isPaused = "remaining" in schedule;
+  const nextAdvanceAt = hasCurrentPhoto && !isPaused ? schedule.deadline : null;
 
-  // Single source of truth for "when does the next slide change?". Honours the
-  // alignCadence toggle: snap to the next wall-clock boundary or add the delay
-  // raw.
-  const computeNextChangeAt = useCallback(
-    (now: Date = new Date()): Date => {
-      if (alignCadence) {
-        return getNextAlignedSlideshowChange({ now, delayMs: timeDelay });
-      }
-      return new Date(now.getTime() + timeDelay);
+  const scheduleChange = useCallback(
+    (align: boolean) => {
+      const now = Date.now();
+      const deadline = align
+        ? getNextAlignedSlideshowChange({ now: new Date(now), delayMs: timeDelay }).getTime()
+        : now + timeDelay;
+      setSchedule((current) =>
+        "remaining" in current ? { remaining: Math.max(0, deadline - now) } : { deadline },
+      );
     },
-    [alignCadence, timeDelay],
+    [timeDelay],
   );
+  const scheduleNextChange = useCallback(
+    () => scheduleChange(alignCadence),
+    [scheduleChange, alignCadence],
+  );
+  const alignNextChangeToCadence = useCallback(() => scheduleChange(true), [scheduleChange]);
 
-  const scheduleNextChange = useCallback(() => {
-    setNextChangeAt(computeNextChangeAt());
-  }, [computeNextChangeAt]);
-
-  const togglePaused = useCallback(() => {
-    setIsPaused((prev) => !prev);
-  }, []);
-
-  const setPaused = useCallback((paused: boolean) => {
-    setIsPaused(paused);
-  }, []);
-
-  const alignNextChangeToCadence = useCallback(() => {
-    const alignedNextChange = getNextAlignedSlideshowChange({
-      now: new Date(),
-      delayMs: timeDelay,
+  const changePause = useCallback((paused?: boolean) => {
+    const now = Date.now();
+    setSchedule((current) => {
+      if ("remaining" in current)
+        return paused === true ? current : { deadline: now + current.remaining };
+      return paused === false
+        ? current
+        : { remaining: Math.max(0, (current.deadline ?? now) - now) };
     });
-    const remainingMs = Math.max(0, alignedNextChange.getTime() - Date.now());
-
-    setNextChangeAt(alignedNextChange);
-    setSecondsLeft(remainingMs / 1000);
-
-    if (isPaused) {
-      pausedRemainingMsRef.current = remainingMs;
-    }
-  }, [isPaused, timeDelay]);
+  }, []);
+  const togglePaused = useCallback(() => changePause(), [changePause]);
 
   // Schedule the first slide's cadence on photo load. Honours the alignCadence
-  // toggle exactly like computeNextChangeAt: snap to the wall-clock boundary
+  // toggle: snap to the wall-clock boundary
   // when on, otherwise schedule the raw delay from now. Aligning unconditionally
   // made the first slide end at the next boundary even with alignment off (e.g.
   // opening at 10:29:58 with a 15-minute delay gave a 2-second first slide).
@@ -93,76 +74,22 @@ export const useSlideshowCadence = (input: {
       return;
     }
     hasAutoAlignedRef.current = true;
-    if (alignCadence) {
-      // oxlint-disable-next-line react/set-state-in-effect -- the first slide is timed from the wall clock when its photograph arrives, which render cannot read
-      alignNextChangeToCadence();
-    } else {
-      scheduleNextChange();
-    }
-  }, [alignCadence, alignNextChangeToCadence, hasCurrentPhoto, scheduleNextChange]);
+    // oxlint-disable-next-line react/set-state-in-effect -- start timing when the first photograph arrives
+    scheduleNextChange();
+  }, [hasCurrentPhoto, scheduleNextChange]);
 
-  // The advance timer: fire onAdvance when the slide's time is up.
   useEffect(() => {
-    if (isPaused || !hasCurrentPhoto) {
-      return;
-    }
-
-    const delayUntilNext = Math.max(0, nextChangeAt.getTime() - Date.now());
-    const id = window.setTimeout(() => {
-      onAdvance();
-    }, delayUntilNext);
-
+    if (nextAdvanceAt === null) return;
+    const id = window.setTimeout(onAdvance, Math.max(0, nextAdvanceAt - Date.now()));
     return () => window.clearTimeout(id);
-  }, [hasCurrentPhoto, isPaused, nextChangeAt, onAdvance]);
-
-  // Pause freezes the remaining time; resume restarts the countdown from it.
-  useEffect(() => {
-    if (isPaused) {
-      const remaining = Math.max(0, nextChangeAt.getTime() - Date.now());
-      pausedRemainingMsRef.current = remaining;
-      // oxlint-disable-next-line react/set-state-in-effect -- the remaining time is measured against the wall clock whenever pause or the scheduled change moves
-      setSecondsLeft(remaining / 1000);
-      return;
-    }
-
-    if (pausedRemainingMsRef.current !== null) {
-      const remaining = pausedRemainingMsRef.current;
-      pausedRemainingMsRef.current = null;
-      setNextChangeAt(new Date(Date.now() + remaining));
-      setSecondsLeft(remaining / 1000);
-    }
-  }, [isPaused, nextChangeAt]);
-
-  // Per-second tick for the countdown + clock. Only runs while something that
-  // displays it is on screen (the toolbar countdown or the clock); advancement
-  // is driven by the separate nextChangeAt timer, not this display tick.
-  useEffect(() => {
-    if (!controlsVisible && !showClock) {
-      return;
-    }
-
-    const tick = () => {
-      const pausedRemaining = pausedRemainingMsRef.current;
-      setSecondsLeft(
-        pausedRemaining !== null
-          ? pausedRemaining / 1000
-          : (nextChangeAt.getTime() - Date.now()) / 1000,
-      );
-      setTime(new Date());
-    };
-    // Update immediately so values are fresh the moment they become visible.
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [controlsVisible, nextChangeAt, showClock]);
+  }, [nextAdvanceAt, onAdvance]);
 
   return {
-    nextAdvanceAt: isPaused || !hasCurrentPhoto ? null : nextChangeAt.getTime(),
-    secondsLeft,
-    time,
+    nextAdvanceAt,
+    pausedRemainingMs: isPaused ? schedule.remaining : null,
     isPaused,
     togglePaused,
-    setPaused,
+    setPaused: changePause,
     scheduleNextChange,
     alignNextChangeToCadence,
   };

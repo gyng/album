@@ -49,8 +49,8 @@ jest.mock("../../components/search/textEmbeddings", () => ({
 // Passive cadence stub that records pause plumbing calls.
 jest.mock("../../components/useSlideshowCadence", () => ({
   useSlideshowCadence: () => ({
-    secondsLeft: 0,
-    time: null,
+    nextAdvanceAt: null,
+    pausedRemainingMs: null,
     isPaused: false,
     togglePaused: jest.fn(),
     setPaused: mockSetPaused,
@@ -605,6 +605,37 @@ describe("SlideshowScreen touch gestures (screen-level)", () => {
     await flush();
     expect(slideImage()).toBe(image);
     expect(image.style.transform).toBe("translateX(0px)");
+  });
+
+  it("continues a swipe while loading and completes the glide on reveal", async () => {
+    jest.useFakeTimers();
+    render(<SlideshowScreen />);
+    await flush();
+    const reveal = async (image: HTMLImageElement) => {
+      Object.defineProperty(image, "decode", { value: jest.fn().mockResolvedValue(undefined) });
+      fireEvent.load(image);
+      await flush();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(100);
+      });
+    };
+    const outgoing = slideImage();
+    await reveal(outgoing);
+    pointer(outgoing, "pointerdown", touchAt(300, 300));
+    pointer(outgoing, "pointermove", touchAt(240, 300));
+    pointer(outgoing, "pointerup", touchAt(240, 300));
+    await flush();
+    const incoming = slideImage();
+    expect(incoming).not.toBe(outgoing);
+    const preview = document.querySelector("[data-drag-peek]");
+    expect(preview).toHaveAttribute("data-settling", "false");
+    expect(outgoing.style.transform).toBe("translateX(-88px)");
+    finishTransition(outgoing, "transform");
+    expect(outgoing.style.transform).toBe("translateX(-88px)");
+    expect(preview).toBeInTheDocument();
+    await reveal(incoming);
+    expect(preview).toHaveAttribute("data-settling", "true");
+    expect(outgoing.style.transform).toBe(`translateX(${-window.innerWidth * 0.6}px)`);
   });
 
   it("drags the top layer with a committed horizontal swipe and settles it on release", async () => {

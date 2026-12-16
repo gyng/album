@@ -1,3 +1,4 @@
+import { useDisplayTime } from "./useDisplayTime";
 import { Icon } from "../ui/Icon";
 import { mergeCssModuleStyles } from "../../util/mergeCssModuleStyles";
 import React from "react";
@@ -148,7 +149,7 @@ export type SlideshowToolbarProps = {
   onPrevious: () => void;
   onNext: () => void;
   onHide: () => void;
-  controlsHideProgress: number;
+  toolbarRef: React.RefObject<HTMLDivElement | null>;
 
   // Display
   showClock: boolean;
@@ -175,7 +176,9 @@ export type SlideshowToolbarProps = {
   onSelectDelay: (delayMs: number) => void;
   showLongTimings: boolean;
   onToggleLongTimings: () => void;
-  secondsLeft: number;
+  controlsVisible: boolean;
+  nextAdvanceAt: number | null;
+  pausedRemainingMs: number | null;
   alignCadence: boolean;
   onToggleAlign: () => void;
 
@@ -252,13 +255,51 @@ const isKeyboardFocus = (target: EventTarget): boolean => {
   }
 };
 
-export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
+function SessionAge(
+  props: Pick<SlideshowToolbarProps, "sessionStartedAt" | "codeBuiltAt"> & { visible: boolean },
+) {
+  useDisplayTime(
+    props.visible && (props.sessionStartedAt !== null || props.codeBuiltAt !== null)
+      ? "second"
+      : null,
+  );
+  const sessionStarted = spanSince(props.sessionStartedAt);
+  const codeBuilt = spanSince(props.codeBuiltAt);
+  return (
+    <span className={styles.poolStatsNewest}>
+      {sessionStarted === null && codeBuilt === null ? "session age unknown" : null}
+      {sessionStarted !== null ? (
+        <>
+          running <span className={styles.poolStatsSpan}>{sessionStarted}</span>
+        </>
+      ) : null}
+      {sessionStarted !== null && codeBuilt !== null ? " · " : null}
+      {codeBuilt !== null ? (
+        <>
+          code <span className={styles.poolStatsSpan}>{codeBuilt}</span> old
+        </>
+      ) : null}
+    </span>
+  );
+}
+
+function Countdown({
+  controlsVisible,
+  nextAdvanceAt,
+  pausedRemainingMs,
+}: Pick<SlideshowToolbarProps, "controlsVisible" | "nextAdvanceAt" | "pausedRemainingMs">) {
+  const now = useDisplayTime(controlsVisible && nextAdvanceAt != null ? "second" : null);
+  const remaining =
+    pausedRemainingMs ??
+    (nextAdvanceAt != null && now !== null ? Math.max(0, nextAdvanceAt - now) : 0);
+  return <span className={styles.countdownTime}>{formatCountdown(remaining / 1000)}</span>;
+}
+
+export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: SlideshowToolbarProps) {
   const diagnosticsHref = props.diagnosticsHref ?? SLIDESHOW_DIAGNOSTICS_HREF;
   const linkNoun = props.isClipSlide ? "clip" : "photo";
   // Only consulted by the phone layout; wider ones render the region regardless.
   const [moreSettingsOpen, setMoreSettingsOpen] = React.useState(false);
-  const sessionStarted = spanSince(props.sessionStartedAt);
-  const codeBuilt = spanSince(props.codeBuiltAt);
 
   // Long-press the Context icon to inspect the current image — local to the
   // toolbar, so the timer/fired refs live here.
@@ -307,7 +348,7 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
   // standard sheet-grabber pattern). Dragging it up drives the existing
   // retract preview (--touch-toolbar-hide-preview-progress) and commits past a
   // threshold; a plain tap still closes via onClick.
-  const toolbarRef = React.useRef<HTMLDivElement | null>(null);
+  const { toolbarRef } = props;
   const closeDragStartYRef = React.useRef<number | null>(null);
   const suppressCloseClickRef = React.useRef(false);
   const CLOSE_DISMISS_PX = 56;
@@ -410,15 +451,7 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
             <strong>Hide controls</strong>
             <span>Return to photos</span>
           </span>
-          <span
-            className={styles.sessionProgress}
-            aria-hidden="true"
-            style={
-              {
-                "--hide-progress": String(Math.max(0, Math.min(1, props.controlsHideProgress))),
-              } as React.CSSProperties
-            }
-          >
+          <span className={styles.sessionProgress} aria-hidden="true">
             <span className={styles.hideProgressRing} />
           </span>
         </button>
@@ -518,20 +551,11 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
               each tick used to resize the card and move the refresh button. The
               floor goes on the values themselves — a floor on the card does not
               bind, since its natural width already exceeds any sensible one. */}
-          <span className={styles.poolStatsNewest}>
-            {sessionStarted === null && codeBuilt === null ? "session age unknown" : null}
-            {sessionStarted !== null ? (
-              <>
-                running <span className={styles.poolStatsSpan}>{sessionStarted}</span>
-              </>
-            ) : null}
-            {sessionStarted !== null && codeBuilt !== null ? " · " : null}
-            {codeBuilt !== null ? (
-              <>
-                code <span className={styles.poolStatsSpan}>{codeBuilt}</span> old
-              </>
-            ) : null}
-          </span>
+          <SessionAge
+            visible={props.controlsVisible}
+            sessionStartedAt={props.sessionStartedAt}
+            codeBuiltAt={props.codeBuiltAt}
+          />
         </Link>
 
         <button
@@ -688,15 +712,7 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
                 Hide
               </button>
 
-              <div
-                className={styles.hideProgress}
-                aria-hidden="true"
-                style={
-                  {
-                    "--hide-progress": String(Math.max(0, Math.min(1, props.controlsHideProgress))),
-                  } as React.CSSProperties
-                }
-              >
+              <div className={styles.hideProgress} aria-hidden="true">
                 <div className={styles.hideProgressRing} />
               </div>
             </span>
@@ -769,7 +785,11 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
             {/* The digits get the fixed width, not the whole pill: a floor on the
                 pill does nothing, because the emoji and the padding already make
                 it wider than any floor worth setting. */}
-            <span className={styles.countdownTime}>{formatCountdown(props.secondsLeft)}</span>
+            <Countdown
+              controlsVisible={props.controlsVisible}
+              nextAdvanceAt={props.nextAdvanceAt}
+              pausedRemainingMs={props.pausedRemainingMs}
+            />
           </div>
           <button
             className={[props.alignCadence ? buttonStyles.active : "", buttonStyles.base].join(" ")}
@@ -1182,4 +1202,4 @@ export const SlideshowToolbar: React.FC<SlideshowToolbarProps> = (props) => {
       </div>
     </div>
   );
-};
+});

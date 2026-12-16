@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import type { RandomPhotoRow } from "../search/api";
 import { extractRowCoords, extractRowDate } from "../../util/extractExifFromDb";
 import {
@@ -62,11 +62,11 @@ const baseProps = () => ({
   detailsAlignment: "left" as const,
   remixStrategy: null,
   remixVectorScore: null,
-  time: new Date(2024, 0, 3, 14, 5, 0),
 });
 
 describe("SlideshowBottomBar", () => {
   beforeEach(() => {
+    jest.useFakeTimers({ now: new Date(2024, 0, 3, 14, 5, 0) });
     jest.clearAllMocks();
     describeRemixMock.mockReturnValue(null);
     swatch.mockReturnValue(null);
@@ -74,10 +74,14 @@ describe("SlideshowBottomBar", () => {
     relativeTime.mockReturnValue("recently");
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("renders dated photo details, affinity, clock, and a single-coordinate map", () => {
     const { container } = render(<SlideshowBottomBar {...baseProps()} />);
 
-    expect(screen.getAllByText("Kanto, Japan")).toHaveLength(2);
+    expect(screen.getAllByText("Tokyo, Kanto, Japan")).toHaveLength(2);
     expect(screen.getAllByText(/recently · January 2024/)).toHaveLength(2);
     expect(relativeTime).toHaveBeenCalledWith(Date.UTC(2024, 0, 2, 2, 0, 0));
     expect(screen.getAllByText("14:05")).toHaveLength(2);
@@ -98,21 +102,49 @@ describe("SlideshowBottomBar", () => {
     expect(affinity).toHaveBeenCalled();
   });
 
+  it("ticks just the relative label for a newly captured photo", () => {
+    jest.setSystemTime(Date.UTC(2024, 0, 2, 2, 0, 5));
+    render(<SlideshowBottomBar {...baseProps()} />);
+    relativeTime.mockReturnValue("six seconds ago");
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(screen.getAllByText(/six seconds ago/)).toHaveLength(2);
+    expect(extractDate).toHaveBeenCalledTimes(1);
+    expect(mapProps).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps derived slide metadata stable across clock-only rerenders", () => {
     const props = baseProps();
     const view = render(<SlideshowBottomBar {...props} />);
     expect(extractDate).toHaveBeenCalledTimes(1);
     expect(extractGps).toHaveBeenCalledTimes(1);
 
+    view.rerender(<SlideshowBottomBar {...props} />);
+    expect(relativeTime).toHaveBeenCalledTimes(1);
+    act(() => {
+      jest.advanceTimersByTime(59000);
+    });
+    expect(relativeTime).toHaveBeenCalledTimes(1);
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(screen.getAllByText("14:06")).toHaveLength(2);
+    expect(extractDate).toHaveBeenCalledTimes(1);
+    expect(extractGps).toHaveBeenCalledTimes(1);
+    expect(mapProps).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes coordinates when a new database updates the same path", () => {
+    const props = baseProps();
+    const view = render(<SlideshowBottomBar {...props} />);
     view.rerender(
       <SlideshowBottomBar
         {...props}
-        slidePhotos={[{ ...props.slidePhotos[0]!, exif: "changed" }]}
-        time={new Date(2024, 0, 3, 14, 5, 1)}
+        slidePhotos={[{ ...props.slidePhotos[0]!, exif: "coords2" }]}
       />,
     );
-    expect(extractDate).toHaveBeenCalledTimes(1);
-    expect(extractGps).toHaveBeenCalledTimes(1);
+    expect(mapProps).toHaveBeenLastCalledWith(expect.objectContaining({ coordinates: [2, 104] }));
   });
 
   it("uses all located companions for a multi-point map and leaves missing metadata blank", () => {

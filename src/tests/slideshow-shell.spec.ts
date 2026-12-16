@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { gotoHydrated } from "./hydrated";
 
 // These cases replace network responses deliberately. A controlling worker
@@ -50,6 +50,30 @@ test.beforeEach(async ({ page, browserName }) => {
 });
 const updateTestUrl = `/slideshow/shell?mode=random&filter=test-simple&delay=86400&photo=${encodeURIComponent("../albums/test-simple/DSCF2485-2.jpg")}`;
 
+async function expectMenuCountingDown(button: Locator) {
+  const ring = button.locator('[class*="hideProgressRing"]');
+  const readRing = () =>
+    ring.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        progress: Number.parseFloat(style.getPropertyValue("--hide-progress")),
+        gradient: style.backgroundImage,
+      };
+    });
+  const before = await readRing();
+  expect(before.progress).toBeGreaterThan(0);
+  expect(before.gradient).toContain("conic-gradient");
+  await expect
+    .poll(
+      async () => {
+        const after = await readRing();
+        return after.progress < before.progress && after.gradient !== before.gradient;
+      },
+      { timeout: 5_000 },
+    )
+    .toBe(true);
+}
+
 test.describe("touch slideshow controls", () => {
   test.use({ hasTouch: true });
 
@@ -94,6 +118,8 @@ test.describe("touch slideshow controls", () => {
     await runtime!.evaluate(() => {
       (window as Window & { __stallAnimationFrames?: () => void }).__stallAnimationFrames!();
     });
+    // A deadline alone can hide the menu while the ring stays frozen at full.
+    await expectMenuCountingDown(runtime!.locator('button[aria-label="Hide controls"]'));
     await expect(controls).toHaveAttribute("data-controls-visible", "false", { timeout: 35_000 });
     await expect(frame).toHaveAttribute("data-ready", "true");
   });
@@ -159,7 +185,10 @@ test("a runtime that stops reporting health recovers without releasing the paren
   ).toBe(0);
 });
 
-test("the slideshow shell swaps code without releasing its wake lock", async ({ page }) => {
+test("the slideshow shell swaps code without releasing its wake lock", async ({
+  page,
+  isMobile,
+}) => {
   test.setTimeout(45_000);
   // The corner status pill is opt-in — a kiosk shows photos, not a build hash —
   // and this test drives the panel behind it, so it asks for the pill the same
@@ -242,6 +271,9 @@ test("the slideshow shell swaps code without releasing its wake lock", async ({ 
   await expect(image).toHaveAttribute("src", String(photoBeforeUpdate));
   await expect(page.locator('iframe[title="Slideshow"]')).toHaveAttribute("data-ready", "true");
   await expect(diagnostics).toHaveAttribute("data-code-status", "current");
+  if (isMobile) {
+    await expectMenuCountingDown(runtime.locator('button[aria-label="Hide controls"]'));
+  }
   expect(
     await page.evaluate(
       () => (window as Window & { __wakeLockReleaseCount?: number }).__wakeLockReleaseCount,

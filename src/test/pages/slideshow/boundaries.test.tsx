@@ -68,7 +68,7 @@ jest.mock("../../../components/useControlsAutoHide", () => ({
     return {
       controlsVisible,
       setControlsVisible,
-      controlsHideProgress: 0.5,
+      toolbarRef: { current: null },
       isCoarsePointer: coarsePointer,
       setIsPointerOverToolbar: jest.fn(),
       extendControlsHideDeadline: jest.fn(),
@@ -88,17 +88,14 @@ jest.mock("../../../components/useSlideshowCadence", () => ({
   useSlideshowCadence: ({ onAdvance }: { onAdvance: () => void }) => {
     cadenceAdvance = onAdvance;
     return {
-      secondsLeft: 10,
-      time: new Date("2026-07-14T12:00:00Z"),
+      nextAdvanceAt: null,
+      pausedRemainingMs: null,
       isPaused: false,
       togglePaused: jest.fn(),
       scheduleNextChange,
       alignNextChangeToCadence: alignNextChange,
     };
   },
-}));
-jest.mock("../../../components/useRemixGridReveal", () => ({
-  useRemixGridReveal: () => ({ markRemixCellLoaded: jest.fn(), isRemixGridReady: true }),
 }));
 jest.mock("../../../util/slideshowRemix", () => ({
   // Pure: the queue the page builds from similar results is the real one.
@@ -298,11 +295,6 @@ describe("slideshow page boundaries", () => {
       configurable: true,
       value: jest.fn().mockResolvedValue(undefined),
     });
-    jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      callback(0);
-      return 1;
-    });
-    jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -345,6 +337,10 @@ describe("slideshow page boundaries", () => {
     transition(image, "opacity");
     fireEvent.load(image);
     await flush();
+    act(() => {
+      jest.advanceTimersToNextFrame();
+      jest.advanceTimersToNextFrame();
+    });
     fireEvent.click(screen.getByRole("button", { name: "next" }));
     act(() => cadenceAdvance());
     fireEvent.click(screen.getByRole("button", { name: "previous" }));

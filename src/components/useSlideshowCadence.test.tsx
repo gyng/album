@@ -8,10 +8,6 @@ import { useSlideshowCadence } from "./useSlideshowCadence";
 const baseInput = {
   timeDelay: 60000,
   alignCadence: false,
-  // Keep the per-second tick interval off so the only timer in play is the
-  // advance timeout — the behaviour under test.
-  controlsVisible: false,
-  showClock: false,
   hasCurrentPhoto: true,
 };
 
@@ -154,33 +150,31 @@ describe("useSlideshowCadence", () => {
     expect(onAdvance).toHaveBeenCalled();
   });
 
-  it("updates the visible countdown and preserves it across pause, align, and resume", () => {
+  it("freezes and realigns the deadline without rendering on clock ticks", () => {
     jest.setSystemTime(new Date(2026, 6, 3, 10, 29, 0));
-    const { result, unmount } = renderHook(() =>
-      useSlideshowCadence({
-        ...baseInput,
-        controlsVisible: true,
-        onAdvance: jest.fn(),
-      }),
-    );
-
-    expect(result.current.time).toBeInstanceOf(Date);
-    expect(result.current.secondsLeft).toBeGreaterThan(0);
-    act(() => {
-      jest.advanceTimersByTime(1000);
+    const onAdvance = jest.fn();
+    const renders = jest.fn();
+    const { result } = renderHook(() => {
+      renders();
+      return useSlideshowCadence({ ...baseInput, onAdvance });
     });
-    expect(result.current.secondsLeft).toBeLessThanOrEqual(59);
-
+    expect(result.current.nextAdvanceAt).toBe(Date.now() + 60000);
+    renders.mockClear();
+    act(() => jest.advanceTimersByTime(1000));
+    expect(renders).not.toHaveBeenCalled();
     act(() => result.current.togglePaused());
-    const pausedSeconds = result.current.secondsLeft;
+    expect(result.current.nextAdvanceAt).toBeNull();
+    expect(result.current.pausedRemainingMs).toBe(59000);
+    act(() => jest.advanceTimersByTime(5000));
+    expect(result.current.pausedRemainingMs).toBe(59000);
     act(() => result.current.alignNextChangeToCadence());
-    act(() => {
-      jest.advanceTimersByTime(1000);
-    });
-    expect(result.current.secondsLeft).toBe(pausedSeconds);
-
+    expect(result.current.pausedRemainingMs).toBe(54000);
+    act(() => jest.advanceTimersByTime(60000));
     act(() => result.current.togglePaused());
-    expect(result.current.isPaused).toBe(false);
-    unmount();
+    expect(result.current.nextAdvanceAt).toBe(Date.now() + 54000);
+    act(() => jest.advanceTimersByTime(53999));
+    expect(onAdvance).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(1));
+    expect(onAdvance).toHaveBeenCalledTimes(1);
   });
 });

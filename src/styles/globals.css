@@ -114,7 +114,7 @@ a {
 
 @property --hide-progress {
   syntax: "<number>";
-  inherits: false;
+  inherits: true;
   initial-value: 1;
 }
 

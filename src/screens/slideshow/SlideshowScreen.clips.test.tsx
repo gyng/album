@@ -59,8 +59,8 @@ jest.mock("../../components/search/textEmbeddings", () => ({
 // Passive cadence stub that records pause plumbing calls.
 jest.mock("../../components/useSlideshowCadence", () => ({
   useSlideshowCadence: () => ({
-    secondsLeft: 0,
-    time: null,
+    nextAdvanceAt: null,
+    pausedRemainingMs: null,
     isPaused: mockPaused,
     togglePaused: jest.fn(),
     setPaused: mockSetPaused,
@@ -211,9 +211,68 @@ describe("SlideshowScreen clip slides", () => {
     }
   });
 
-  it("plays a clip as a video", async () => {
+  it("keeps the same playing video across reveal and toolbar updates", async () => {
+    jest.useFakeTimers();
     await startOn(clip);
-    expect(slide()?.tagName).toBe("VIDEO");
+    const video = slide()!;
+    expect(video.tagName).toBe("VIDEO");
+    expect(play).toHaveBeenCalledTimes(1);
+    Object.defineProperty(video, "readyState", { value: 2 });
+    fireEvent.loadedData(video);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(100);
+    });
+    expect(video.className).not.toContain("layerHidden");
+    fireEvent.keyDown(window, { key: "l" });
+    fireEvent.keyDown(window, { key: "m" });
+    await flush();
+    expect(slide()).toBe(video);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(video.getAttribute("src")).toBeTruthy();
+  });
+
+  it("waits for the incoming media even when the outgoing clip has a frame", async () => {
+    jest.useFakeTimers();
+    await startOn(clip);
+    const outgoing = slide()!;
+    Object.defineProperty(outgoing, "readyState", { value: 2 });
+    fireEvent.loadedData(outgoing);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(100);
+    });
+    mockFetchRandomPhoto.mockResolvedValue([still]);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await flush();
+    const incoming = slide()!;
+    expect(incoming.tagName).toBe("IMG");
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(200);
+    });
+    expect(incoming.className).toContain("layerHidden");
+    expect(outgoing.className).not.toContain("layerHidden");
+    Object.defineProperty(incoming, "decode", { value: jest.fn().mockResolvedValue(undefined) });
+    fireEvent.load(incoming);
+    await flush();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(100);
+    });
+    expect(incoming.className).not.toContain("layerHidden");
+  });
+
+  it("does not replay an outgoing clip after a late autoplay refusal", async () => {
+    mockStored.set("slideshow-muted", false);
+    const refusal = Promise.withResolvers<void>();
+    play.mockReturnValue(refusal.promise);
+    await startOn(clip);
+    const outgoing = slide() as HTMLVideoElement;
+    mockFetchRandomPhoto.mockResolvedValue([still]);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await flush();
+    expect(slide()).not.toBe(outgoing);
+    play.mockClear();
+    refusal.reject(new DOMException("blocked", "NotAllowedError"));
+    await flush();
+    expect(play).not.toHaveBeenCalled();
   });
 
   it("loops a clip by default", async () => {

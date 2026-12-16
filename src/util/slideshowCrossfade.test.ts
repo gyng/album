@@ -1,9 +1,9 @@
 import {
   buildSlideSnapshot,
   slideKeyOf,
-  isIncomingReady,
   pushLayer,
   revealLayers,
+  waitingForFade,
   removeLayer,
   CrossfadeLayer,
   SlideSnapshot,
@@ -64,33 +64,15 @@ describe("slideKeyOf", () => {
   });
 });
 
-describe("isIncomingReady", () => {
-  it("gates a single slide on the image decode flag", () => {
-    expect(isIncomingReady({ isRemix: false, imageLoaded: false, remixGridReady: true })).toBe(
-      false,
-    );
-    expect(isIncomingReady({ isRemix: false, imageLoaded: true, remixGridReady: false })).toBe(
-      true,
-    );
-  });
-
-  it("gates a remix slide on the whole-grid ready flag", () => {
-    expect(isIncomingReady({ isRemix: true, imageLoaded: true, remixGridReady: false })).toBe(
-      false,
-    );
-    expect(isIncomingReady({ isRemix: true, imageLoaded: false, remixGridReady: true })).toBe(true);
-  });
-});
-
 describe("layer stack", () => {
   const keys = (layers: CrossfadeLayer[]) => layers.map((l) => l.key);
 
   it("reuses the visible layer when returning before the next photo loads", () => {
     const initial = revealLayers(pushLayer([], "a", snap("a.jpg")), "a");
     const returning = pushLayer(pushLayer(initial, "b", snap("b.jpg")), "a", snap("a.jpg"));
-    expect(keys(returning)).toEqual(["b", "a"]);
+    // The unseen replacement has no transitionend to release it.
+    expect(keys(returning)).toEqual(["a"]);
     expect(returning.at(-1)?.loaded).toBe(true);
-    expect(keys(removeLayer(returning, "b"))).toEqual(["a"]);
   });
 
   it("reuses an outgoing layer when reversing an active cross-fade", () => {
@@ -98,12 +80,14 @@ describe("layer stack", () => {
     layers = revealLayers(pushLayer(layers, "b", snap("b.jpg")), "b");
     layers = pushLayer(layers, "a", snap("a.jpg"));
     expect(keys(layers)).toEqual(["b", "a"]);
+    expect(waitingForFade(layers)).toBe(false);
+    expect(layers[1]!.mountOrder).toBeLessThan(layers[0]!.mountOrder!);
     expect(revealLayers(layers, "a").filter((layer) => layer.loaded)).toHaveLength(1);
   });
 
   it("pushes a new hidden top layer", () => {
     const after = pushLayer([], "a", snap("a.jpg"));
-    expect(after).toEqual([{ key: "a", slide: snap("a.jpg"), loaded: false }]);
+    expect(after).toEqual([{ key: "a", slide: snap("a.jpg"), loaded: false, mountOrder: 1 }]);
   });
 
   it("refreshes the snapshot when the top key is unchanged (companions resolving)", () => {
@@ -143,6 +127,19 @@ describe("layer stack", () => {
     layers = pushLayer(layers, "c", snap("c.jpg")); // never-shown b dropped
     expect(keys(layers)).toEqual(["a", "c"]);
     expect(layers.find((l) => l.key === "a")?.loaded).toBe(true);
+  });
+
+  it("keeps both sides of a live fade while a later slide loads", () => {
+    let layers = revealLayers(pushLayer([], "a", snap("a.jpg")), "a");
+    layers = revealLayers(pushLayer(layers, "b", snap("b.jpg")), "b");
+    layers = pushLayer(layers, "c", snap("c.jpg"));
+    expect(keys(layers)).toEqual(["a", "b", "c"]);
+    expect(waitingForFade(layers)).toBe(true);
+    expect(waitingForFade(removeLayer(layers, "a"))).toBe(false);
+    layers = pushLayer(layers, "d", snap("d.jpg"));
+    expect(keys(layers)).toEqual(["a", "b", "d"]);
+    expect(revealLayers(layers, "c")).toBe(layers);
+    expect(keys(removeLayer(layers, "a"))).toEqual(["b", "d"]);
   });
 
   it("keeps only the new top when no older layer was ever visible", () => {

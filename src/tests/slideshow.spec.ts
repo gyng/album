@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import sharp from "sharp";
 import { gotoHydrated, waitForHydration } from "./hydrated";
 
 /* Slideshow slide — the top slide element: the single <img> that loads a photo
@@ -55,6 +56,92 @@ test.beforeEach(async ({ page }) => {
     } catch {
       // localStorage may be unavailable in some sandboxed contexts; ignore.
     }
+  });
+});
+
+test.describe("Slideshow rendering", () => {
+  // A controlling worker can serve a real photo ahead of the white fixture.
+  test.use({ serviceWorkers: "block" });
+
+  test("rapid advances and reversals preserve the combined opacity", async ({ page }) => {
+    await gotoHydrated(
+      page,
+      "/slideshow?remix=0&clips=0&delay=86400&mode=random&filter=test-simple",
+    );
+    await waitForSlideshow(page);
+    await expect(page.locator(slideshowSlide)).toHaveCSS("opacity", "1");
+    const range = await page.evaluate(async () => {
+      let minimum = 1;
+      let maximum = 1;
+      // Sample each frame through several presses inside the 250ms dissolve.
+      for (const key of [
+        "ArrowRight",
+        "ArrowRight",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowRight",
+        "ArrowLeft",
+      ]) {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+        const start = performance.now();
+        do {
+          await new Promise(requestAnimationFrame);
+          const opacity = Array.from(document.querySelectorAll("[data-media-kind]")).reduce(
+            (sum, el) => sum + Number(getComputedStyle(el).opacity),
+            0,
+          );
+          minimum = Math.min(minimum, opacity);
+          maximum = Math.max(maximum, opacity);
+        } while (performance.now() - start < 135);
+      }
+      return { minimum, maximum };
+    });
+    expect(range.minimum).toBeGreaterThan(0.98);
+    expect(range.maximum).toBeLessThan(1.02);
+    await expect(page.locator("[data-media-kind]")).toHaveCount(1);
+    await expect(page.locator(slideshowSlide)).toHaveCSS("opacity", "1");
+  });
+
+  test("identical white slides stay white halfway through the cross-fade", async ({ page }) => {
+    const white = await sharp({
+      create: { width: 64, height: 64, channels: 3, background: "white" },
+    })
+      .png()
+      .toBuffer();
+    await page.route("**/*.avif", (route) =>
+      route.fulfill({ contentType: "image/png", body: white }),
+    );
+    await gotoHydrated(
+      page,
+      "/slideshow?remix=0&clips=0&delay=86400&mode=random&filter=test-simple",
+    );
+    await waitForSlideshow(page);
+    await expect(page.locator(slideshowSlide)).toHaveCSS("opacity", "1");
+
+    // Start both transitions halfway through and slow them down so screenshot
+    // timing cannot miss the dip. Keep the toolbar out of the sample.
+    await page.addStyleTag({
+      content: `
+        [data-paused] > :not([data-media-kind]) { visibility: hidden !important; }
+        [data-media-kind] { transition: opacity 200s linear -100s !important; }
+      `,
+    });
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => {
+      const slides = document.querySelectorAll("[data-media-kind]");
+      return (
+        slides.length === 2 &&
+        Array.from(slides).every(
+          (slide) => Math.abs(Number(getComputedStyle(slide).opacity) - 0.5) < 0.05,
+        )
+      );
+    });
+    const { width, height } = page.viewportSize()!;
+    const sample = await page.screenshot({
+      clip: { x: Math.floor(width / 2), y: Math.floor(height / 2), width: 1, height: 1 },
+    });
+    const pixel = await sharp(sample).removeAlpha().raw().toBuffer();
+    expect(Math.min(...pixel)).toBeGreaterThan(250);
   });
 });
 
@@ -474,6 +561,41 @@ test.describe("Slideshow touch mode", () => {
     for (const buffer of await page.locator("[data-drag-buffer]").all()) {
       await expect(buffer).toHaveCSS("opacity", "0");
     }
+  });
+
+  test("a committed swipe follows through while waiting for decode", async ({ page }) => {
+    await gotoHydrated(
+      page,
+      "/slideshow?mode=random&filter=test-simple&remix=0&clips=0&delay=86400",
+    );
+    await waitForSlideshow(page);
+    const slide = page.locator(slideshowSlide);
+    await expect(slide).toHaveCSS("opacity", "1");
+    const src = await slide.getAttribute("src");
+    await page.evaluate(() => {
+      const release = new Promise<void>((resolve) =>
+        window.addEventListener("release-decode", () => resolve(), { once: true }),
+      );
+      // The proxy calls the original with its image as the receiver.
+      // oxlint-disable-next-line typescript/unbound-method
+      HTMLImageElement.prototype.decode = new Proxy(HTMLImageElement.prototype.decode, {
+        async apply(decode, image: HTMLImageElement) {
+          if (image.hasAttribute("data-media-kind")) await release;
+          await decode.call(image);
+        },
+      });
+    });
+    await swipe(page, -90, 0);
+    await waitForImageChange(page, String(src));
+    const outgoing = page.locator('[data-media-kind][aria-hidden="true"]');
+    await expect(outgoing).toHaveCSS("transform", "matrix(1, 0, 0, 1, -118, 0)");
+    await expect(outgoing).toHaveCSS("opacity", "1");
+    await expect(slide).toHaveCSS("opacity", "0");
+    await expect(page.locator("[data-drag-peek]")).toHaveAttribute("data-settling", "false");
+    await page.evaluate(() => window.dispatchEvent(new Event("release-decode")));
+    await expect(slide).toHaveCSS("opacity", "1");
+    await expect(outgoing).toHaveCount(0);
+    await expect(page.locator("[data-drag-peek]")).toHaveCount(0);
   });
 
   test("horizontal swipe past commit advances to next photo", async ({ page }) => {

@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { useLayoutEffect } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { useControlsAutoHide } from "./useControlsAutoHide";
 
@@ -22,6 +23,23 @@ const mockMatchMedia = (matches: boolean) => {
   });
 };
 
+function renderControls() {
+  const toolbar = document.createElement("div");
+  return renderHook(() => {
+    const controls = useControlsAutoHide();
+    const { toolbarRef } = controls;
+    useLayoutEffect(() => {
+      toolbarRef.current = toolbar;
+    }, [toolbarRef]);
+    return {
+      ...controls,
+      get controlsHideProgress() {
+        return Number.parseFloat(toolbar.style.getPropertyValue("--hide-progress"));
+      },
+    };
+  });
+}
+
 describe("useControlsAutoHide", () => {
   beforeEach(() => {
     // Fake timers keep the hide deadline and desktop reveal suppression deterministic.
@@ -35,7 +53,7 @@ describe("useControlsAutoHide", () => {
   });
 
   it("starts with controls visible and a full progress ring", () => {
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
     expect(result.current.controlsVisible).toBe(true);
     expect(result.current.controlsHideProgress).toBe(1);
     expect(result.current.isCoarsePointer).toBe(false);
@@ -46,12 +64,12 @@ describe("useControlsAutoHide", () => {
 
   it("reflects a coarse pointer from matchMedia", () => {
     mockMatchMedia(true);
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
     expect(result.current.isCoarsePointer).toBe(true);
   });
 
   it("dismissControls hides without suppressing a subsequent desktop reveal", () => {
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
     act(() => result.current.dismissControls());
     expect(result.current.controlsVisible).toBe(false);
     // No suppression window → the top-edge reveal works immediately.
@@ -60,7 +78,7 @@ describe("useControlsAutoHide", () => {
   });
 
   it("hideDesktopControls suppresses an immediate re-open, then allows it after 700ms", () => {
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
     act(() => result.current.hideDesktopControls());
     expect(result.current.controlsVisible).toBe(false);
 
@@ -78,7 +96,7 @@ describe("useControlsAutoHide", () => {
 
   it("showControlsForDesktop is a no-op on a coarse pointer", () => {
     mockMatchMedia(true);
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
     act(() => result.current.dismissControls());
     expect(result.current.controlsVisible).toBe(false);
     act(() => result.current.showControlsForDesktop());
@@ -90,7 +108,7 @@ describe("useControlsAutoHide", () => {
   });
 
   it("counts down and hides desktop controls after the idle deadline", () => {
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
 
     act(() => {
       jest.advanceTimersByTime(1500);
@@ -109,9 +127,15 @@ describe("useControlsAutoHide", () => {
     mockMatchMedia(true);
     jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
     jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
+    const initial = result.current;
     act(() => {
-      jest.advanceTimersByTime(31000);
+      jest.advanceTimersByTime(15000);
+    });
+    expect(result.current.controlsHideProgress).toBeCloseTo(0.5);
+    expect(result.current).toBe(initial);
+    act(() => {
+      jest.advanceTimersByTime(16000);
     });
     expect(result.current.controlsVisible).toBe(false);
     expect(result.current.controlsHideProgress).toBe(0);
@@ -122,7 +146,7 @@ describe("useControlsAutoHide", () => {
     mockMatchMedia(true);
     jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
     jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
     act(() => {
       jest.setSystemTime(Date.now() + 31000);
       window.dispatchEvent(new Event("pageshow"));
@@ -136,7 +160,7 @@ describe("useControlsAutoHide", () => {
     mockMatchMedia(true);
     jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
     jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
     act(() => {
       jest.advanceTimersByTime(20000);
     });
@@ -155,7 +179,7 @@ describe("useControlsAutoHide", () => {
   });
 
   it("pauses the countdown while the pointer is over the toolbar", () => {
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
 
     act(() => result.current.setIsPointerOverToolbar(true));
     act(() => {
@@ -170,7 +194,7 @@ describe("useControlsAutoHide", () => {
   // focus after three seconds: only a resting cursor held it open.
   it("holds the controls open while keyboard focus is inside them, on any pointer", () => {
     mockMatchMedia(true);
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
 
     act(() => result.current.setKeyboardFocusInControls(true));
     act(() => {
@@ -188,7 +212,7 @@ describe("useControlsAutoHide", () => {
 
   it("reveals hidden controls when keyboard focus lands in them", () => {
     mockMatchMedia(true);
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
     act(() => result.current.dismissControls());
 
     act(() => result.current.setKeyboardFocusInControls(true));
@@ -202,7 +226,7 @@ describe("useControlsAutoHide", () => {
     // else. Holding the controls open for that latch left the toolbar on screen
     // for the rest of the session after "Keep screen awake" was tapped.
     mockMatchMedia(true);
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
 
     act(() => result.current.setIsPointerOverToolbar(true));
     act(() => {
@@ -214,7 +238,7 @@ describe("useControlsAutoHide", () => {
 
   it("extends the longer touch deadline after an interaction", () => {
     mockMatchMedia(true);
-    const { result } = renderHook(() => useControlsAutoHide());
+    const { result } = renderControls();
 
     act(() => {
       jest.advanceTimersByTime(20000);
@@ -233,26 +257,14 @@ describe("useControlsAutoHide", () => {
     expect(result.current.controlsVisible).toBe(false);
   });
 
-  it("makes an already queued animation frame harmless after an explicit hide", () => {
-    const callbacks: FrameRequestCallback[] = [];
-    const requestFrame = jest
-      .spyOn(window, "requestAnimationFrame")
-      .mockImplementation((callback) => {
-        callbacks.push(callback);
-        return callbacks.length;
-      });
-    const cancelFrame = jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
-    const { result } = renderHook(() => useControlsAutoHide());
-    expect(callbacks).toHaveLength(1);
-
-    act(() => {
-      result.current.hideDesktopControls();
-      callbacks[0]!(0);
-    });
-
-    expect(result.current.controlsVisible).toBe(false);
+  it("cancels the countdown after an explicit hide and on unmount", () => {
+    const { result, unmount } = renderControls();
+    act(() => result.current.hideDesktopControls());
+    expect(jest.getTimerCount()).toBe(0);
     expect(result.current.controlsHideProgress).toBe(0);
-    requestFrame.mockRestore();
-    cancelFrame.mockRestore();
+    act(() => result.current.setControlsVisible(true));
+    expect(jest.getTimerCount()).toBe(1);
+    unmount();
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

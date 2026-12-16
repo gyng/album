@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { SlideshowToolbar, SlideshowToolbarProps, formatCountdown } from "./SlideshowToolbar";
 import { EMPTY_POOL_STATS } from "../../util/slideshowQueue";
 
@@ -45,7 +45,7 @@ const makeProps = (overrides: Partial<SlideshowToolbarProps> = {}): SlideshowToo
   onPrevious: noop,
   onNext: noop,
   onHide: noop,
-  controlsHideProgress: 0,
+  toolbarRef: { current: null },
   showClock: false,
   onToggleClock: noop,
   showDetails: false,
@@ -66,7 +66,9 @@ const makeProps = (overrides: Partial<SlideshowToolbarProps> = {}): SlideshowToo
   onSelectDelay: noop,
   showLongTimings: false,
   onToggleLongTimings: noop,
-  secondsLeft: 10,
+  controlsVisible: true,
+  nextAdvanceAt: null,
+  pausedRemainingMs: 10000,
   alignCadence: false,
   onToggleAlign: noop,
   topic: null,
@@ -93,6 +95,29 @@ describe("SlideshowToolbar", () => {
     });
     fireEvent(node, event);
   };
+
+  it("updates the countdown independently and freezes it on pause", () => {
+    jest.useFakeTimers({ now: new Date(2026, 1, 1, 12, 0, 0) });
+    try {
+      const props = makeProps({ nextAdvanceAt: Date.now() + 61000, pausedRemainingMs: null });
+      const view = render(<SlideshowToolbar {...props} />);
+      expect(screen.getByText("1m 01s")).toBeTruthy();
+      act(() => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(screen.getByText("59s")).toBeTruthy();
+      view.rerender(
+        <SlideshowToolbar {...props} nextAdvanceAt={null} pausedRemainingMs={59000} isPaused />,
+      );
+      act(() => {
+        jest.advanceTimersByTime(30000);
+      });
+      expect(screen.getByText("59s")).toBeTruthy();
+      view.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   it("keeps the primary iPad session actions together and easy to identify", () => {
     const onHide = jest.fn();
@@ -381,7 +406,7 @@ describe("SlideshowToolbar", () => {
           alignCadence: true,
           filter: "japan",
           copiedPhotoLink: true,
-          secondsLeft: 3661,
+          pausedRemainingMs: 3661000,
         })}
       />,
     );
@@ -449,7 +474,7 @@ describe("SlideshowToolbar", () => {
           isWakeLockSupported: false,
           isFullscreenSupported: false,
           showLongTimings: true,
-          secondsLeft: 61,
+          pausedRemainingMs: 61000,
         })}
       />,
     );

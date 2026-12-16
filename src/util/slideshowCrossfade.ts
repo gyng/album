@@ -2,7 +2,7 @@
 // keyed STACK of layers (like a now-playing widget): the newest layer fades in
 // once decoded while older layers fade out, each a stable keyed element so an
 // advance mid-fade reverses smoothly instead of jumping. The React wiring (rAF
-// reveal, decode tracking, transitionend removal) lives in pages/slideshow.
+// reveal, decode tracking, transitionend removal) lives in screens/slideshow.
 
 export type SlideCell = {
   path: string;
@@ -29,12 +29,17 @@ export type CrossfadeLayer = {
   // life so its opacity transition is continuous through in→out reversals.
   key: string;
   slide: SlideSnapshot;
+  // Moving a node within the DOM can cancel its running CSS transition.
+  // Keep paint order stable even when Previous changes the logical top.
+  mountOrder?: number;
   // true → at/animating-to full opacity (held or fading in); false → fading out
   // or not yet revealed.
   loaded: boolean;
+  // Still contributing pixels until transitionend, unlike an undecoded slide.
+  fadingOut?: boolean;
   // A completed swipe stays displaced until this layer is removed. Its exit
   // can finish before the opacity fade, and a new gesture must not centre it.
-  exitX?: number;
+  exit?: { pendingX: number; targetX: number };
 };
 
 // Build a snapshot of the slide on screen. Drops cells with no src (e.g. async
@@ -60,31 +65,18 @@ const cellKeyOf = (cell: SlideCell): string =>
 export const slideKeyOf = (snapshot: SlideSnapshot | null): string | null =>
   snapshot ? snapshot.cells.map(cellKeyOf).join("|") : null;
 
-// Whether the incoming (top) slide has fully decoded and may be revealed. A
-// single slide gates on its one image; a remix grid gates on EVERY cell so the
-// grid appears all at once rather than popping in cell by cell.
-export const isIncomingReady = (input: {
-  isRemix: boolean;
-  imageLoaded: boolean;
-  remixGridReady: boolean;
-}): boolean => (input.isRemix ? input.remixGridReady : input.imageLoaded);
-
-// Keep the stack bounded: the top layer plus the most recent still-visible
-// layer beneath it (the backdrop being cross-faded over). Drops never-shown
-// intermediates so rapid advances neither pile up nor strand a blank backdrop.
+// A rapid advance can arrive while two slides are still blending. Keep
+// both under the pending slide, dropping unseen intermediates and bounding
+// the stack even when a browser suppresses transitionend.
 const cap = (layers: CrossfadeLayer[]): CrossfadeLayer[] => {
-  if (layers.length <= 2) return layers;
-  const top = layers[layers.length - 1];
-  if (top === undefined) return layers;
-  let backdrop: CrossfadeLayer | null = null;
-  for (let i = layers.length - 2; i >= 0; i--) {
-    const layer = layers[i];
-    if (layer?.loaded) {
-      backdrop = layer;
-      break;
-    }
-  }
-  return backdrop ? [backdrop, top] : [top];
+  if (layers.length <= 2 && !layers.at(-1)?.loaded) return layers;
+  return [
+    ...layers
+      .slice(0, -1)
+      .filter((layer) => layer.loaded || layer.fadingOut)
+      .slice(-2),
+    ...layers.slice(-1),
+  ];
 };
 
 // Push the new current slide as the top layer (hidden, fading in next). If the
@@ -98,21 +90,38 @@ export const pushLayer = (
   if (top && top.key === key) {
     return layers.map((layer) => (layer.key === key ? { ...layer, slide } : layer));
   }
-  // Backtracking must move the existing keyed DOM layer, not mount a second
-  // copy of it. Keep its reveal state so returning before decode never blanks
-  // the photograph that was already visible. Do not carry its old exitX:
+  // Reuse the same node and reveal state so returning before decode never blanks
+  // the photograph that was already visible. Do not carry its old exit:
   // returning to this photograph makes it the centred current slide again.
   const existing = layers.find((layer) => layer.key === key);
+  const mountOrder =
+    existing?.mountOrder ?? Math.max(0, ...layers.map((layer) => layer.mountOrder ?? 0)) + 1;
   return cap([
     ...layers.filter((layer) => layer.key !== key),
-    { key, slide, loaded: existing?.loaded ?? false },
+    {
+      key,
+      slide,
+      mountOrder,
+      loaded: existing?.loaded ?? false,
+      ...(existing?.fadingOut ? { fadingOut: true } : {}),
+    },
   ]);
 };
 
-// Reveal the layer with `key` (loaded) and start fading out every other layer —
-// the cross-fade.
-export const revealLayers = (layers: CrossfadeLayer[], key: string): CrossfadeLayer[] =>
-  layers.map((layer) => ({ ...layer, loaded: layer.key === key }));
+// A third slide can decode during a dissolve. Starting another fade then
+// would reverse the half-visible middle layer on a shorter CSS timeline.
+// Backtracking within the same pair can reverse both together immediately.
+export const waitingForFade = (layers: CrossfadeLayer[]) =>
+  layers.some((layer) => layer.fadingOut && layer !== layers.at(-1));
+
+export const revealLayers = (layers: CrossfadeLayer[], key: string): CrossfadeLayer[] => {
+  const top = layers.at(-1);
+  if (!top || top.key !== key || top.loaded) return layers;
+  const previous = layers.find((layer) => layer.loaded);
+  const incoming = { ...top, loaded: true };
+  delete incoming.fadingOut;
+  return previous ? [{ ...previous, loaded: false, fadingOut: true }, incoming] : [incoming];
+};
 
 // Remove a layer that has finished fading out (called from its transitionend).
 export const removeLayer = (layers: CrossfadeLayer[], key: string): CrossfadeLayer[] =>

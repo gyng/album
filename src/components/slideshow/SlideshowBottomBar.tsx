@@ -1,3 +1,4 @@
+import { useDisplayTime } from "./useDisplayTime";
 import { Icon } from "../ui/Icon";
 import { mergeCssModuleStyles } from "../../util/mergeCssModuleStyles";
 import React from "react";
@@ -17,6 +18,7 @@ import {
   extractRowDate,
   extractRowRelativeTimestamp,
 } from "../../util/extractExifFromDb";
+import { getGeocodeLabel } from "../../util/geocode";
 import { getRelativeTimeString } from "../../util/time";
 
 const styles = mergeCssModuleStyles(
@@ -82,15 +84,6 @@ const REMIX_STRATEGY_LABEL: Record<RemixStrategy, string> = {
   random: "picked at random",
 };
 
-const extractGeocodeLabel = (geocode: string): string | null =>
-  geocode
-    ? geocode
-        .split("\n")
-        .slice(-3)
-        .filter((x) => Number.isNaN(parseFloat(x)))
-        .join(", ") || null
-    : null;
-
 // Cosine similarity from EmbeddingGemma 2 is almost always in [0, 1] for normalised image
 // embeddings, but the contract isn't strictly bounded — clamp before rounding
 // so a stray negative score can't render as "105% distance".
@@ -109,18 +102,38 @@ export type SlideshowBottomBarProps = {
   detailsAlignment: DetailsAlignment;
   remixStrategy: RemixStrategy | null;
   remixVectorScore: number | null;
-  time: Date | null;
 };
 
-export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => {
-  const { slidePhotos, remixStrategy } = props;
+function SlideClock({ visible }: { visible: boolean }) {
+  const time = useDisplayTime(visible ? "minute" : null);
+  return (
+    <div
+      className={[
+        styles.clock,
+        styles.displaySetting,
+        visible ? styles.displaySettingActive : "",
+      ].join(" ")}
+    >
+      <div className={styles.time}>{time !== null ? CLOCK_TIME_FORMAT.format(time) : null}</div>
+      <div className={styles.date}>{time !== null ? CLOCK_DATE_FORMAT.format(time) : null}</div>
+    </div>
+  );
+}
 
-  // The parent rebuilds `slidePhotos` (a fresh array) on every 1 Hz clock tick,
-  // so memoising on its identity would never hit. Key on the stable per-slide
-  // path list instead so the derived metadata — and the map's coordinates —
-  // keep stable references across ticks. Otherwise MMap's React.memo misses and
-  // MapFlyer re-fires flyTo/fitBounds every second, yanking user pans back.
-  const slideKey = slidePhotos.map((photo) => photo.path).join("\u0000");
+function RecentAge({ timestamp }: { timestamp: number }) {
+  useDisplayTime("second");
+  return relativeLabel(timestamp);
+}
+
+function relativeLabel(timestamp: number) {
+  const label = getRelativeTimeString(timestamp);
+  return label ? `${label} · ` : null;
+}
+
+export const SlideshowBottomBar = React.memo(function SlideshowBottomBar(
+  props: SlideshowBottomBarProps,
+) {
+  const { slidePhotos, remixStrategy } = props;
 
   // Per-photo metadata for the whole slide (seed + any remix companions).
   const slidePhotoMeta = React.useMemo(
@@ -129,27 +142,35 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
         path: photo.path,
         date: extractRowDate(photo),
         captureTimestamp: extractRowRelativeTimestamp(photo),
-        geocode: extractGeocodeLabel(photo.geocode),
+        geocode: getGeocodeLabel(photo.geocode),
         coords: extractRowCoords(photo),
       })),
-    // slidePhotos is a fresh array each tick; slideKey captures its content.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [slideKey],
+    [slidePhotos],
   );
 
-  // Stable coordinate reference for the slide map (see slideKey note above).
+  // Fresh database rows can change dates or coordinates at the same path.
+  // The screen preserves row and array identity across unrelated updates.
   const allCoords = React.useMemo(
     () => slidePhotoMeta.map((m) => m.coords).filter((c): c is [number, number] => !!c),
     [slidePhotoMeta],
   );
+
+  // Keep relative labels and time affinity current even when the clock is off.
+  const minute = useDisplayTime(props.showDetails ? "minute" : null);
 
   // Per-photo description: geocode + date + (optionally) the time-affinity row.
   // No chrome (map / clock / strategy badge) — those are slide-level, below.
   const renderPhotoDescription = (meta: (typeof slidePhotoMeta)[number]) => {
     const photoDate = meta.date;
     const photoGeocode = meta.geocode;
-    const photoRelative =
-      meta.captureTimestamp === null ? null : getRelativeTimeString(meta.captureTimestamp);
+    const timestamp = meta.captureTimestamp;
+    // Only a capture within this minute or an adjacent minute can
+    // need second-by-second updates before the next minute tick.
+    const recent =
+      minute !== null &&
+      timestamp !== null &&
+      timestamp >= minute - 60000 &&
+      timestamp < minute + 120000;
 
     return (
       <div
@@ -167,7 +188,11 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
 
         {photoDate ? (
           <div className={styles.detailsRow}>
-            {photoRelative ? `${photoRelative} · ` : ""}
+            {timestamp === null ? null : recent ? (
+              <RecentAge timestamp={timestamp} />
+            ) : (
+              relativeLabel(timestamp)
+            )}
             {PHOTO_DATE_FORMAT.format(photoDate)}
           </div>
         ) : (
@@ -185,7 +210,7 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
 
   // Keep the layout slot in both copies. Mount WebGL only in the blend layer
   // while the map is enabled, so turning it off releases the canvas.
-  const renderSlideMap = (mountMap: boolean) => {
+  const slideMap = React.useMemo(() => {
     if (allCoords.length === 0) return null;
     return (
       <div
@@ -195,7 +220,7 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
           props.showMap ? styles.displaySettingActive : "",
         ].join(" ")}
       >
-        {mountMap && props.showMap ? (
+        {props.showMap ? (
           <MapDeferred
             coordinates={allCoords.length === 1 ? allCoords[0]! : allCoords}
             attribution={false}
@@ -208,7 +233,7 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
         ) : null}
       </div>
     );
-  };
+  }, [allCoords, props.showMap]);
 
   // Clock zone, optionally with the remix strategy badge above the time/date.
   const renderSlideClock = () => {
@@ -250,23 +275,14 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
           </div>
         ) : null}
 
-        <div
-          className={[
-            styles.clock,
-            styles.displaySetting,
-            props.showClock ? styles.displaySettingActive : "",
-          ].join(" ")}
-        >
-          <div className={styles.time}>
-            {props.time ? CLOCK_TIME_FORMAT.format(props.time) : null}
-          </div>
-          <div className={styles.date}>
-            {props.time ? CLOCK_DATE_FORMAT.format(props.time) : null}
-          </div>
-        </div>
+        <SlideClock visible={props.showClock} />
       </>
     );
   };
+
+  // Compute each caption and remix descriptor once for the two layout copies.
+  const descriptions = slidePhotoMeta.map(renderPhotoDescription);
+  const clock = renderSlideClock();
 
   // Dual-rendered stack. Both copies share the same fixed position and layout
   // (every grid-area present) so they overlay pixel-for-pixel. Layer 1 has
@@ -290,7 +306,7 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
               visibility: isMapLayer ? "visible" : "hidden",
             }}
           >
-            {renderSlideMap(isMapLayer)}
+            {isMapLayer ? slideMap : slideMap && <div className={styles.mapContainer} />}
           </div>
           {slidePhotos.map((photo, idx) => (
             <div
@@ -302,7 +318,7 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
               }}
             >
               {/* invariant: slidePhotoMeta is derived from slidePhotos, so indices align */}
-              {renderPhotoDescription(slidePhotoMeta[idx]!)}
+              {descriptions[idx]}
             </div>
           ))}
           <div
@@ -312,10 +328,10 @@ export const SlideshowBottomBar: React.FC<SlideshowBottomBarProps> = (props) => 
               visibility: isMapLayer ? "hidden" : "visible",
             }}
           >
-            {renderSlideClock()}
+            {clock}
           </div>
         </div>
       ))}
     </>
   );
-};
+});
