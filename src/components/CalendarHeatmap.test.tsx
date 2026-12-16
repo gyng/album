@@ -3,6 +3,7 @@
  */
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { CalendarHeatmap } from "./CalendarHeatmap";
 import type { TimelineEntry } from "../util/pageDataTypes";
 
@@ -69,7 +70,7 @@ describe("CalendarHeatmap", () => {
     expect(screen.getAllByText("S")).toHaveLength(2); // S for Sunday and Saturday
     expect(dayButton(/^2 Jan 2024:/i).getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.click(screen.getByRole("button", { name: /^2 Jan 2024:/i }));
+    fireEvent.click(dayButton(/^2 Jan 2024:/i));
 
     expect(onSelectDate).toHaveBeenCalledWith("2024-01-02");
   });
@@ -96,7 +97,21 @@ describe("CalendarHeatmap", () => {
     for (const year of ["2025", "2024", "2023", "2022"]) {
       expect(screen.getByRole("heading", { name: year })).toBeInTheDocument();
     }
-    expect(screen.queryByRole("button", { name: /earlier years/i })).toBeNull();
+    expect(screen.queryByText(/earlier years/i)).toBeNull();
+  });
+
+  it("keeps older photos in the static grid at their final positions", () => {
+    const html = renderToStaticMarkup(
+      <CalendarHeatmap entries={entries} selectedDate={null} onSelectDate={jest.fn()} />,
+    );
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    // 2023 started and ended on Sunday. Only its last day has a photo.
+    const days = root.querySelectorAll<HTMLButtonElement>('button[data-date^="2023-"]');
+    expect(days).toHaveLength(1);
+    expect(days[0]?.dataset.date).toBe("2023-12-31");
+    expect(days[0]?.style.gridColumnStart).toBe("53");
+    expect(days[0]?.style.gridRowStart).toBe("1");
   });
 
   it("shows a thumbnail preview popup with a remaining-count label on hover", () => {
@@ -278,12 +293,12 @@ describe("CalendarHeatmap", () => {
     render(<CalendarHeatmap entries={entries} selectedDate={null} onSelectDate={onSelectDate} />);
     const cell = dayButton(/^2 Jan 2024:/i);
     fireEvent.mouseEnter(cell);
-    fireEvent.click(screen.getByRole("button", { name: "+1 more" }));
+    fireEvent.click(screen.getByText("+1 more", { selector: "button" }));
     expect(onSelectDate).toHaveBeenCalledWith("2024-01-02");
     expect(screen.queryByText("+1 more")).toBeNull();
 
     fireEvent.mouseEnter(dayButton(/^5 Mar 2024:/i));
-    expect(screen.queryByRole("button", { name: /more/ })).toBeNull();
+    expect(screen.queryByText(/more/, { selector: "button" })).toBeNull();
     fireEvent.mouseEnter(
       screen.getByRole("link", { name: /view 5 mar 2024 preview/i }).parentElement!,
     );

@@ -64,6 +64,23 @@ test.describe("Timeline", () => {
     expect(result).toBe(true);
   });
 
+  test("older years fill in empty dates without moving the photos", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 400 });
+    await gotoHydrated(page, "/timeline");
+    const year = page.locator('section[aria-label$=" timeline"]').last();
+    const photo = year.locator('button[data-date][aria-disabled="false"]').first();
+    const position = () =>
+      photo.evaluate((cell: HTMLButtonElement) => [cell.offsetLeft, cell.offsetTop]);
+    const empty = year.locator('button[data-date][aria-disabled="true"]').first();
+    await expect(empty).toHaveCount(0);
+    const before = await position();
+    await year.scrollIntoViewIfNeeded();
+    await expect(empty).toBeVisible();
+    expect(await position()).toEqual(before);
+    await empty.hover();
+    await expect(page.locator('[class*="popupDetails"]')).toBeVisible();
+  });
+
   test("mobile layout works", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoHydrated(page, "/timeline");

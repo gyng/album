@@ -1,6 +1,7 @@
 import { formatMediaCountOf } from "../util/mediaCount";
 import { AppLink as Link } from "./platform";
 import React from "react";
+import { useNearViewport } from "./useNearViewport";
 import { getRelativeTimeString } from "../util/time";
 import styles from "./CalendarHeatmap.module.css";
 import type { TimelineEntry } from "../util/pageDataTypes";
@@ -61,6 +62,13 @@ const CalendarHeatmapYear = React.memo(
     showWeekdayLabels: boolean;
     year: number;
   }) => {
+    // Render every populated day up front for links, keyboard navigation and
+    // selection. Older years need their hundreds of empty hover targets only
+    // once they approach the viewport. The fixed 54 × 7 grid reserves the space.
+    const grid = React.useRef<HTMLDivElement>(null);
+    const near = useNearViewport(grid, { once: true });
+    const fullGrid = showWeekdayLabels || near;
+    const startOffset = new Date(Date.UTC(year, 0, 1)).getUTCDay();
     return (
       <section className={styles.yearSection} aria-label={`${year} timeline`}>
         <div className={styles.yearHeaderRow}>
@@ -103,9 +111,18 @@ const CalendarHeatmapYear = React.memo(
             </div>
           ) : null}
 
-          <div className={styles.grid}>
+          <div className={styles.grid} ref={grid}>
             {dates.map((date, index) => {
-              const dateEntries = entriesByDate.get(date) ?? [];
+              const entries = entriesByDate.get(date);
+              if (
+                !fullGrid &&
+                !entries &&
+                date !== effectiveTodayDate &&
+                date !== selectedDate &&
+                !highlightedDates.has(date)
+              )
+                return null;
+              const dateEntries = entries ?? [];
               const count = dateEntries.length;
               const formattedDate = formatCalendarShortDate(date);
               const isSelected = selectedDate === date;
@@ -116,14 +133,14 @@ const CalendarHeatmapYear = React.memo(
 
               const colour =
                 isInteractive && !isToday ? getCalendarDominantColor(dateEntries, count) : null;
-              // Column flow fills the rest of the year in date order. Only
-              // New Year's Day needs an explicit weekday.
+              // Sparse grids place each date explicitly. Once filled, column
+              // flow only needs the weekday of New Year's Day.
+              const slot = startOffset + index;
               const style =
-                index === 0 || colour
+                !fullGrid || index === 0 || colour
                   ? {
-                      ...(index === 0
-                        ? { gridRowStart: new Date(Date.UTC(year, 0, 1)).getUTCDay() + 1 }
-                        : {}),
+                      ...(!fullGrid ? { gridColumnStart: Math.floor(slot / 7) + 1 } : {}),
+                      ...(!fullGrid || index === 0 ? { gridRowStart: (slot % 7) + 1 } : {}),
                       ...(colour ? { backgroundColor: colour } : {}),
                     }
                   : undefined;

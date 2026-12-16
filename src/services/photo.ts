@@ -11,6 +11,7 @@ import { encodePublicAssetPath } from "../util/encodePublicAssetPath";
 import imageOptimisationConfig from "./imageOptimisationConfig.json";
 
 export const OPTIMISED_SIZES = imageOptimisationConfig.sizes;
+const ascendingSizes = [...OPTIMISED_SIZES].sort((a, b) => a - b);
 export const RESIZED_IMAGE_DIR = ".resized_images";
 export const AVIF_OPTIONS = {
   ...imageOptimisationConfig.avif,
@@ -116,9 +117,6 @@ export const optimiseImages = async (
 
     const publicAlbumDirectory = path.join(outputDirectory, albumName);
     const resizedImageDirectory = path.join(publicAlbumDirectory, RESIZED_IMAGE_DIR);
-    measureBuildSync("photo.optimiseImages.ensureDirectory", () => {
-      fs.mkdirSync(resizedImageDirectory, { recursive: true });
-    });
 
     // All generated sizes have the same input transformations. Cloning this
     // pipeline lets libvips share the source instead of opening and rotating
@@ -126,84 +124,82 @@ export const optimiseImages = async (
     let sourcePipeline: ReturnType<typeof sharp> | null = null;
 
     return Promise.all(
-      [...OPTIMISED_SIZES]
-        .sort((a, b) => a - b)
-        .map(async (size) => {
-          const newFile = path.join(resizedImageDirectory, `${filename}@${size}.avif`);
+      ascendingSizes.map(async (size) => {
+        const newFile = path.join(resizedImageDirectory, `${filename}@${size}.avif`);
 
-          if (fs.existsSync(newFile)) {
-            incrementBuildCounter("photo.optimiseImages.cacheChecks");
-
-            const stat = measureBuildSync("photo.optimiseImages.stat", () => {
-              return fs.statSync(newFile);
-            });
-            if (stat.size > 0) {
-              try {
-                variantHeaders ??= imageHeaders(headerCachePath("variants"));
-                const metadata =
-                  variantHeaders.lookup(newFile, stat) ??
-                  (await measureBuild("photo.optimiseImages.cacheHitMetadata", () =>
-                    sharp(newFile).metadata(),
-                  ));
-                if (metadata.width && metadata.height) {
-                  incrementBuildCounter("photo.optimiseImages.cacheHits");
-                  return {
-                    src: encodePublicAssetPath(stripPublicFromPath(newFile)),
-                    width: metadata.width,
-                    height: metadata.height,
-                  };
-                }
-              } catch {
-                // fall through to re-encode
+        const stat = measureBuildSync("photo.optimiseImages.stat", () =>
+          fs.statSync(newFile, { throwIfNoEntry: false }),
+        );
+        if (stat) {
+          incrementBuildCounter("photo.optimiseImages.cacheChecks");
+          if (stat.size > 0) {
+            try {
+              variantHeaders ??= imageHeaders(headerCachePath("variants"));
+              const metadata =
+                variantHeaders.lookup(newFile, stat) ??
+                (await measureBuild("photo.optimiseImages.cacheHitMetadata", () =>
+                  sharp(newFile).metadata(),
+                ));
+              if (metadata.width && metadata.height) {
+                incrementBuildCounter("photo.optimiseImages.cacheHits");
+                return {
+                  src: encodePublicAssetPath(stripPublicFromPath(newFile)),
+                  width: metadata.width,
+                  height: metadata.height,
+                };
               }
-              incrementBuildCounter("photo.optimiseImages.cacheHitInvalid");
-              console.log(`Optimised file is unreadable, re-encoding: ${newFile}`);
-            } else {
-              incrementBuildCounter("photo.optimiseImages.cacheHitZeroBytes");
-              console.log(`Optimised file is bad? size 0: ${newFile}`);
+            } catch {
+              // fall through to re-encode
             }
+            incrementBuildCounter("photo.optimiseImages.cacheHitInvalid");
+            console.log(`Optimised file is unreadable, re-encoding: ${newFile}`);
+          } else {
+            incrementBuildCounter("photo.optimiseImages.cacheHitZeroBytes");
+            console.log(`Optimised file is bad? size 0: ${newFile}`);
           }
+        }
 
-          console.log(`Optimising ${newFile}...`);
-          incrementBuildCounter("photo.optimiseImages.encodes");
+        console.log(`Optimising ${newFile}...`);
+        incrementBuildCounter("photo.optimiseImages.encodes");
 
-          return measureBuild("photo.optimiseImages.encode", async () => {
-            sourcePipeline ??= sharp(photoPath).rotate();
-            cleanupStrayTempFiles(newFile);
-            const tempFile = `${newFile}${nextTempFileSuffix()}`;
-            return (
-              sourcePipeline
-                .clone()
-                .resize(size)
-                // .withMetadata() // larger filesize than .rotate(), but preserves more metadata (eg, width/height)
-                // .webp({ quality: 90, smartSubsample: true })
-                .withIccProfile(ICC_PROFILE)
-                .avif(AVIF_OPTIONS)
-                .toFile(tempFile)
-                .then((p) => {
-                  // Encode-then-rename makes the write atomic: a reader (including
-                  // a concurrent build) either sees no file at `newFile` or a
-                  // complete one, never one truncated by an interrupted encode.
-                  fs.renameSync(tempFile, newFile);
-                  const optimised: OptimisedPhoto = {
-                    src: encodePublicAssetPath(stripPublicFromPath(newFile)),
-                    width: p.width,
-                    height: p.height,
-                  };
-                  return optimised;
-                })
-                .catch((err) => {
-                  console.error(`Failed to optimise ${photoPath}`);
-                  try {
-                    fs.unlinkSync(tempFile);
-                  } catch {
-                    // best-effort cleanup of the partial temp file; ignore if already gone
-                  }
-                  throw err;
-                })
-            );
-          });
-        }),
+        return measureBuild("photo.optimiseImages.encode", async () => {
+          if (!sourcePipeline) {
+            measureBuildSync("photo.optimiseImages.ensureDirectory", () => {
+              fs.mkdirSync(resizedImageDirectory, { recursive: true });
+            });
+            sourcePipeline = sharp(photoPath).rotate();
+          }
+          cleanupStrayTempFiles(newFile);
+          const tempFile = `${newFile}${nextTempFileSuffix()}`;
+          return sourcePipeline
+            .clone()
+            .resize(size)
+            .withIccProfile(ICC_PROFILE)
+            .avif(AVIF_OPTIONS)
+            .toFile(tempFile)
+            .then((p) => {
+              // Encode-then-rename makes the write atomic: a reader (including
+              // a concurrent build) either sees no file at `newFile` or a
+              // complete one, never one truncated by an interrupted encode.
+              fs.renameSync(tempFile, newFile);
+              const optimised: OptimisedPhoto = {
+                src: encodePublicAssetPath(stripPublicFromPath(newFile)),
+                width: p.width,
+                height: p.height,
+              };
+              return optimised;
+            })
+            .catch((err) => {
+              console.error(`Failed to optimise ${photoPath}`);
+              try {
+                fs.unlinkSync(tempFile);
+              } catch {
+                // best-effort cleanup of the partial temp file; ignore if already gone
+              }
+              throw err;
+            });
+        });
+      }),
     );
   });
 };

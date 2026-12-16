@@ -78,7 +78,6 @@ describe("photo adapter boundaries", () => {
 
   it("shares one source pipeline across generated variants, encoding atomically via a temp file rename", async () => {
     jest.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);
-    jest.spyOn(fs, "existsSync").mockReturnValue(false);
     jest.spyOn(fs, "renameSync").mockImplementation(() => undefined);
     jest.spyOn(console, "log").mockImplementation(() => undefined);
 
@@ -122,7 +121,6 @@ describe("photo adapter boundaries", () => {
 
   it("spares fresh temp files from stray cleanup while removing stale ones, regardless of which pid created them", async () => {
     jest.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);
-    jest.spyOn(fs, "existsSync").mockReturnValue(false);
     jest.spyOn(fs, "renameSync").mockImplementation(() => undefined);
     jest.spyOn(console, "log").mockImplementation(() => undefined);
     const unlink = jest.spyOn(fs, "unlinkSync").mockImplementation(() => undefined);
@@ -139,14 +137,15 @@ describe("photo adapter boundaries", () => {
     jest
       .spyOn(fs, "readdirSync")
       .mockReturnValue([freshForeignTemp, staleForeignTemp, freshOwnTemp, staleOwnTemp] as never);
-    jest.spyOn(fs, "statSync").mockImplementation(
-      (target) =>
-        ({
-          mtimeMs:
-            String(target).endsWith(freshForeignTemp) || String(target).endsWith(freshOwnTemp)
-              ? Date.now()
-              : Date.now() - 60 * 60 * 1000,
-        }) as fs.Stats,
+    jest.spyOn(fs, "statSync").mockImplementation((target) =>
+      !String(target).includes(".tmp-")
+        ? (undefined as never)
+        : ({
+            mtimeMs:
+              String(target).endsWith(freshForeignTemp) || String(target).endsWith(freshOwnTemp)
+                ? Date.now()
+                : Date.now() - 60 * 60 * 1000,
+          } as fs.Stats),
     );
 
     const toFile = jest.fn(async () => ({ width: 800, height: 600 }));
@@ -299,9 +298,47 @@ describe("photo adapter boundaries", () => {
     });
   });
 
+  it("reads each warm variant once without preparing an encoder or directory", async () => {
+    const mkdir = jest.spyOn(fs, "mkdirSync");
+    const stat = jest.spyOn(fs, "statSync").mockReturnValue({ size: 10 } as fs.Stats);
+    const exists = jest.spyOn(fs, "existsSync");
+    mockSharp.mockReturnValue({ metadata: async () => ({ width: 800, height: 600 }) } as never);
+
+    const results = await optimiseImages("albums/trip/photo.jpg", "public/data/albums");
+
+    expect(stat).toHaveBeenCalledTimes(OPTIMISED_SIZES.length);
+    expect(exists).not.toHaveBeenCalled();
+    expect(mkdir).not.toHaveBeenCalled();
+    expect(results).toHaveLength(OPTIMISED_SIZES.length);
+  });
+
+  it("encodes only the missing variant and returns all sizes in ascending order", async () => {
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
+    const mkdir = jest.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);
+    const rename = jest.spyOn(fs, "renameSync").mockImplementation(() => undefined);
+    jest
+      .spyOn(fs, "statSync")
+      .mockImplementation((target) =>
+        String(target).endsWith("@1600.avif") ? (undefined as never) : ({ size: 10 } as fs.Stats),
+      );
+    mockSharp.mockImplementation((input) => {
+      if (typeof input === "string" && input.endsWith(".avif")) {
+        const width = input.endsWith("@800.avif") ? 800 : 3200;
+        return { metadata: async () => ({ width, height: width / 2 }) } as never;
+      }
+      return successfulEncoder(1600, 800) as never;
+    });
+
+    const results = await optimiseImages("albums/trip/photo.jpg", "public/data/albums");
+
+    expect(results.map(({ width }) => width)).toEqual([800, 1600, 3200]);
+    expect(mkdir).toHaveBeenCalledTimes(1);
+    expect(rename).toHaveBeenCalledTimes(1);
+    expect(rename).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/@1600\.avif$/));
+  });
+
   it("re-encodes zero-byte cache entries", async () => {
     jest.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);
-    jest.spyOn(fs, "existsSync").mockReturnValue(true);
     jest.spyOn(fs, "statSync").mockReturnValue({ size: 0 } as fs.Stats);
     jest.spyOn(fs, "renameSync").mockImplementation(() => undefined);
     jest.spyOn(console, "log").mockImplementation(() => undefined);
@@ -318,7 +355,6 @@ describe("photo adapter boundaries", () => {
     ["missing dimensions", () => Promise.resolve({ width: 0, height: 600 })],
   ])("re-encodes cache entries with %s metadata", async (_label, metadata) => {
     jest.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);
-    jest.spyOn(fs, "existsSync").mockReturnValue(true);
     jest.spyOn(fs, "statSync").mockReturnValue({ size: 10 } as fs.Stats);
     jest.spyOn(fs, "renameSync").mockImplementation(() => undefined);
     jest.spyOn(console, "log").mockImplementation(() => undefined);
@@ -337,7 +373,6 @@ describe("photo adapter boundaries", () => {
   it("reports and rethrows encoder failures", async () => {
     const failure = new Error("encoder failed");
     jest.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);
-    jest.spyOn(fs, "existsSync").mockReturnValue(false);
     jest.spyOn(console, "log").mockImplementation(() => undefined);
     const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
     mockSharp.mockImplementation(
@@ -364,7 +399,6 @@ describe("photo adapter boundaries", () => {
   it("cleans up the partial temp file when the encoder fails", async () => {
     const failure = new Error("encoder failed");
     jest.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);
-    jest.spyOn(fs, "existsSync").mockReturnValue(false);
     jest.spyOn(console, "log").mockImplementation(() => undefined);
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const unlink = jest.spyOn(fs, "unlinkSync").mockImplementation(() => undefined);
