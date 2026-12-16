@@ -4,7 +4,7 @@ import {
   parseExifLocalDateTime,
 } from "../util/exifTime";
 import { DEFAULT_RECENCY_RAMP, recencyColor, type RecencyRamp } from "../util/mapColor";
-import type { MapWorldEntry, TimeRange } from "../util/pageDataTypes";
+import type { MapWorldEntry } from "../util/pageDataTypes";
 
 export type MapBounds = {
   north: number;
@@ -58,31 +58,25 @@ export const formatMapPhotoDateTime = (
     : null;
 };
 
-export const isPhotoInTimeRange = (
-  photo: Pick<MapWorldEntry, "date">,
-  range: TimeRange,
-): boolean => {
-  const ms = exifWallClockTimestamp(photo.date);
-  return ms !== null && ms >= range.fromMs && ms <= range.toMs;
-};
-
 export const getPhotoDateStats = (photos: MapWorldEntry[]): PhotoDateStats => {
-  const dated = photos
-    .map((photo) => ({ photo, ms: exifWallClockTimestamp(photo.date) }))
-    .filter((entry): entry is { photo: MapWorldEntry; ms: number } => entry.ms !== null)
-    .sort((left, right) => left.ms - right.ms);
-
-  const oldestEntry = dated.at(0);
-  const newestEntry = dated.at(-1);
-  const oldestMs = oldestEntry?.ms ?? null;
-  const range = oldestMs === null || !newestEntry ? 0 : newestEntry.ms - oldestMs;
-
-  return {
-    oldest: oldestEntry?.photo,
-    newest: newestEntry?.photo,
-    oldestMs,
-    range,
-  };
+  let oldest: MapWorldEntry | undefined;
+  let newest: MapWorldEntry | undefined;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const photo of photos) {
+    const ms = exifWallClockTimestamp(photo.date);
+    if (ms === null) continue;
+    // Preserve the first oldest and last newest when timestamps tie.
+    if (ms < min) {
+      min = ms;
+      oldest = photo;
+    }
+    if (ms >= max) {
+      max = ms;
+      newest = photo;
+    }
+  }
+  return { oldest, newest, oldestMs: oldest ? min : null, range: oldest ? max - min : 0 };
 };
 
 export const stylePhotosByRecency = (
@@ -119,18 +113,20 @@ export const filterPhotosByBounds = (
     return [];
   }
 
+  // A wrapped map may report 179…181 or 179…−179 for the same view.
+  const east = bounds.east < bounds.west ? bounds.east + 360 : bounds.east;
+  const centre = (bounds.west + east) / 2;
+  const wrapped = bounds.west < -180 || east > 180;
   return photos.filter((photo) => {
     if (photo.decLat === null || photo.decLng === null) {
       return false;
     }
 
-    const inLatitude = photo.decLat >= bounds.south && photo.decLat <= bounds.north;
-    const inLongitude =
-      bounds.west <= bounds.east
-        ? photo.decLng >= bounds.west && photo.decLng <= bounds.east
-        : photo.decLng >= bounds.west || photo.decLng <= bounds.east;
-
-    return inLatitude && inLongitude;
+    if (photo.decLat < bounds.south || photo.decLat > bounds.north) return false;
+    const lng = wrapped
+      ? photo.decLng + 360 * Math.round((centre - photo.decLng) / 360)
+      : photo.decLng;
+    return lng >= bounds.west && lng <= east;
   });
 };
 
@@ -140,22 +136,22 @@ const normaliseMapSearchText = (value: string): string =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
-export const filterPhotosByQuery = <T extends MapWorldEntry>(
+// Normalising every caption and keyword dominates a search. Do it once
+// when the downloaded index or the album changes, then only fold the query.
+export const createMapSearch = <T extends MapWorldEntry>(
   photos: T[],
-  query: string,
-  searchTextByHref?: ReadonlyMap<string, string>,
-): T[] => {
-  const terms = normaliseMapSearchText(query).split(/\s+/).filter(Boolean);
-  if (terms.length === 0) {
-    return photos;
-  }
-
-  return photos.filter((photo) => {
-    const corpus = normaliseMapSearchText(
-      `${photo.album} ${photo.date ?? ""} ${photo.href} ${searchTextByHref?.get(photo.href) ?? ""}`,
-    );
-    return terms.every((term) => corpus.includes(term));
-  });
+  searchTextByHref: ReadonlyMap<string, string>,
+) => {
+  const corpus = photos.map((photo) =>
+    normaliseMapSearchText(
+      `${photo.album} ${photo.date ?? ""} ${photo.href} ${searchTextByHref.get(photo.href) ?? ""}`,
+    ),
+  );
+  return (query: string): T[] => {
+    const terms = normaliseMapSearchText(query).split(/\s+/).filter(Boolean);
+    if (!terms.length) return photos;
+    return photos.filter((_, index) => terms.every((term) => corpus[index]!.includes(term)));
+  };
 };
 
 export const getLegendYears = (

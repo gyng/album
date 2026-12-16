@@ -1,4 +1,5 @@
 import React from "react";
+import { mapThumbnailSrc } from "../util/mapThumbnail";
 import type { MapWorldEntry } from "../util/pageDataTypes";
 
 /**
@@ -10,6 +11,7 @@ import type { MapWorldEntry } from "../util/pageDataTypes";
  * around what a screen has room to show at the reveal zoom.
  */
 export const THUMBNAIL_PREFETCH_LIMIT = 60;
+const MAX_IN_FLIGHT = 8;
 
 /**
  * Fetches marker thumbnails slightly before anything draws them.
@@ -36,37 +38,47 @@ export const useMapThumbnailPrefetch = (
   // collectable, and a collected one may never finish loading.
   const pendingRef = React.useRef<Set<HTMLImageElement>>(new Set());
 
+  // In-flight downloads can outlive a pan. Let them release a slot to
+  // the current viewport, never to the queue they started in.
+  const refill = React.useRef<(() => void) | null>(null);
   React.useEffect(() => {
-    if (!enabled || typeof Image !== "function") {
-      return;
-    }
+    if (!enabled || typeof Image !== "function") return;
 
-    let started = 0;
+    // Count warm photos towards the limit. Otherwise even a one-pixel
+    // movement through a dense city starts another sixty requests.
+    const sources = new Set<string>();
     for (const photo of photos) {
-      if (started >= limit) {
-        break;
-      }
-
-      const source = photo.src.src;
-      if (requestedRef.current.has(source)) {
-        continue;
-      }
-
-      requestedRef.current.add(source);
-      started += 1;
-
-      const image = new Image();
-      image.decoding = "async";
-      // Behind the tiles and anything else the current view is actually made
-      // of: this is work for a zoom level the reader has not reached.
-      image.fetchPriority = "low";
-      pendingRef.current.add(image);
-      const settle = () => {
-        pendingRef.current.delete(image);
-      };
-      image.addEventListener("load", settle, { once: true });
-      image.addEventListener("error", settle, { once: true });
-      image.src = source;
+      if (sources.size >= limit) break;
+      sources.add(mapThumbnailSrc(photo.src.src));
     }
+    const queue = sources.values();
+    const pending = pendingRef.current;
+    const requested = requestedRef.current;
+    const start = () => {
+      while (pending.size < MAX_IN_FLIGHT) {
+        const next = queue.next();
+        if (next.done) return;
+        const source = next.value;
+        if (requested.has(source)) continue;
+        requested.add(source);
+        const image = new Image();
+        pending.add(image);
+        image.decoding = "async";
+        image.fetchPriority = "low";
+        const settle = (event: Event) => {
+          if (event.type === "error") requested.delete(source);
+          pending.delete(image);
+          refill.current?.();
+        };
+        image.addEventListener("load", settle, { once: true });
+        image.addEventListener("error", settle, { once: true });
+        image.src = source;
+      }
+    };
+    refill.current = start;
+    start();
+    return () => {
+      refill.current = null;
+    };
   }, [enabled, limit, photos]);
 };

@@ -5,6 +5,21 @@ const EARTH_RADIUS_KM = 6371;
 const MAX_DIRECTOR_STOPS = 24;
 type LocatedMapWorldEntry = MapWorldEntry & { decLat: number; decLng: number };
 
+const isLocated = (photo: MapWorldEntry): photo is LocatedMapWorldEntry =>
+  typeof photo.decLat === "number" && typeof photo.decLng === "number";
+
+// The toolbar needs the number of distinct stops even when the tour is off.
+// Stop as soon as the tour is full, without planning its itinerary.
+export const countMapDirectorStops = (photos: readonly MapWorldEntry[]): number => {
+  const stops = new Set<string>();
+  for (const photo of photos) {
+    if (!isLocated(photo)) continue;
+    stops.add(photo.href);
+    if (stops.size === MAX_DIRECTOR_STOPS) break;
+  }
+  return stops.size;
+};
+
 const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 
 const distanceKm = (left: LocatedMapWorldEntry, right: LocatedMapWorldEntry): number => {
@@ -28,44 +43,43 @@ export const buildMapDirectorSequence = (
   photos: MapWorldEntry[],
   limit = MAX_DIRECTOR_STOPS,
 ): MapWorldEntry[] => {
-  const candidates = photos.filter(
-    (photo): photo is LocatedMapWorldEntry =>
-      typeof photo.decLat === "number" && typeof photo.decLng === "number",
-  );
-  if (candidates.length === 0 || limit <= 0) {
-    return [];
+  if (limit <= 0) return [];
+  const candidates = photos.filter(isLocated).map((photo) => ({
+    photo,
+    timestamp: exifWallClockTimestamp(photo.date) ?? Number.NEGATIVE_INFINITY,
+    nearestKm: Infinity,
+  }));
+  if (!candidates.length) return [];
+
+  let previous = candidates[0]!;
+  for (const candidate of candidates) {
+    if (
+      candidate.timestamp > previous.timestamp ||
+      (candidate.timestamp === previous.timestamp &&
+        candidate.photo.href.localeCompare(previous.photo.href) < 0)
+    ) {
+      previous = candidate;
+    }
   }
-
-  const timestamp = (photo: MapWorldEntry): number =>
-    exifWallClockTimestamp(photo.date) ?? Number.NEGATIVE_INFINITY;
-  const start = candidates.toSorted(
-    (left, right) => timestamp(right) - timestamp(left) || left.href.localeCompare(right.href),
-  )[0]!;
-
-  const sequence = [start];
-  const used = new Set([start.href]);
-  const usedAlbums = new Set([start.album]);
+  const sequence = [previous.photo];
+  const used = new Set([previous.photo.href]);
+  const usedAlbums = new Set([previous.photo.album]);
   const targetLength = Math.min(limit, candidates.length);
 
   while (sequence.length < targetLength) {
-    const previous = sequence[sequence.length - 1];
-    if (!previous) {
-      break;
-    }
-    let best: LocatedMapWorldEntry | null = null;
+    let best: (typeof candidates)[number] | null = null;
     let bestScore = Number.NEGATIVE_INFINITY;
 
     for (const candidate of candidates) {
-      if (used.has(candidate.href)) {
-        continue;
-      }
-      const distanceFromPrevious = geographicNovelty(distanceKm(previous, candidate));
-      const distanceFromTour = geographicNovelty(
-        Math.min(...sequence.map((selected) => distanceKm(selected, candidate))),
-      );
-      const albumNovelty = usedAlbums.has(candidate.album) ? 0 : 1;
-      const previousMs = timestamp(previous);
-      const candidateMs = timestamp(candidate);
+      if (used.has(candidate.photo.href)) continue;
+      // Only the latest stop can lower the distance to the tour so far.
+      const distance = distanceKm(previous.photo, candidate.photo);
+      candidate.nearestKm = Math.min(candidate.nearestKm, distance);
+      const distanceFromPrevious = geographicNovelty(distance);
+      const distanceFromTour = geographicNovelty(candidate.nearestKm);
+      const albumNovelty = usedAlbums.has(candidate.photo.album) ? 0 : 1;
+      const previousMs = previous.timestamp;
+      const candidateMs = candidate.timestamp;
       const temporalNovelty =
         Number.isFinite(previousMs) && Number.isFinite(candidateMs)
           ? Math.min(1, Math.abs(candidateMs - previousMs) / (1000 * 60 * 60 * 24 * 365 * 4))
@@ -76,7 +90,7 @@ export const buildMapDirectorSequence = (
         albumNovelty * 0.15 +
         temporalNovelty * 0.05;
 
-      if (score > bestScore || (score === bestScore && candidate.href < best!.href)) {
+      if (score > bestScore || (score === bestScore && candidate.photo.href < best!.photo.href)) {
         best = candidate;
         bestScore = score;
       }
@@ -85,9 +99,10 @@ export const buildMapDirectorSequence = (
     if (!best) {
       break;
     }
-    sequence.push(best);
-    used.add(best.href);
-    usedAlbums.add(best.album);
+    previous = best;
+    sequence.push(best.photo);
+    used.add(best.photo.href);
+    usedAlbums.add(best.photo.album);
   }
 
   return sequence;

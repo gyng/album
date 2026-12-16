@@ -17,7 +17,8 @@ import {
   parseRangeParam,
   snapRangeToSeconds,
 } from "../../util/timeRange";
-import { filterPhotosByQuery, isPhotoInTimeRange } from "../../components/mapWorldViewModel";
+import { useMapDateFilter } from "../../components/useMapDateFilter";
+import { createMapSearch } from "../../components/mapWorldViewModel";
 import { fetchMapSearchIndex } from "../../util/mapSearchIndex";
 import { buttonStyles } from "../../components/ui";
 import { unpackMapWorldEntry, type MapWorldEntryRow } from "../../util/pageDataRows";
@@ -244,31 +245,26 @@ const MapScreen = (props: MapScreenProps) => {
     setTourQuery(deferredMapSearchQuery);
     if (!deferredMapSearchQuery.trim()) setDirectorEnabled(false);
   }
+  const search = React.useMemo(
+    () => (mapSearchIndex ? createMapSearch(albumFilteredPhotos, mapSearchIndex) : null),
+    [albumFilteredPhotos, mapSearchIndex],
+  );
   const filteredPhotos = React.useMemo(
-    () =>
-      deferredMapSearchQuery.trim() && !mapSearchIndex
-        ? albumFilteredPhotos
-        : filterPhotosByQuery(
-            albumFilteredPhotos,
-            deferredMapSearchQuery,
-            mapSearchIndex ?? undefined,
-          ),
-    [albumFilteredPhotos, deferredMapSearchQuery, mapSearchIndex],
+    () => (search ? search(deferredMapSearchQuery) : albumFilteredPhotos),
+    [albumFilteredPhotos, deferredMapSearchQuery, search],
   );
-  const dateFilteredAlbumPhotos = React.useMemo(
-    () =>
-      timeRange
-        ? albumFilteredPhotos.filter((photo) => isPhotoInTimeRange(photo, timeRange))
-        : albumFilteredPhotos,
-    [albumFilteredPhotos, timeRange],
-  );
+  const inRange = useMapDateFilter(albumFilteredPhotos, timeRange);
   const displayedPhotos = React.useMemo(
-    () =>
-      timeRange
-        ? filteredPhotos.filter((photo) => isPhotoInTimeRange(photo, timeRange))
-        : filteredPhotos,
-    [filteredPhotos, timeRange],
+    () => (inRange ? filteredPhotos.filter(inRange) : filteredPhotos),
+    [filteredPhotos, inRange],
   );
+  const albumCount = React.useMemo(() => {
+    if (!inRange) return albumFilteredPhotos.length;
+    if (filteredPhotos === albumFilteredPhotos) return displayedPhotos.length;
+    let count = 0;
+    for (const photo of albumFilteredPhotos) if (inRange(photo)) count++;
+    return count;
+  }, [albumFilteredPhotos, displayedPhotos, filteredPhotos, inRange]);
   // The count that sits beside the search field. Compact by design: it shares a
   // single nav row with the field, so it has to read at a glance and — more
   // importantly — never change width enough to move the field. The longer
@@ -282,7 +278,7 @@ const MapScreen = (props: MapScreenProps) => {
         : trimmedQuery && displayedPhotos.length === 0
           ? "No matches"
           : trimmedQuery
-            ? `${displayedPhotos.length}/${dateFilteredAlbumPhotos.length}`
+            ? `${displayedPhotos.length}/${albumCount}`
             : `${displayedPhotos.length} photos`;
   const searchCountTitle =
     mapSearchStatus === "error"
@@ -292,35 +288,29 @@ const MapScreen = (props: MapScreenProps) => {
           ? "No matching photos in these dates."
           : `No photos match “${trimmedQuery}”.`
         : trimmedQuery
-          ? `${displayedPhotos.length} of ${dateFilteredAlbumPhotos.length} photos match`
+          ? `${displayedPhotos.length} of ${albumCount} photos match`
           : `${formatMediaCountOf(displayedPhotos)} on the map`;
   const isPreviewableResultSet =
     Boolean(deferredMapSearchQuery.trim()) &&
     displayedPhotos.length > 0 &&
     displayedPhotos.length <= MAX_PREVIEWABLE_RESULTS;
-  const routeEligiblePhotoCount = React.useMemo(
-    () =>
-      displayedPhotos.filter(
-        (photo) => typeof photo.decLat === "number" && typeof photo.decLng === "number",
-      ).length,
-    [displayedPhotos],
-  );
-  const hasRoute = filterAlbum != null && routeEligiblePhotoCount >= 2;
-  const routableAlbumCount = React.useMemo(() => {
+  const { routeEligiblePhotoCount, routableAlbumCount } = React.useMemo(() => {
     const byAlbum = new Map<string, number>();
+    let located = 0;
+    let routable = 0;
     for (const photo of displayedPhotos) {
-      if (typeof photo.decLat !== "number" || typeof photo.decLng !== "number") {
-        continue;
-      }
-
-      byAlbum.set(photo.album, (byAlbum.get(photo.album) ?? 0) + 1);
+      if (typeof photo.decLat !== "number" || typeof photo.decLng !== "number") continue;
+      located++;
+      const count = (byAlbum.get(photo.album) ?? 0) + 1;
+      if (count === 2) routable++;
+      byAlbum.set(photo.album, count);
     }
-
-    return Array.from(byAlbum.values()).filter((count) => count >= 2).length;
+    return { routeEligiblePhotoCount: located, routableAlbumCount: routable };
   }, [displayedPhotos]);
+  const hasRoute = filterAlbum != null && routeEligiblePhotoCount >= 2;
   const defaultRouteMode = React.useMemo<RouteMode>(
-    () => getDefaultRouteMode(displayedPhotos),
-    [displayedPhotos],
+    () => (filterAlbum ? getDefaultRouteMode(displayedPhotos) : "simplified"),
+    [filterAlbum, displayedPhotos],
   );
   const [showAllRoutes, setShowAllRoutes] = React.useState(false);
   if (showAllRoutes && routableAlbumCount === 0) {
@@ -576,7 +566,7 @@ const MapScreen = (props: MapScreenProps) => {
         }
         fitRequestId={fitRequestId}
         showRoute={!filterAlbum && showAllRoutes}
-        routeMode={filterAlbum ? defaultRouteMode : "simplified"}
+        routeMode={defaultRouteMode}
         routeDisplayMode={!filterAlbum && showAllRoutes ? "always" : "active-only"}
         timeRange={timeRange}
         previewMarkers={isPreviewableResultSet}

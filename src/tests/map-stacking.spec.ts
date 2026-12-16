@@ -111,3 +111,49 @@ test("hover photo previews paint above route overlays", async ({ page }) => {
   });
   expect(await hitBelongsTo(popup, point)).toBe(true);
 });
+
+for (const rotated of [false, true]) {
+  test(`keeps the top of the thumbnail visible after panning its pin off the ${rotated ? "rotated" : "north-up"} map`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1560, height: 500 });
+    await prepare(page);
+    if (rotated) {
+      // A quarter turn puts longitude on the short axis of this wide map.
+      await page.mouse.move(310, 200);
+      await page.mouse.down({ button: "middle" });
+      await page.mouse.move(567, 200);
+      await page.mouse.up({ button: "middle" });
+    }
+    const marker = page.locator(".maplibregl-marker:has([data-map-pin])").first();
+    const image = marker.locator("img");
+    await expect(image).toHaveJSProperty("naturalWidth", 240);
+    await expect(image).toHaveAttribute("data-loaded", "true");
+    const original = await image.elementHandle();
+    const box = (await image.boundingBox())!;
+    // One movement avoids a fling. Leave only the top 12px of the image
+    // inside the viewport, well beyond the pin and its whole tap target.
+    await page.mouse.move(310, 100);
+    await page.mouse.down();
+    await page.mouse.move(310, 100 + 500 - box.y - 12);
+    await page.mouse.up();
+    // Camera URL sync follows moveend and the final bounds update.
+    const axis = rotated ? "lon" : "lat";
+    const start = Number(new URL(MAP_URL, page.url()).searchParams.get(axis));
+    await page.waitForURL((url) => Math.abs(Number(url.searchParams.get(axis)) - start) > 0.001);
+    expect(
+      await original!.evaluate((img) => {
+        const rect = img.getBoundingClientRect();
+        const pin = img.closest(".maplibregl-marker")?.querySelector("[data-map-pin]");
+        return (
+          img.isConnected &&
+          pin &&
+          pin.getBoundingClientRect().top > innerHeight &&
+          rect.top > innerHeight - 20 &&
+          rect.top < innerHeight &&
+          document.elementsFromPoint(rect.x + rect.width / 2, innerHeight - 3).includes(img)
+        );
+      }),
+    ).toBe(true);
+  });
+}

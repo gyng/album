@@ -42,8 +42,9 @@ export const useMarkerDepth = (
     if (!map) return;
 
     const settle = () => {
+      const pitch = map.getPitch();
       setCamera((previous) => {
-        const pitch = map.getPitch();
+        if (!isPitched(pitch) && !isPitched(previous.pitch)) return previous;
         // A version bump forces the projection to be read again even when the
         // pitch itself has not changed — a pan or a rotation moves every pin.
         return { pitch, version: previous.version + 1 };
@@ -59,7 +60,7 @@ export const useMarkerDepth = (
     };
   }, [map]);
 
-  const pitched = isPitched(camera.pitch);
+  const pitched = !!map && isPitched(camera.pitch);
 
   const keyFor = React.useCallback(
     (at: LngLat): number | null => {

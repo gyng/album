@@ -165,6 +165,24 @@ const simplifyRoutePoints = (
   }));
 };
 
+// Each filtered pool owns its journeys. Hovering a pin builds only its
+// album, and showing all journeys reuses any already visited albums.
+export function indexAlbumRoutes(photos: readonly MapWorldEntry[]) {
+  const albums = new Map<string, MapWorldEntry[]>();
+  for (const photo of photos) {
+    const group = albums.get(photo.album);
+    if (group) group.push(photo);
+    else albums.set(photo.album, [photo]);
+  }
+
+  const routes = new Map<string, () => ReturnType<typeof buildMapRoute>>();
+  for (const [album, group] of albums) {
+    let route: ReturnType<typeof buildMapRoute> | undefined;
+    routes.set(album, () => (route ??= buildMapRoute(group)));
+  }
+  return routes;
+}
+
 export const getDefaultRouteMode = (photos: MapWorldEntry[]): RouteMode => {
   const geotaggedCount = photos.filter(
     (photo) => isFiniteCoordinate(photo.decLat) && isFiniteCoordinate(photo.decLng),
@@ -184,18 +202,23 @@ export const buildMapRoute = (
   simplifiedRouteGeoJson: RouteGeoJson | null;
 } => {
   const ordered = photos
-    .map((photo, originalIndex) => ({ photo, originalIndex }))
+    .map((photo, originalIndex) => ({
+      photo,
+      originalIndex,
+      timestamp: parseTimestamp(photo.date),
+    }))
     .filter(
       (
         candidate,
       ): candidate is {
         photo: MapWorldEntry & { decLat: number; decLng: number };
         originalIndex: number;
+        timestamp: number | null;
       } => isFiniteCoordinate(candidate.photo.decLat) && isFiniteCoordinate(candidate.photo.decLng),
     )
     .sort((left, right) => {
-      const leftTimestamp = parseTimestamp(left.photo.date);
-      const rightTimestamp = parseTimestamp(right.photo.date);
+      const leftTimestamp = left.timestamp;
+      const rightTimestamp = right.timestamp;
 
       if (leftTimestamp !== null && rightTimestamp !== null) {
         if (leftTimestamp !== rightTimestamp) {

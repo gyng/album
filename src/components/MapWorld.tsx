@@ -23,7 +23,7 @@ import {
 import { ThemeToggle } from "./ThemeToggle";
 import {
   selectContextRoutePoints,
-  buildMapRoute,
+  indexAlbumRoutes,
   RouteGeoJson,
   RouteMode,
   RoutePoint,
@@ -33,12 +33,13 @@ import {
   filterPhotosByBounds,
   getLegendYears,
   getPhotoDateStats,
-  isPhotoInTimeRange,
   MapBounds,
+  type PhotoWithStyle,
   nextThumbnailStage,
   stylePhotosByRecency,
   type ThumbnailStage,
 } from "./mapWorldViewModel";
+import { useMapDateFilter } from "./useMapDateFilter";
 import { useMapThumbnailPrefetch } from "./useMapThumbnailPrefetch";
 import { useMapStyleName } from "./MapStyleToggle";
 import { useActiveTheme } from "./useActiveTheme";
@@ -54,7 +55,7 @@ import { MapRouteOverlay } from "./MapRouteOverlay";
 import { MapPhotoPopup } from "./MapPhotoPopup";
 import { MapPhotoMarkers } from "./MapPhotoMarkers";
 import { MapContextMenu, type MapContextPoint } from "./MapContextMenu";
-import { buildMapDirectorSequence } from "./mapDirector";
+import { buildMapDirectorSequence, countMapDirectorStops } from "./mapDirector";
 import { MapDirector } from "./MapDirector";
 import { MapLibreStyles } from "./MapLibreStyles";
 import styles from "./MapWorld.module.css";
@@ -214,7 +215,68 @@ const MapClickAway = ({
   return null;
 };
 
-export const MMap: React.FC<MapWorldProps> = ({
+// Keep the latest bounds even when the photos have not changed. A later
+// date or search filter must use the new camera position. Reuse the array
+// when every object is identical so neither marker depth nor prefetch runs.
+const useViewportPhotos = (photos: PhotoWithStyle[], bounds: MapBounds | null) => {
+  const next = React.useMemo(() => filterPhotosByBounds(photos, bounds), [photos, bounds]);
+  const [previous, setPrevious] = React.useState(next);
+  if (next === previous) return previous;
+  if (next.length === previous.length && next.every((photo, i) => photo === previous[i])) {
+    return previous;
+  }
+  setPrevious(next);
+  return next;
+};
+
+type ViewportMarkerProps = Omit<
+  React.ComponentProps<typeof MapPhotoMarkers>,
+  "visiblePhotos" | "renderPhotos" | "showMarkerImages"
+> & {
+  stage: ThumbnailStage;
+  visiblePhotosRef: React.RefObject<MapWorldEntry[]>;
+};
+
+// Camera samples during a drag belong to the markers alone. The map,
+// popups, controls and route overlays can all stay mounted untouched.
+const ViewportMarkers = React.memo(function ViewportMarkers({
+  stage,
+  visiblePhotosRef,
+  ...props
+}: ViewportMarkerProps) {
+  const trackThumbnails = props.previewMarkers || stage !== "hidden";
+  const showMarkerImages = stage === "shown";
+  const [bounds, setBounds] = React.useState<MapBounds | null>(null);
+  const [renderBounds, setRenderBounds] = React.useState<MapBounds | null>(null);
+  if (!trackThumbnails && renderBounds) setRenderBounds(null);
+
+  // Keyboard navigation and co-located cycling use the exact viewport.
+  // Only thumbnails extend past the edge to account for the pin height.
+  const visiblePhotos = useViewportPhotos(props.photos, bounds);
+  const renderPhotos = useViewportPhotos(props.photos, trackThumbnails ? renderBounds : null);
+  React.useLayoutEffect(() => {
+    visiblePhotosRef.current = visiblePhotos;
+  }, [visiblePhotos, visiblePhotosRef]);
+  useMapThumbnailPrefetch(renderPhotos, stage === "warming" && !props.previewMarkers);
+
+  return (
+    <>
+      <MapBoundsTracker
+        onBoundsChange={setBounds}
+        {...(trackThumbnails ? { onRenderBoundsChange: setRenderBounds } : {})}
+        renderPadding={MARKER_RENDER_PADDING_PX}
+      />
+      <MapPhotoMarkers
+        {...props}
+        visiblePhotos={visiblePhotos}
+        showMarkerImages={showMarkerImages}
+        {...(showMarkerImages || props.previewMarkers ? { renderPhotos } : {})}
+      />
+    </>
+  );
+});
+
+const MapWorld: React.FC<MapWorldProps> = ({
   photos,
   className,
   style,
@@ -257,15 +319,10 @@ export const MMap: React.FC<MapWorldProps> = ({
   const showMarkerImages = thumbnailStage === "shown";
   const [isInteracting, setIsInteracting] = React.useState(false);
 
-  const [bounds, setBounds] = React.useState<MapBounds | null>(null);
-  // The viewport grown by a thumbnail's height, so an image marker mounts just
-  // outside the visible area and is already there when it scrolls in, rather
-  // than popping in at the edge. Only the DOM image markers use it; the "in
-  // view" set (keyboard list, co-located cycling) stays on the exact viewport.
-  const [renderBounds, setRenderBounds] = React.useState<MapBounds | null>(null);
+  const inRange = useMapDateFilter(photos, timeRange);
   const timeFilteredPhotos = React.useMemo(
-    () => (timeRange ? photos.filter((photo) => isPhotoInTimeRange(photo, timeRange)) : photos),
-    [photos, timeRange],
+    () => (inRange ? photos.filter(inRange) : photos),
+    [photos, inRange],
   );
   const dateStats = React.useMemo(() => getPhotoDateStats(photos), [photos]);
   // A phosphor tube and a cyanotype each have one colour, and fourteen hundred
@@ -273,23 +330,15 @@ export const MMap: React.FC<MapWorldProps> = ({
   // basemap gets to supply the ramp's two ends. The encoding does not change:
   // older is still paler, and lightness is the channel that carries the order.
   const recencyRamp = React.useMemo(() => recencyRampFor(mapStyleName), [mapStyleName]);
+  // A range changes membership, never the colour scale or the order.
+  const styledPhotos = React.useMemo(
+    () => stylePhotosByRecency(photos, dateStats, recencyRamp),
+    [dateStats, photos, recencyRamp],
+  );
   const photosWithStyles = React.useMemo(
-    () => stylePhotosByRecency(timeFilteredPhotos, dateStats, recencyRamp),
-    [dateStats, timeFilteredPhotos, recencyRamp],
+    () => (inRange ? styledPhotos.filter(inRange) : styledPhotos),
+    [styledPhotos, inRange],
   );
-  const visiblePhotos = React.useMemo(
-    () => filterPhotosByBounds(photosWithStyles, bounds),
-    [bounds, photosWithStyles],
-  );
-  const renderPhotos = React.useMemo(
-    () => filterPhotosByBounds(photosWithStyles, renderBounds),
-    [renderBounds, photosWithStyles],
-  );
-  // Approaching the reveal zoom, fetch what is about to be shown. The same set
-  // the image markers will mount from, so the swap finds the photos decoded
-  // instead of starting every request at the moment the reader is watching.
-  useMapThumbnailPrefetch(renderPhotos, thumbnailStage === "warming");
-
   const [clickInfo, setClickInfo] = React.useState<MapWorldEntry | null>(null);
   const [hoverInfo, setHoverInfo] = React.useState<MapWorldEntry | null>(null);
   const [contextPoint, setContextPoint] = React.useState<MapContextPoint | null>(null);
@@ -325,16 +374,21 @@ export const MMap: React.FC<MapWorldProps> = ({
   // on a stacked location cycle through every co-located photo so occluded
   // ones are still reachable. Uses the functional updater so it reads the
   // current selection without capturing it.
+  const visiblePhotosRef = React.useRef<MapWorldEntry[]>([]);
   const selectMarker = React.useCallback(
     (photo: MapWorldEntry) => {
       pinClickedRef.current = true;
       stopDirector();
+      // Capture the viewport at the click, even if the update runs later.
+      const inView = visiblePhotosRef.current;
       setClickInfo((current) => {
-        const coLocated = visiblePhotos.filter(
+        if (!current || current.decLat !== photo.decLat || current.decLng !== photo.decLng)
+          return photo;
+        const coLocated = inView.filter(
           (candidate) => candidate.decLat === photo.decLat && candidate.decLng === photo.decLng,
         );
 
-        if (coLocated.length <= 1 || !current) {
+        if (coLocated.length <= 1) {
           return photo;
         }
 
@@ -347,40 +401,29 @@ export const MMap: React.FC<MapWorldProps> = ({
         return coLocated[(currentIndex + 1) % coLocated.length]!;
       });
     },
-    [setClickInfo, stopDirector, visiblePhotos],
+    [setClickInfo, stopDirector],
   );
-  const routeDataByAlbum = React.useMemo(() => {
-    const albums = new globalThis.Map<string, MapWorldEntry[]>();
-    timeFilteredPhotos.forEach((photo) => {
-      const existing = albums.get(photo.album);
-      if (existing) {
-        existing.push(photo);
-        return;
-      }
-
-      albums.set(photo.album, [photo]);
-    });
-
-    return new globalThis.Map(
-      Array.from(albums.entries()).map(([album, albumPhotos]) => [
-        album,
-        buildMapRoute(albumPhotos),
-      ]),
-    );
-  }, [timeFilteredPhotos]);
-  const directorSequence = React.useMemo(
-    () => buildMapDirectorSequence(timeFilteredPhotos),
+  const routeDataByAlbum = React.useMemo(
+    () => indexAlbumRoutes(timeFilteredPhotos),
     [timeFilteredPhotos],
   );
+  const directorSequence = React.useMemo(
+    () => (directorEnabled ? buildMapDirectorSequence(timeFilteredPhotos) : []),
+    [directorEnabled, timeFilteredPhotos],
+  );
+  const directorLength = React.useMemo(
+    () => (directorEnabled ? directorSequence.length : countMapDirectorStops(timeFilteredPhotos)),
+    [directorEnabled, directorSequence, timeFilteredPhotos],
+  );
   React.useEffect(() => {
-    onDirectorSequenceLengthChange?.(directorSequence.length);
-  }, [directorSequence.length, onDirectorSequenceLengthChange]);
+    onDirectorSequenceLengthChange?.(directorLength);
+  }, [directorLength, onDirectorSequenceLengthChange]);
   React.useEffect(() => {
     // Filtering down to a single photo leaves nothing to tour.
-    if (directorSequence.length < 2) {
+    if (directorLength < 2) {
       onDirectorEnabledChange?.(false);
     }
-  }, [directorSequence.length, onDirectorEnabledChange]);
+  }, [directorLength, onDirectorEnabledChange]);
   const visitDirectorPhoto = React.useCallback(
     (photo: MapWorldEntry) => {
       setClickInfo(photo);
@@ -390,26 +433,22 @@ export const MMap: React.FC<MapWorldProps> = ({
     [setClickInfo, setHoverInfo, setContextPoint],
   );
   const activeRouteTarget = clickInfo?.href ?? hoverInfo?.href ?? null;
-  const activeRoutePhoto = React.useMemo(
-    () => photosWithStyles.find((photo) => photo.href === activeRouteTarget) ?? null,
-    [activeRouteTarget, photosWithStyles],
+  const photosByHref = React.useMemo(
+    () => new globalThis.Map(photosWithStyles.map((photo) => [photo.href, photo])),
+    [photosWithStyles],
   );
+  const activeRoutePhoto = activeRouteTarget ? photosByHref.get(activeRouteTarget) : null;
   const activeContextRoutePoints = React.useMemo(() => {
     if (!activeRouteTarget || !activeRoutePhoto) {
       return null;
     }
 
-    const route = routeDataByAlbum.get(activeRoutePhoto.album);
+    const route = routeDataByAlbum.get(activeRoutePhoto.album)?.();
     return route ? selectContextRoutePoints(route, activeRouteTarget, routeMode) : null;
   }, [activeRouteTarget, activeRoutePhoto, routeMode, routeDataByAlbum]);
   const activeContextRouteGeoJson = React.useMemo(
     () => toRouteGeoJson(activeContextRoutePoints ?? []),
     [activeContextRoutePoints],
-  );
-  const markerColorByHref = React.useMemo(
-    () =>
-      new globalThis.Map(photosWithStyles.map((photo) => [photo.href, photo.markerColor] as const)),
-    [photosWithStyles],
   );
   const fullRoutePoints = React.useMemo(() => {
     if (!showRoute || routeDisplayMode !== "always") {
@@ -417,18 +456,18 @@ export const MMap: React.FC<MapWorldProps> = ({
     }
 
     if (routeDataByAlbum.size === 1) {
-      const route = Array.from(routeDataByAlbum.values())[0];
-      return routeMode === "simplified" ? route!.simplifiedPoints : route!.fullPoints;
+      const route = routeDataByAlbum.values().next().value!();
+      return routeMode === "simplified" ? route.simplifiedPoints : route.fullPoints;
     }
 
     return null;
   }, [routeDataByAlbum, routeDisplayMode, routeMode, showRoute]);
 
   // A popup for a photo the time range has filtered away closes with it.
-  if (clickInfo && !timeFilteredPhotos.some((photo) => photo.href === clickInfo.href)) {
+  if (clickInfo && !photosByHref.has(clickInfo.href)) {
     setClickInfo(null);
   }
-  if (hoverInfo && !timeFilteredPhotos.some((photo) => photo.href === hoverInfo.href)) {
+  if (hoverInfo && !photosByHref.has(hoverInfo.href)) {
     setHoverInfo(null);
   }
   const alwaysVisibleRouteGeoJson = React.useMemo(() => {
@@ -440,17 +479,19 @@ export const MMap: React.FC<MapWorldProps> = ({
       return toRouteGeoJson(fullRoutePoints);
     }
 
-    const features = Array.from(routeDataByAlbum.entries()).flatMap(([album, route]) => {
+    const features = Array.from(routeDataByAlbum).flatMap(([album, getRoute]) => {
+      const route = getRoute();
       const points = routeMode === "simplified" ? route.simplifiedPoints : route.fullPoints;
-      const routeGeoJson = toRouteGeoJson(points);
+      const routeGeoJson =
+        routeMode === "simplified" ? route.simplifiedRouteGeoJson : route.fullRouteGeoJson;
       const startPoint = points[0];
       const endPoint = points.at(-1);
       if (!routeGeoJson || !startPoint || !endPoint) {
         return [];
       }
       const gradientColors = getBackgroundJourneyGradientColors(
-        markerColorByHref.get(startPoint.memberHrefs.at(-1)!)!,
-        markerColorByHref.get(endPoint.memberHrefs.at(-1)!)!,
+        photosByHref.get(startPoint.memberHrefs.at(-1)!)!.markerColor,
+        photosByHref.get(endPoint.memberHrefs.at(-1)!)!.markerColor,
       );
 
       return routeGeoJson.features.map((feature) => ({
@@ -474,14 +515,7 @@ export const MMap: React.FC<MapWorldProps> = ({
       type: "FeatureCollection",
       features,
     } satisfies RouteGeoJson;
-  }, [
-    fullRoutePoints,
-    markerColorByHref,
-    routeDataByAlbum,
-    routeDisplayMode,
-    routeMode,
-    showRoute,
-  ]);
+  }, [fullRoutePoints, photosByHref, routeDataByAlbum, routeDisplayMode, routeMode, showRoute]);
   const routeGeoJson = alwaysVisibleRouteGeoJson ?? activeContextRouteGeoJson;
   const overlayRoutePoints = activeContextRoutePoints ?? fullRoutePoints;
   const ghostRoutePoints =
@@ -501,9 +535,9 @@ export const MMap: React.FC<MapWorldProps> = ({
   const getRoutePointColor = React.useCallback(
     (point: RoutePoint, _index: number) => {
       const memberHref = point.memberHrefs.at(-1)!;
-      return markerColorByHref.get(memberHref)!;
+      return photosByHref.get(memberHref)!.markerColor;
     },
-    [markerColorByHref],
+    [photosByHref],
   );
   const routeColorStops = React.useMemo(
     () => getRouteColorStops(activeRoutePhoto?.relative ?? 0.6, recencyRamp),
@@ -710,11 +744,6 @@ export const MMap: React.FC<MapWorldProps> = ({
         >
           <MapAutoFit enabled={fitToPhotos} photos={photos} />
           <MapFitOnRequest requestId={fitRequestId} photos={photos} />
-          <MapBoundsTracker
-            onBoundsChange={setBounds}
-            onRenderBoundsChange={setRenderBounds}
-            renderPadding={MARKER_RENDER_PADDING_PX}
-          />
           <MapMiddleDragOrbit onInteractionStart={stopDirector} />
           <MapClickAway onGestureStart={beginMapGesture} onGestureClick={dismissOnEmptyClick} />
           <MapDirector
@@ -765,11 +794,11 @@ export const MMap: React.FC<MapWorldProps> = ({
             onInteractionStart={pauseRouterSync}
           />
 
-          <MapPhotoMarkers
+          <ViewportMarkers
             photos={photosWithStyles}
-            visiblePhotos={visiblePhotos}
-            renderPhotos={renderPhotos}
-            showMarkerImages={showMarkerImages}
+            rankingPool={styledPhotos}
+            visiblePhotosRef={visiblePhotosRef}
+            stage={thumbnailStage}
             previewMarkers={previewMarkers}
             emphasiseRoute={shouldEmphasizeRouteMarkers}
             activeRouteHrefSet={markerActiveRouteHrefSet}
@@ -796,4 +825,5 @@ export const MMap: React.FC<MapWorldProps> = ({
   );
 };
 
+export const MMap = React.memo(MapWorld);
 export default MMap;

@@ -7,7 +7,7 @@ const { scripts } = require("../package.json");
 /**
  * Each lane runs in order; lanes run side by side. A step shares a lane with
  * every step whose output it reads:
- * - the embedding atlas packs the 800px variants of photographs (images) and
+ * - the map thumbnails and embedding atlas use the 800px variants of photographs (images) and
  *   video posters (posters), and the image step's cache cleanup walks the same
  *   directories the posters write into;
  * - search framing reads the clip sidecars written by posters;
@@ -22,6 +22,7 @@ const BUILD_PREPARE_LANES = [
   [
     "prepare:images",
     "prepare:posters",
+    "prepare:map-thumbnails",
     "prepare:embedding-atlas",
     "prepare:search-framing",
     "prepare:map-styles",

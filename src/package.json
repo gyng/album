@@ -47,6 +47,7 @@
     "test:e2e:headed": "npm run build:e2e && playwright test --headed",
     "screenshot": "playwright test --config=playwright.screenshot.config.ts",
     "prepare:map-styles": "node ./bin/prepare-map-styles.cjs",
+    "prepare:map-thumbnails": "node ./bin/prepare-map-thumbnails.cjs",
     "prepare:embedding-atlas": "node ./bin/prepare-embedding-atlas.cjs"
   },
   "dependencies": {

@@ -124,6 +124,17 @@ describe("marker virtualisation padding", () => {
 });
 
 describe("LazyMapMarkerImage", () => {
+  it("falls back to the full photo if a pin asset is unavailable", () => {
+    const src = "/data/albums/trip/.resized_images/my%20photo.jpg%40800.avif";
+    render(<LazyMapMarkerImage photo={photo({ src: { src, width: 800, height: 600 } })} />);
+    const image = document.querySelector("img")!;
+    expect(image).toHaveAttribute("src", "/data/map-thumbnails/trip/my%20photo.jpg.webp");
+    fireEvent.error(image);
+    expect(image).toHaveAttribute("src", src);
+    fireEvent.load(image);
+    expect(image).toHaveAttribute("data-loaded", "true");
+  });
+
   it("uses placeholder dimensions and colour without exposing decorative content", () => {
     const { rerender } = render(
       <LazyMapMarkerImage
@@ -182,6 +193,10 @@ describe("LazyMapMarkerImage", () => {
 });
 
 describe("MapBoundsTracker", () => {
+  const unproject = ({ x, y }: { x: number; y: number }) => ({
+    lng: 80 + x / 10,
+    lat: 10 - y / 10,
+  });
   const on = jest.fn();
   const unsubscribed: string[] = [];
   const onBoundsChange = jest.fn();
@@ -211,7 +226,7 @@ describe("MapBoundsTracker", () => {
     act(() => moveEnd());
     expect(onBoundsChange).toHaveBeenCalledTimes(2);
     view.unmount();
-    expect(unsubscribed).toEqual(["moveend", "zoomend", "move"]);
+    expect(unsubscribed).toEqual(["moveend", "zoomend"]);
   });
 
   it("waits for a map", () => {
@@ -229,7 +244,7 @@ describe("MapBoundsTracker", () => {
     // A 400x200 viewport: 100px is a quarter of the width (10deg of the 40deg
     // longitude span) and half the height (10deg of the 20deg latitude span).
     const container = { clientWidth: 400, clientHeight: 200 } as HTMLElement;
-    currentMap = { getBounds: jest.fn(() => bounds), on, getContainer: () => container };
+    currentMap = { getBounds: jest.fn(() => bounds), on, getContainer: () => container, unproject };
     const onRenderBoundsChange = jest.fn();
     render(
       <MapBoundsTracker
@@ -245,6 +260,29 @@ describe("MapBoundsTracker", () => {
       east: 130,
       west: 70,
     });
+  });
+
+  it("only tracks moves for thumbnails and keeps exact bounds stable when they appear", () => {
+    const bounds = [
+      { lng: 80, lat: -10 },
+      { lng: 120, lat: 10 },
+    ];
+    currentMap = {
+      getBounds: jest.fn(() => bounds),
+      on,
+      getContainer: () => document.createElement("div"),
+    };
+    const props = { onBoundsChange, onRenderBoundsChange: jest.fn() };
+    const view = render(<MapBoundsTracker onBoundsChange={onBoundsChange} />);
+    expect(on).not.toHaveBeenCalledWith("move", expect.any(Function));
+    expect(props.onRenderBoundsChange).not.toHaveBeenCalled();
+    bounds[0]!.lng = 90;
+    view.rerender(<MapBoundsTracker {...props} />);
+    expect(props.onRenderBoundsChange).toHaveBeenCalledWith(expect.objectContaining({ west: 90 }));
+    expect(on).toHaveBeenCalledWith("move", expect.any(Function));
+    expect(onBoundsChange).toHaveBeenCalledTimes(1);
+    view.rerender(<MapBoundsTracker onBoundsChange={onBoundsChange} />);
+    expect(unsubscribed).toEqual(["move", "moveend", "zoomend"]);
   });
 
   it("streams the render bounds during a gesture, throttled, without churning the exact bounds", () => {
@@ -266,7 +304,7 @@ describe("MapBoundsTracker", () => {
         unsubscribed.push(event);
       };
     });
-    currentMap = { getBounds: jest.fn(() => bounds), on, getContainer: () => container };
+    currentMap = { getBounds: jest.fn(() => bounds), on, getContainer: () => container, unproject };
     const onRenderBoundsChange = jest.fn();
     render(
       <MapBoundsTracker
@@ -302,7 +340,7 @@ describe("MapBoundsTracker", () => {
       { lng: 120, lat: 10 },
     ];
     const container = { clientWidth: 400, clientHeight: 200 } as HTMLElement;
-    currentMap = { getBounds: jest.fn(() => bounds), on, getContainer: () => container };
+    currentMap = { getBounds: jest.fn(() => bounds), on, getContainer: () => container, unproject };
     const onRenderBoundsChange = jest.fn();
     render(
       <MapBoundsTracker

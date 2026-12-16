@@ -1,5 +1,6 @@
 import React from "react";
-import { type Bounds, type MapCamera, useMap } from "./map";
+import { mapThumbnailSrc } from "../util/mapThumbnail";
+import { type Bounds, type MapCamera, type MapInstance, useMap } from "./map";
 import { computeWrapAwareBounds } from "../util/mapBounds";
 import type { MapWorldEntry } from "../util/pageDataTypes";
 import type { MapBounds } from "./mapWorldViewModel";
@@ -120,7 +121,7 @@ export const MARKER_PREVIEW_EXTENT_PX = 139;
 export const MARKER_RENDER_PADDING_PX = 150;
 
 export const LazyMapMarkerImage = ({ photo }: { photo: MapWorldEntry }) => {
-  const thumbnail = <MarkerThumbnail photo={photo} />;
+  const thumbnail = <MarkerThumbnail key={photo.src.src} photo={photo} />;
   if (photo.mediaKind !== "video") return thumbnail;
   // A clip's thumbnail is badged as every clip thumbnail is, and plays while a
   // pointer is on it; an external with no transcoded file only gets the badge.
@@ -147,6 +148,7 @@ const MarkerThumbnail = ({ photo }: { photo: MapWorldEntry }) => {
   // otherwise fade its placeholder colour in as a bare rectangle and then snap
   // to the picture, which is two transitions where the reader wanted one.
   const [isLoaded, setIsLoaded] = React.useState(false);
+  const [source, setSource] = React.useState(() => mapThumbnailSrc(photo.src.src));
   const imageRef = React.useCallback((element: HTMLImageElement | null) => {
     // An image already in the browser's cache can finish before React has
     // anything listening, and a `load` that already happened never fires again.
@@ -158,7 +160,8 @@ const MarkerThumbnail = ({ photo }: { photo: MapWorldEntry }) => {
   return (
     <img
       ref={imageRef}
-      src={photo.src.src}
+      src={source}
+      onError={() => setSource(photo.src.src)}
       className={styles.photoMarkerImage}
       data-loaded={isLoaded}
       width={photo.placeholderWidth}
@@ -174,34 +177,30 @@ const MarkerThumbnail = ({ photo }: { photo: MapWorldEntry }) => {
   );
 };
 
-// Expands a viewport bounds by `padding` screen pixels on every edge, converting
-// pixels to degrees from the current span so it is correct at any zoom. Used to
-// mount thumbnail markers just outside the viewport, so their images are already
-// in place by the time they scroll into view rather than popping in at the edge.
-const padBoundsByPixels = (
-  bounds: MapBounds,
-  container: HTMLElement,
-  padding: number,
-): MapBounds => {
-  if (padding <= 0) {
-    return bounds;
+// Expand in screen pixels before converting back to coordinates. In a
+// quarter-turn on a wide map, longitude runs up the short side. Scaling it
+// by the width used to drop a thumbnail while its top was still on screen.
+const paddedViewport = (map: MapInstance, padding: number): MapBounds => {
+  const bounds = viewportBounds(map.getBounds());
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  if (padding <= 0 || !width || !height) return bounds;
+
+  // Keep the original viewport even if a padded corner is beyond the
+  // horizon. Compare longitudes on the same world copy as the viewport.
+  if (bounds.east < bounds.west) bounds.east += 360;
+  const centre = (bounds.west + bounds.east) / 2;
+  for (const x of [-padding, width + padding]) {
+    for (const y of [-padding, height + padding]) {
+      const point = map.unproject({ x, y });
+      if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) continue;
+      const lng = point.lng + 360 * Math.round((centre - point.lng) / 360);
+      bounds.north = Math.max(bounds.north, point.lat);
+      bounds.south = Math.min(bounds.south, point.lat);
+      bounds.east = Math.max(bounds.east, lng);
+      bounds.west = Math.min(bounds.west, lng);
+    }
   }
-
-  const width = container.clientWidth || 1;
-  const height = container.clientHeight || 1;
-  const latitudeSpan = bounds.north - bounds.south;
-  // Longitude span, allowing for the antimeridian wrap where east < west.
-  const rawLongitudeSpan = bounds.east - bounds.west;
-  const longitudeSpan = rawLongitudeSpan >= 0 ? rawLongitudeSpan : rawLongitudeSpan + 360;
-  const padLatitude = (padding / height) * latitudeSpan;
-  const padLongitude = (padding / width) * longitudeSpan;
-
-  return {
-    north: bounds.north + padLatitude,
-    south: bounds.south - padLatitude,
-    east: bounds.east + padLongitude,
-    west: bounds.west - padLongitude,
-  };
+  return bounds;
 };
 
 /**
@@ -212,6 +211,13 @@ const padBoundsByPixels = (
  * moving; rarely enough that a drag is not a per-frame rebuild.
  */
 const RENDER_BOUNDS_GESTURE_INTERVAL_MS = 150;
+
+const viewportBounds = ([southWest, northEast]: Bounds): MapBounds => ({
+  north: northEast.lat,
+  south: southWest.lat,
+  east: northEast.lng,
+  west: southWest.lng,
+});
 
 export const MapBoundsTracker = ({
   onBoundsChange,
@@ -227,64 +233,39 @@ export const MapBoundsTracker = ({
   const map = useMap();
 
   React.useEffect(() => {
-    if (!map) {
-      return;
-    }
-
-    const viewportBounds = (): MapBounds => {
-      const [southWest, northEast] = map.getBounds();
-
-      return {
-        north: northEast.lat,
-        south: southWest.lat,
-        east: northEast.lng,
-        west: southWest.lng,
-      };
-    };
-
-    const updateBounds = () => {
-      const viewport = viewportBounds();
-      onBoundsChange(viewport);
-      if (!onRenderBoundsChange) {
-        return;
-      }
-
-      onRenderBoundsChange(padBoundsByPixels(viewport, map.getContainer(), renderPadding));
-    };
-
-    // Mid-gesture, only the *render* bounds are republished. They decide which
-    // markers exist, and a drag whose markers wait for `moveend` empties the
-    // map behind the reader and fills it back in when they let go. What is
-    // exactly in view keeps waiting for the gesture to finish: the keyboard
-    // list and the tap targets have no business changing under a moving thumb.
-    let lastGestureUpdate = 0;
-    const updateRenderBounds = () => {
-      if (!onRenderBoundsChange) {
-        return;
-      }
-
-      const now = Date.now();
-      if (now - lastGestureUpdate < RENDER_BOUNDS_GESTURE_INTERVAL_MS) {
-        return;
-      }
-
-      lastGestureUpdate = now;
-      onRenderBoundsChange(padBoundsByPixels(viewportBounds(), map.getContainer(), renderPadding));
-    };
-
+    if (!map) return;
+    const updateBounds = () => onBoundsChange(viewportBounds(map.getBounds()));
     updateBounds();
-    const unsubscribes = [
-      map.on("moveend", updateBounds),
-      map.on("zoomend", updateBounds),
-      map.on("move", updateRenderBounds),
-    ];
-
+    const offMove = map.on("moveend", updateBounds);
+    const offZoom = map.on("zoomend", updateBounds);
     return () => {
-      unsubscribes.forEach((unsubscribe) => {
-        unsubscribe();
-      });
+      offMove();
+      offZoom();
     };
-  }, [map, onBoundsChange, onRenderBoundsChange, renderPadding]);
+  }, [map, onBoundsChange]);
+
+  // Only a visible or warming thumbnail layer needs bounds during a drag.
+  // Read its current viewport before paint when crossing the zoom threshold.
+  // Exact tap targets above must stay put until the gesture finishes.
+  React.useLayoutEffect(() => {
+    if (!map || !onRenderBoundsChange) return;
+    const update = () => onRenderBoundsChange(paddedViewport(map, renderPadding));
+    update();
+    let lastGestureUpdate = 0;
+    const offMove = map.on("move", () => {
+      const now = Date.now();
+      if (now - lastGestureUpdate < RENDER_BOUNDS_GESTURE_INTERVAL_MS) return;
+      lastGestureUpdate = now;
+      update();
+    });
+    const offMoveEnd = map.on("moveend", update);
+    const offZoomEnd = map.on("zoomend", update);
+    return () => {
+      offMove();
+      offMoveEnd();
+      offZoomEnd();
+    };
+  }, [map, onRenderBoundsChange, renderPadding]);
 
   return null;
 };

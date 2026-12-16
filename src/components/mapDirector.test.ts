@@ -1,5 +1,5 @@
 import type { MapWorldEntry } from "../util/pageDataTypes";
-import { buildMapDirectorSequence } from "./mapDirector";
+import { buildMapDirectorSequence, countMapDirectorStops } from "./mapDirector";
 
 const photo = (overrides: Partial<MapWorldEntry>): MapWorldEntry => ({
   album: "one",
@@ -12,6 +12,14 @@ const photo = (overrides: Partial<MapWorldEntry>): MapWorldEntry => ({
 });
 
 describe("buildMapDirectorSequence", () => {
+  it("offers exactly the distinct located stops a tour can visit, up to its cap", () => {
+    const entries = [photo({}), photo({}), photo({ href: "missing", decLat: null })];
+    expect(countMapDirectorStops(entries)).toBe(1);
+    entries.push(...Array.from({ length: 30 }, (_, i) => photo({ href: String(i) })));
+    expect(countMapDirectorStops(entries)).toBe(24);
+    expect(buildMapDirectorSequence(entries)).toHaveLength(countMapDirectorStops(entries));
+  });
+
   it("starts with the newest frame then favours a meaningfully different place", () => {
     const newest = photo({ href: "newest", date: "2025-01-01T00:00:00" });
     const nearby = photo({ href: "nearby", decLat: 35.01, decLng: 139.01 });

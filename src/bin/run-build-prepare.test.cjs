@@ -57,6 +57,7 @@ describe("BUILD_PREPARE_LANES", () => {
         "typecheck",
         "prepare:images",
         "prepare:posters",
+        "prepare:map-thumbnails",
         "prepare:embedding-atlas",
         "prepare:search-framing",
         "prepare:feeds",
@@ -71,6 +72,7 @@ describe("BUILD_PREPARE_LANES", () => {
     // The atlas packs the 800px variants of photographs and video posters alike.
     expect(before("prepare:images", "prepare:posters")).toBe(true);
     expect(before("prepare:posters", "prepare:embedding-atlas")).toBe(true);
+    expect(before("prepare:posters", "prepare:map-thumbnails")).toBe(true);
     expect(before("prepare:posters", "prepare:search-framing")).toBe(true);
     // Map styles read the search database that search framing writes.
     expect(before("prepare:search-framing", "prepare:map-styles")).toBe(true);
@@ -87,6 +89,7 @@ it("prepares the dev assets without running production-only steps", () => {
     "prepare:feeds",
     "prepare:images",
     "prepare:map-styles",
+    "prepare:map-thumbnails",
     "prepare:posters",
     "prepare:pwa-icons",
     "prepare:vendor-maplibre",

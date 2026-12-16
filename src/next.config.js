@@ -78,6 +78,12 @@ const nextConfig = {
       ],
     },
     {
+      source: "/data/map-thumbnails/:album/:file",
+      headers: [
+        { key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" },
+      ],
+    },
+    {
       // The same reasoning for the transcoded clip a thumbnail hover plays.
       // Under the default headers a second hover — or the element being
       // mounted again after a remount — would wait on a revalidation

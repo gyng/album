@@ -52,6 +52,7 @@ const mapInstance = {
   jumpTo: jest.fn(),
   getBearing: jest.fn(() => 10),
   getPitch: jest.fn(() => 20),
+  getCenter: jest.fn(() => ({ lng: 139, lat: 35 })),
   getZoom: jest.fn(() => 7),
   getCanvasContainer: jest.fn(() => mapCanvas),
   getContainer: jest.fn(() => mapCanvas),
@@ -69,15 +70,16 @@ const mapInstance = {
   // already holds the declared stack, and the moves it wants are all visible.
   getLayersOrder: jest.fn(() => []),
   moveLayer: jest.fn(),
+  unproject: jest.fn(() => ({ lng: 0, lat: 51 })),
   project: jest.fn(([longitude, latitude]: [number, number]) => ({
     x: longitude * 100,
     y: latitude * 100,
   })),
   getBounds: jest.fn(() => ({
-    getNorth: () => 90,
-    getSouth: () => -90,
-    getEast: () => 180,
-    getWest: () => -180,
+    getNorth: (): number => 90,
+    getSouth: (): number => -90,
+    getEast: (): number => 180,
+    getWest: (): number => -180,
   })),
 };
 
@@ -646,6 +648,117 @@ describe("MapWorld", () => {
       mapHandlers.onZoom?.({ viewState: { zoom: 7 } });
     });
     expect(onRender).toHaveBeenCalledTimes(afterHide);
+  });
+
+  it.each([0, 800])(
+    "does not mount distant markers on a direct zoom with a %ipx container",
+    (size) => {
+      const container = document.createElement("div");
+      Object.defineProperties(container, {
+        clientWidth: { value: size },
+        clientHeight: { value: size },
+      });
+      render(<MMap photos={[photo]} className="map" />);
+      mapInstance.getContainer.mockReturnValueOnce(container);
+      mapInstance.getBounds.mockReturnValueOnce({
+        getNorth: () => 52,
+        getSouth: () => 50,
+        getWest: () => -1,
+        getEast: () => 1,
+      });
+      act(() => {
+        mapHandlers.onZoom?.({ viewState: { zoom: 10 } });
+      });
+      expect(mockMarkerRender).not.toHaveBeenCalled();
+      expect(document.querySelector("[data-map-pin]")).toBeNull();
+    },
+  );
+
+  it("projects each tilted pin once during a staggered reveal and again on camera settle", () => {
+    const photos = Array.from({ length: 126 }, (_, index) => ({
+      ...photo,
+      decLng: 139 + index / 1000,
+      href: String(index),
+    }));
+    render(<MMap photos={photos} className="map" previewMarkers />);
+    for (let frame = 0; frame < 6; frame++) {
+      act(() => jest.advanceTimersByTime(16));
+    }
+    expect(document.querySelectorAll("[data-map-pin]")).toHaveLength(photos.length);
+    expect(mapInstance.project).toHaveBeenCalledTimes(photos.length);
+    mapInstance.project.mockClear();
+    mockMarkerRender.mockClear();
+    act(() => {
+      for (const [event, listener] of mapInstance.on.mock.calls) {
+        if (event === "moveend") listener();
+      }
+    });
+    expect(mapInstance.project).toHaveBeenCalledTimes(photos.length);
+    expect(mockMarkerRender).not.toHaveBeenCalled();
+
+    // Moving one pin in screen space should only update that marker.
+    mapInstance.project.mockReturnValueOnce({ x: 0, y: 100 });
+    act(() => {
+      for (const [event, listener] of mapInstance.on.mock.calls) {
+        if (event === "moveend") listener();
+      }
+    });
+    expect(mockMarkerRender).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips map renders and depth projections for a pan inside the same marker set", () => {
+    const photos = Array.from({ length: 24 }, (_, index) => ({ ...photo, href: String(index) }));
+    const view = render(<MMap photos={photos} className="map" previewMarkers />);
+    const moves = mapInstance.on.mock.calls.filter(([event]) => event === "move");
+    expect(moves.length).toBeGreaterThan(0);
+    mapProps.mockClear();
+    mapInstance.project.mockClear();
+    const now = jest.spyOn(Date, "now");
+    try {
+      for (let index = 0; index < 10; index++) {
+        now.mockReturnValue(10000 + index * 200);
+        mapInstance.getBounds.mockReturnValueOnce({
+          getNorth: () => 40,
+          getSouth: () => 30,
+          getWest: () => 135 + index / 10,
+          getEast: () => 145 + index / 10,
+        });
+        act(() => {
+          for (const [, listener] of moves) listener();
+        });
+      }
+      expect(mapProps).not.toHaveBeenCalled();
+      expect(mapInstance.project).not.toHaveBeenCalled();
+      // Newly eligible photos must use the last sample, even though none
+      // of the original pins crossed an edge during the pan.
+      view.rerender(<MMap photos={[{ ...photo, decLng: 135.5 }]} className="map" previewMarkers />);
+      expect(document.querySelector("[data-map-pin]")).toBeNull();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("keeps retained thumbnails mounted without rerendering during a pan or date drag", () => {
+    const photos = [photo, { ...photo, date: "2024-01-01T03:04:05", href: "older" }];
+    const view = render(<MMap photos={photos} className="map" previewMarkers />);
+    expect(document.querySelectorAll("[data-map-pin]")).toHaveLength(2);
+    mockMarkerRender.mockClear();
+    act(() => {
+      for (const [event, listener] of mapInstance.on.mock.calls) {
+        if (event === "moveend") listener();
+      }
+    });
+    expect(mockMarkerRender).not.toHaveBeenCalled();
+    view.rerender(
+      <MMap
+        photos={photos}
+        className="map"
+        previewMarkers
+        timeRange={{ fromMs: Date.UTC(2024, 0, 2), toMs: Date.UTC(2024, 0, 3) }}
+      />,
+    );
+    expect(document.querySelectorAll("[data-map-pin]")).toHaveLength(1);
+    expect(mockMarkerRender).not.toHaveBeenCalled();
   });
 
   it("does not rerender every rich marker when hover opens a journey", () => {

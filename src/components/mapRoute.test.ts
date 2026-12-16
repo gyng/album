@@ -7,6 +7,7 @@ import {
   selectContextRoutePoints,
   distanceMetersBetween,
   getDefaultRouteMode,
+  indexAlbumRoutes,
   toRouteGeoJson,
 } from "./mapRoute";
 
@@ -25,6 +26,25 @@ const makePhoto = (
 });
 
 describe("mapRoute", () => {
+  it("builds each visited album once and discards routes when the pool changes", () => {
+    const first = makePhoto({ href: "a" });
+    const second = makePhoto({ href: "b" });
+    const other = makePhoto({ href: "c", album: "other" });
+    const date = jest.spyOn(
+      Object.defineProperty(other, "date", { configurable: true, get: () => null }),
+      "date",
+      "get",
+    );
+    const routes = indexAlbumRoutes([first, second, other]);
+    const trip = routes.get("trip")!();
+    expect(trip.fullPoints).toHaveLength(2);
+    expect(routes.get("trip")!()).toBe(trip);
+    expect(date).not.toHaveBeenCalled();
+    expect(routes.get("other")!().fullPoints).toHaveLength(1);
+    expect(date).toHaveBeenCalled();
+    expect(indexAlbumRoutes([first]).get("trip")!().fullPoints).toHaveLength(1);
+  });
+
   it.each(["full", "simplified"] as const)(
     "selects the same %s context from an already prepared route",
     (mode) => {

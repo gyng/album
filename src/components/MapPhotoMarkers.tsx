@@ -16,6 +16,8 @@ type MapPhotoMarkersProps = {
    * mean rebuilding the features on every pan to save work already done free.
    */
   photos: PhotoWithStyle[];
+  /** Keep the stacking order stable as a date filter hides or reveals pins. */
+  rankingPool?: PhotoWithStyle[];
   /**
    * The photos inside the current viewport. A DOM marker each is only affordable
    * for what can actually be seen, the keyboard list is only useful if it offers
@@ -52,9 +54,10 @@ type LocatedPhoto = PhotoWithStyle & { decLat: number; decLng: number };
 const hasCoordinates = (photo: PhotoWithStyle): photo is LocatedPhoto =>
   photo.decLat !== null && photo.decLng !== null;
 
-const photoLabel = (photo: PhotoWithStyle): string => {
-  const formattedDate = formatMapPhotoDate(photo.date);
-
+const photoLabel = (
+  photo: PhotoWithStyle,
+  formattedDate = formatMapPhotoDate(photo.date),
+): string => {
   return `${photo.mediaKind === "video" ? "Clip" : "Photo"} from ${photo.album}${formattedDate ? ` on ${formattedDate}` : ""}`;
 };
 
@@ -169,10 +172,9 @@ const pinSortKey = (
   photo: LocatedPhoto,
   dateRanks: ReadonlyMap<string, number>,
   emphasisedHrefs: ReadonlySet<string> | null,
-  total: number,
 ): number => {
   const rank = dateRanks.get(photo.href) ?? 0;
-  return emphasisedHrefs?.has(photo.href) ? total + rank : rank;
+  return emphasisedHrefs?.has(photo.href) ? dateRanks.size + rank : rank;
 };
 
 /**
@@ -364,36 +366,69 @@ const MapPhotoKeyboardList = ({
 /* Rich pins — one DOM marker each                                             */
 /* -------------------------------------------------------------------------- */
 
-const MapPhotoMarker = React.memo(function MapPhotoMarker({
-  photo,
-  showMarkerImages,
-  previewMarkers = false,
-  emphasiseRoute,
-  activeRouteHrefSet,
-  sortKey,
-  depthKey,
-  onSelect,
-  onHover,
-}: {
+type PhotoPinProps = {
   photo: LocatedPhoto;
-  showMarkerImages: boolean;
-  previewMarkers?: boolean;
-  emphasiseRoute: boolean;
-  activeRouteHrefSet: ReadonlySet<string>;
-  sortKey: number;
-  /** Screen depth on a tilted map, where a far pin must not draw over a near one. */
-  depthKey: number | null;
+  previewMarkers: boolean;
+  onRoute: boolean | null;
   onSelect: (photo: PhotoWithStyle) => void;
   onHover: (photo: PhotoWithStyle | null) => void;
-}) {
-  const formattedDate = formatMapPhotoDate(photo.date);
-  const routeClass =
-    emphasiseRoute && activeRouteHrefSet.size > 0
-      ? activeRouteHrefSet.has(photo.href)
-        ? styles.pinActive
-        : styles.pinMuted
-      : "";
+};
 
+// A depth change only affects the outer marker. Keep its thumbnail, label
+// and interactions intact while the camera reorders pins.
+const PhotoPin = React.memo(function PhotoPin({
+  photo,
+  previewMarkers,
+  onRoute,
+  onSelect,
+  onHover,
+}: PhotoPinProps) {
+  const routeClass = onRoute === null ? "" : onRoute ? styles.pinActive : styles.pinMuted;
+  const formattedDate = formatMapPhotoDate(photo.date);
+  return (
+    <div className={previewMarkers ? styles.markerPreview : undefined}>
+      <LazyMapMarkerImage photo={photo} />
+      {previewMarkers ? (
+        // Decorative: the pin below already carries the same album and date as
+        // its accessible name, so announcing it twice would only add noise.
+        <span className={styles.markerPreviewLabel} aria-hidden="true">
+          {photo.album}
+          {formattedDate ? <span>{formattedDate}</span> : null}
+        </span>
+      ) : null}
+      <span
+        data-map-pin
+        style={{ color: photo.markerColor }}
+        className={[pinStyles.pin, routeClass].filter(Boolean).join(" ")}
+        role="button"
+        tabIndex={0}
+        aria-label={photoLabel(photo, formattedDate)}
+        onMouseOver={() => {
+          onHover(photo);
+        }}
+        onMouseLeave={() => {
+          onHover(null);
+        }}
+        onFocus={() => {
+          onHover(photo);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            event.stopPropagation();
+            onSelect(photo);
+          }
+        }}
+      />
+    </div>
+  );
+});
+
+const MapPhotoMarker = React.memo(function MapPhotoMarker({
+  zIndex,
+  ...pin
+}: PhotoPinProps & { zIndex: number }) {
+  const { photo, onSelect } = pin;
   return (
     <Marker
       at={{ lng: photo.decLng, lat: photo.decLat }}
@@ -401,47 +436,13 @@ const MapPhotoMarker = React.memo(function MapPhotoMarker({
       // Applied to MapLibre's own marker element, not a child: each marker sets
       // `will-change: transform`, which makes it a stacking context, so a
       // z-index on anything inside it cannot lift it past a sibling.
-      style={{ zIndex: depthKey ?? sortKey }}
+      style={{ zIndex }}
       onClick={(event) => {
         event.originalEvent.stopPropagation();
         onSelect(photo);
       }}
     >
-      <div className={previewMarkers ? styles.markerPreview : undefined}>
-        {showMarkerImages || previewMarkers ? <LazyMapMarkerImage photo={photo} /> : null}
-        {previewMarkers ? (
-          // Decorative: the pin below already carries the same album and date as
-          // its accessible name, so announcing it twice would only add noise.
-          <span className={styles.markerPreviewLabel} aria-hidden="true">
-            {photo.album}
-            {formattedDate ? <span>{formattedDate}</span> : null}
-          </span>
-        ) : null}
-        <span
-          data-map-pin
-          style={{ color: photo.markerColor }}
-          className={[pinStyles.pin, routeClass].filter(Boolean).join(" ")}
-          role="button"
-          tabIndex={0}
-          aria-label={photoLabel(photo)}
-          onMouseOver={() => {
-            onHover(photo);
-          }}
-          onMouseLeave={() => {
-            onHover(null);
-          }}
-          onFocus={() => {
-            onHover(photo);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              event.stopPropagation();
-              onSelect(photo);
-            }
-          }}
-        />
-      </div>
+      <PhotoPin {...pin} />
     </Marker>
   );
 });
@@ -466,52 +467,61 @@ const MapPhotoMarker = React.memo(function MapPhotoMarker({
  * Both are added back here rather than left to the DOM path, which only appears
  * once the map is zoomed well in.
  */
-export const MapPhotoMarkers = React.memo(function MapPhotoMarkers({
+export const MapPhotoMarkers = React.memo(function MapPhotoMarkers(props: MapPhotoMarkersProps) {
+  const {
+    photos,
+    rankingPool = photos,
+    visiblePhotos,
+    renderPhotos,
+    showMarkerImages,
+    previewMarkers = false,
+    emphasiseRoute,
+    activeRouteHrefSet,
+    onSelect,
+    onHover,
+  } = props;
+  const dateRanks = React.useMemo(
+    () => buildDateRanks(rankingPool.filter(hasCoordinates)),
+    [rankingPool],
+  );
+  const emphasisedHrefs = emphasiseRoute && activeRouteHrefSet.size > 0 ? activeRouteHrefSet : null;
+  if (showMarkerImages || previewMarkers) {
+    return (
+      <ThumbnailMarkers
+        photos={renderPhotos ?? visiblePhotos}
+        previewMarkers={previewMarkers}
+        dateRanks={dateRanks}
+        emphasisedHrefs={emphasisedHrefs}
+        onSelect={onSelect}
+        onHover={onHover}
+      />
+    );
+  }
+  return <DrawnPins {...props} dateRanks={dateRanks} emphasisedHrefs={emphasisedHrefs} />;
+});
+
+type PinOrder = {
+  dateRanks: ReadonlyMap<string, number>;
+  emphasisedHrefs: ReadonlySet<string> | null;
+};
+
+function DrawnPins({
   photos,
   visiblePhotos,
-  renderPhotos,
-  showMarkerImages,
-  previewMarkers = false,
-  emphasiseRoute,
-  activeRouteHrefSet,
   pinHalo = "rgba(255, 255, 255, 0.84)",
   order,
   onSelect,
   onHover,
-}: MapPhotoMarkersProps) {
+  dateRanks,
+  emphasisedHrefs,
+}: MapPhotoMarkersProps & PinOrder) {
   const isCoarsePointer = useCoarsePointer();
   const pinStroke = React.useMemo(() => ({ color: pinHalo, width: PIN_HALO_WIDTH }), [pinHalo]);
-  // Tilted, the ground recedes up the screen, so a pin drawn over another is
-  // claiming to be nearer than it is.
-  const { keyFor: depthKeyFor } = useMarkerDepth(useMap());
   const locatedPhotos = React.useMemo(() => photos.filter(hasCoordinates), [photos]);
   const locatedVisiblePhotos = React.useMemo(
     () => visiblePhotos.filter(hasCoordinates),
     [visiblePhotos],
   );
-  // The image markers below use the padded set so they mount just off-screen;
-  // everything keyed to what is actually visible (keyboard list, tap targets)
-  // stays on `visiblePhotos`. Falls back to the visible set when the caller
-  // passes no padded set.
-  const locatedRenderPhotos = React.useMemo(
-    () => (renderPhotos ? renderPhotos.filter(hasCoordinates) : locatedVisiblePhotos),
-    [renderPhotos, locatedVisiblePhotos],
-  );
-  // Let them arrive over a few frames. Everything in view mounting on one frame
-  // is what makes crossing the thumbnail zoom lurch instead of zoom.
-  const mountedPhotos = useStaggeredMarkerMounts(
-    locatedRenderPhotos,
-    MARKER_MOUNT_CHUNK,
-    showMarkerImages || previewMarkers,
-  );
-  // Held as `null` unless a route is actually being emphasised: the set behind
-  // it changes on every hover, and rebuilding the whole feature collection for
-  // an emphasis nobody is drawing would give the cost straight back.
-  const emphasisedHrefs = emphasiseRoute && activeRouteHrefSet.size > 0 ? activeRouteHrefSet : null;
-  // Ranked once per photo set, not per emphasis change: hovering a route
-  // reorders nothing, it only lifts a subset, so the sort stays out of the
-  // hover path.
-  const dateRanks = React.useMemo(() => buildDateRanks(locatedPhotos), [locatedPhotos]);
   const points = React.useMemo(
     (): PointFeature[] =>
       locatedPhotos.map((photo) => ({
@@ -520,7 +530,7 @@ export const MapPhotoMarkers = React.memo(function MapPhotoMarkers({
         color: photo.markerColor,
         radius: PIN_RADIUS,
         opacity: pinOpacity(photo, emphasisedHrefs),
-        sortKey: pinSortKey(photo, dateRanks, emphasisedHrefs, locatedPhotos.length),
+        sortKey: pinSortKey(photo, dateRanks, emphasisedHrefs),
       })),
     [locatedPhotos, emphasisedHrefs, dateRanks],
   );
@@ -577,38 +587,65 @@ export const MapPhotoMarkers = React.memo(function MapPhotoMarkers({
     [onHover, photosByHref],
   );
 
-  if (!showMarkerImages && !previewMarkers) {
-    // Where a coarse-pointer target layer exists it is the one that listens: two
-    // layers reporting the same tap would read as two taps, which is how a
-    // stacked location cycles past the photo the reader meant to open.
-    const interactions = { onPointClick: selectPoint, onPointHover: hoverPoint };
+  // Where a coarse-pointer target layer exists it is the one that listens: two
+  // layers reporting the same tap would read as two taps, which is how a
+  // stacked location cycles past the photo the reader meant to open.
+  const interactions = { onPointClick: selectPoint, onPointHover: hoverPoint };
 
-    return (
-      <>
-        {touchTargets.length > 0 ? (
-          <DataLayer
-            id="photo-marker-targets"
-            points={touchTargets}
-            {...(order !== undefined ? { order: order - 1 } : {})}
-            {...interactions}
-          />
-        ) : null}
+  return (
+    <>
+      {touchTargets.length > 0 ? (
         <DataLayer
-          id="photo-markers"
-          points={points}
-          stroke={pinStroke}
-          {...(order !== undefined ? { order } : {})}
-          {...(touchTargets.length > 0 ? {} : interactions)}
+          id="photo-marker-targets"
+          points={touchTargets}
+          {...(order !== undefined ? { order: order - 1 } : {})}
+          {...interactions}
         />
-        <MapPhotoKeyboardList
-          photos={locatedVisiblePhotos}
-          available={photosByHref}
-          onSelect={onSelect}
-          onHover={onHover}
-        />
-      </>
-    );
-  }
+      ) : null}
+      <DataLayer
+        id="photo-markers"
+        points={points}
+        stroke={pinStroke}
+        {...(order !== undefined ? { order } : {})}
+        {...(touchTargets.length > 0 ? {} : interactions)}
+      />
+      <MapPhotoKeyboardList
+        photos={locatedVisiblePhotos}
+        available={photosByHref}
+        onSelect={onSelect}
+        onHover={onHover}
+      />
+    </>
+  );
+}
+
+// Only the padded viewport affects this layer. The exact viewport drives the
+// keyboard list and touch targets in DrawnPins.
+const ThumbnailMarkers = React.memo(function ThumbnailMarkers({
+  photos,
+  previewMarkers = false,
+  onSelect,
+  onHover,
+  dateRanks,
+  emphasisedHrefs,
+}: Pick<MapPhotoMarkersProps, "photos" | "previewMarkers" | "onSelect" | "onHover"> & PinOrder) {
+  const { pitched, keyFor } = useMarkerDepth(useMap());
+  // Each batch revisits the pins already mounted. Project only the arrivals.
+  // keyFor changes on every pitched camera settle, including a rotation
+  // without a pitch change. A flat map needs no projection or cache.
+  const depthFor = React.useMemo(() => {
+    if (!pitched) return null;
+    const depths = new WeakMap<LocatedPhoto, number>();
+    return (photo: LocatedPhoto) => {
+      const cached = depths.get(photo);
+      if (cached !== undefined) return cached;
+      const depth = keyFor({ lng: photo.decLng, lat: photo.decLat });
+      if (depth !== null) depths.set(photo, depth);
+      return depth;
+    };
+  }, [pitched, keyFor]);
+  const located = React.useMemo(() => photos.filter(hasCoordinates), [photos]);
+  const mountedPhotos = useStaggeredMarkerMounts(located, MARKER_MOUNT_CHUNK);
 
   return (
     <>
@@ -616,12 +653,9 @@ export const MapPhotoMarkers = React.memo(function MapPhotoMarkers({
         <MapPhotoMarker
           key={photo.href}
           photo={photo}
-          showMarkerImages={showMarkerImages}
           previewMarkers={previewMarkers}
-          emphasiseRoute={emphasiseRoute}
-          activeRouteHrefSet={activeRouteHrefSet}
-          sortKey={pinSortKey(photo, dateRanks, emphasisedHrefs, locatedPhotos.length)}
-          depthKey={depthKeyFor({ lng: photo.decLng, lat: photo.decLat })}
+          onRoute={emphasisedHrefs?.has(photo.href) ?? null}
+          zIndex={depthFor?.(photo) ?? pinSortKey(photo, dateRanks, emphasisedHrefs)}
           onSelect={onSelect}
           onHover={onHover}
         />

@@ -3,6 +3,7 @@
  */
 
 import { act, render } from "@testing-library/react";
+import { Profiler } from "react";
 import { depthSortKey, isPitched, PITCH_ORDERING_THRESHOLD, useMarkerDepth } from "./mapDepth";
 
 describe("isPitched", () => {
@@ -58,6 +59,20 @@ describe("useMarkerDepth", () => {
     const { getByTestId } = render(<Probe map={map} />);
 
     expect(getByTestId("probe")).toHaveTextContent("false:null");
+  });
+
+  it("skips depth updates when a flat map pans or zooms", () => {
+    const { map, fire } = makeMap(0, () => ({ y: 300 }));
+    const onRender = jest.fn();
+    render(
+      <Profiler id="depth" onRender={onRender}>
+        <Probe map={map} />
+      </Profiler>,
+    );
+    onRender.mockClear();
+    act(() => fire("moveend"));
+    act(() => fire("zoomend"));
+    expect(onRender).not.toHaveBeenCalled();
   });
 
   it("orders by screen depth once the camera is tilted", () => {

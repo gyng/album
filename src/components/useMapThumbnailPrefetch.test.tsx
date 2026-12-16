@@ -11,15 +11,18 @@ const photo = (src: string): Pick<MapWorldEntry, "src"> => ({
 });
 
 let requested: string[] = [];
+let images: EventTarget[] = [];
 const realImage = window.Image;
 
 beforeEach(() => {
   requested = [];
-  class RecordingImage {
+  images = [];
+  class RecordingImage extends EventTarget {
     decoding = "";
     fetchPriority = "";
-    addEventListener() {}
+
     set src(value: string) {
+      images.push(this);
       requested.push(value);
     }
   }
@@ -58,4 +61,48 @@ it("caps a dense viewport so warming cannot flood the tile requests", () => {
     useMapThumbnailPrefetch(photos, true, 2);
   });
   expect(requested).toEqual(["/photo-0.jpg", "/photo-1.jpg"]);
+});
+
+it("does not spend another viewport budget on a tiny pan", () => {
+  const first = [photo("a"), photo("b"), photo("c")];
+  const { rerender } = renderHook((rows) => useMapThumbnailPrefetch(rows, true, 2), {
+    initialProps: first,
+  });
+  rerender([...first, photo("d")]);
+  expect(requested).toEqual(["a", "b"]);
+  rerender(first.slice(1));
+  expect(requested).toEqual(["a", "b", "c"]);
+});
+
+it("gives free slots to the latest viewport and stops queuing after reveal", () => {
+  const initial = Array.from({ length: 60 }, (_, i) => photo(String(i)));
+  const { rerender } = renderHook(({ rows, enabled }) => useMapThumbnailPrefetch(rows, enabled), {
+    initialProps: { rows: initial, enabled: true },
+  });
+  expect(images).toHaveLength(8);
+  const rows = [photo("new"), photo("next")];
+  rerender({ rows, enabled: true });
+  expect(images).toHaveLength(8);
+  images[0]!.dispatchEvent(new Event("load"));
+  expect(requested.at(-1)).toBe("new");
+  rerender({ rows, enabled: false });
+  images[1]!.dispatchEvent(new Event("error"));
+  expect(images).toHaveLength(9);
+});
+
+it("allows a later pass to retry a failed download", () => {
+  const { rerender } = renderHook(() => useMapThumbnailPrefetch([photo("a")], true));
+  images[0]!.dispatchEvent(new Event("error"));
+  rerender();
+  expect(requested).toEqual(["a", "a"]);
+});
+
+it("warms the same square asset as the pin", () => {
+  renderHook(() => {
+    useMapThumbnailPrefetch(
+      [photo("/data/albums/trip/.resized_images/my%20photo.jpg%40800.avif")],
+      true,
+    );
+  });
+  expect(requested).toEqual(["/data/map-thumbnails/trip/my%20photo.jpg.webp"]);
 });

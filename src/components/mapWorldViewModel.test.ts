@@ -1,12 +1,11 @@
-import type { MapWorldEntry, TimeRange } from "../util/pageDataTypes";
+import type { MapWorldEntry } from "../util/pageDataTypes";
 import {
   filterPhotosByBounds,
-  filterPhotosByQuery,
+  createMapSearch,
   formatMapPhotoDate,
   formatMapPhotoDateTime,
   getLegendYears,
   getPhotoDateStats,
-  isPhotoInTimeRange,
   nextThumbnailStage,
   stylePhotosByRecency,
 } from "./mapWorldViewModel";
@@ -29,16 +28,13 @@ describe("mapWorldViewModel", () => {
     expect(formatMapPhotoDateTime("not-a-date")).toBeNull();
   });
 
-  it("filters dated photos against an inclusive wall-clock range", () => {
-    const range: TimeRange = {
-      fromMs: Date.UTC(2024, 0, 2, 3, 4, 5),
-      toMs: Date.UTC(2024, 0, 3, 3, 4, 5),
-    };
-
-    expect(isPhotoInTimeRange(photo(), range)).toBe(true);
-    expect(isPhotoInTimeRange(photo({ date: "2024-01-03T03:04:05" }), range)).toBe(true);
-    expect(isPhotoInTimeRange(photo({ date: "2024-01-04T03:04:05" }), range)).toBe(false);
-    expect(isPhotoInTimeRange(photo({ date: null }), range)).toBe(false);
+  it("retains the first and last dated photos when the timestamps tie", () => {
+    const first = photo({ href: "first" });
+    const last = photo({ href: "last" });
+    const stats = getPhotoDateStats([first, photo({ date: null }), last]);
+    expect(stats.oldest).toBe(first);
+    expect(stats.newest).toBe(last);
+    expect(stats.range).toBe(0);
   });
 
   it("derives recency styles without mutating the input", () => {
@@ -97,11 +93,15 @@ describe("mapWorldViewModel", () => {
       getPhotoDateStats([]),
     );
 
-    expect(
-      filterPhotosByBounds(photos, { north: 50, south: 20, west: 170, east: -170 }).map(
-        ({ href }) => href,
-      ),
-    ).toEqual(["east", "west"]);
+    for (const [west, east] of [
+      [170, -170],
+      [170, 190],
+      [-190, -170],
+    ] as const) {
+      expect(
+        filterPhotosByBounds(photos, { north: 50, south: 20, west, east }).map(({ href }) => href),
+      ).toEqual(["east", "west"]);
+    }
   });
 
   it("uses year labels only when the collection spans distinct valid years", () => {
@@ -136,24 +136,19 @@ describe("mapWorldViewModel", () => {
       ["france", "Paris café"],
     ]);
 
-    expect(
-      filterPhotosByQuery(photos, "  CAFE hong ", searchIndex).map(({ href }) => href),
-    ).toEqual(["hong-kong"]);
-    expect(filterPhotosByQuery(photos, "cat", searchIndex).map(({ href }) => href)).toEqual([
-      "hong-kong",
-      "japan",
-    ]);
-    expect(filterPhotosByQuery(photos, "")).toBe(photos);
-    expect(
-      filterPhotosByQuery(
-        [photo({ href: "external" })],
-        "fuzzy",
-        new Map([["external", "cute fuzzy animal"]]),
-      ).map(({ href }) => href),
-    ).toEqual(["external"]);
-    expect(
-      filterPhotosByQuery([photo({ album: "Undated archive", date: null })], "undated archive"),
-    ).toHaveLength(1);
+    const get = jest.spyOn(searchIndex, "get");
+    const search = createMapSearch(photos, searchIndex);
+    expect(search("  CAFE hong ").map(({ href }) => href)).toEqual(["hong-kong"]);
+    expect(search("cat").map(({ href }) => href)).toEqual(["hong-kong", "japan"]);
+    expect(search("")).toBe(photos);
+    expect(get).toHaveBeenCalledTimes(photos.length);
+    const external = createMapSearch(
+      [photo({ href: "external" })],
+      new Map([["external", "cute fuzzy animal"]]),
+    );
+    expect(external("fuzzy").map(({ href }) => href)).toEqual(["external"]);
+    const undated = createMapSearch([photo({ album: "Undated archive", date: null })], new Map());
+    expect(undated("undated archive")).toHaveLength(1);
   });
 });
 

@@ -38,11 +38,19 @@ export const useStaggeredMarkerMounts = <T extends { href: string }>(
   // next render without waiting for a frame to be granted.
   // Without frames to spread them over (a test environment), everything mounts.
   const canStagger = typeof requestAnimationFrame === "function";
-  const mounted = React.useMemo(
-    () =>
-      !enabled ? [] : canStagger ? photos.filter((photo) => admitted.has(photo.href)) : [...photos],
-    [admitted, canStagger, enabled, photos],
-  );
+  // Find the next batch while collecting the mounted pins. Avoid allocating
+  // the full list of pending photos again on every frame.
+  const { mounted, pending } = React.useMemo(() => {
+    const mounted: T[] = [];
+    const pending: string[] = [];
+    if (enabled) {
+      for (const photo of photos) {
+        if (!canStagger || admitted.has(photo.href)) mounted.push(photo);
+        else if (pending.length < chunk) pending.push(photo.href);
+      }
+    }
+    return { mounted, pending };
+  }, [admitted, canStagger, chunk, enabled, photos]);
 
   // Nothing admitted at all — the map has just been handed a set it has never
   // shown, by a reveal, a filter, or a jump somewhere else entirely. Seeded
@@ -50,7 +58,12 @@ export const useStaggeredMarkerMounts = <T extends { href: string }>(
   // the map having lost its markers. Converges immediately: the seed is
   // non-empty whenever `photos` is.
   if (enabled && photos.length > 0 && mounted.length === 0) {
-    setAdmitted(new Set(photos.slice(0, chunk).map((photo) => photo.href)));
+    setAdmitted(new Set(pending));
+  } else if (enabled && mounted.length < admitted.size) {
+    // A pan can lose markers without gaining any. Forget those departures
+    // even when there is no pending batch to rebuild the set. Otherwise a
+    // reverse pan can mount the entire previous neighbourhood in one frame.
+    setAdmitted(new Set(mounted.map((photo) => photo.href)));
   }
   // Forgotten rather than kept while disabled: the next reveal has to stagger
   // from nothing, and holding the set would let it mount everything at once.
@@ -59,29 +72,13 @@ export const useStaggeredMarkerMounts = <T extends { href: string }>(
   }
 
   React.useEffect(() => {
-    if (!enabled || !canStagger) {
-      return;
-    }
-
-    const pending = photos.filter((photo) => !admitted.has(photo.href));
-    if (pending.length === 0) {
-      return;
-    }
+    if (!pending.length) return;
 
     const handle = requestAnimationFrame(() => {
+      // Departures have already been removed above.
       setAdmitted((current) => {
-        const next = new Set<string>();
-        // Rebuilt from what is actually in range, so the set cannot grow into a
-        // record of every photo the map has ever shown.
-        photos.forEach((photo) => {
-          if (current.has(photo.href)) {
-            next.add(photo.href);
-          }
-        });
-        pending.slice(0, chunk).forEach((photo) => {
-          next.add(photo.href);
-        });
-
+        const next = new Set(current);
+        for (const href of pending) next.add(href);
         return next;
       });
     });
@@ -89,7 +86,7 @@ export const useStaggeredMarkerMounts = <T extends { href: string }>(
     return () => {
       cancelAnimationFrame(handle);
     };
-  }, [admitted, canStagger, chunk, enabled, photos]);
+  }, [pending]);
 
   return mounted;
 };

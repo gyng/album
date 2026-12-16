@@ -112,3 +112,20 @@ it("shows a chunk at once when the map is handed a set it has never shown", () =
   nextFrame();
   expect(result.current).toHaveLength(5);
 });
+
+it.each([0, 1])("staggers returning pins after a pan leaves %i in range", (remaining) => {
+  const all = photos(8);
+  const { result, rerender } = renderHook(({ items }) => useStaggeredMarkerMounts(items, 2), {
+    initialProps: { items: all },
+  });
+  nextFrame();
+  nextFrame();
+  nextFrame();
+  expect(result.current).toHaveLength(8);
+  rerender({ items: all.slice(0, remaining) });
+  expect(result.current).toHaveLength(remaining);
+  rerender({ items: all });
+  expect(result.current).toHaveLength(remaining || 2);
+  nextFrame();
+  expect(result.current).toHaveLength((remaining || 2) + 2);
+});
