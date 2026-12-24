@@ -59,7 +59,9 @@ Shared primitives live in `src/components/ui/` and are exported from its barrel.
 
 - `Button` / `ButtonLink` — actions. Primary fill is for the main action; quiet
   actions use minimal chrome; `active` marks a selected option and must be paired
-  with `aria-pressed`.
+  with `aria-pressed`. `size="compact"` is the dense form. `ButtonLink` navigates
+  in the app, so an internal link takes it rather than `buttonStyles` on an
+  `AppLink`; `buttonStyles` is for an element neither can render.
 - `Pill` / `PillButton` — legacy rounded action links and buttons, sharing
   `Button`'s control shape. Search tags remain chips and photograph overlay
   controls remain pills.
@@ -299,8 +301,8 @@ and illustration prompts: [Fun games](fun-games.md).
 
 ### Themes and identity
 
-Darkroom's safelight accent is `#ed3535`; default Dark uses `#ff5959` for
-readable accent text on charcoal. Both avoid an orange tint. Browser and install
+Light and Dark share a teal accent, set once as a `light-dark()` pair. Darkroom
+keeps the safelight's red. Browser and install
 icons share a six-blade aperture mark: the favicon is a small SVG and install
 PNGs are generated from the canonical `public/pwa-icon.svg`.
 
@@ -336,3 +338,29 @@ before committing; publish only when requested.
 
 This file states rules, not history: record what changed and how it was
 validated in the commit.
+
+## Theme skins
+
+A named theme is a set of tokens in `globals.css`. Shared controls read `--control-skin`, `--control-skin-hover`, `--control-ink`, `--control-ink-muted`, `--control-font` and `--control-shadow`, so a theme dresses every control without selecting any of them. A theme whose `--control-shadow` falls outside the button sets `--control-bleed` to its reach, which the scrolling rows leave room for. A primary, selected or overlay control keeps the fill its label was chosen for. Rules a token cannot express (titles, picture frames, underlined links) sit inside `:where()` with one element of specificity, so a component class always wins.
+
+A panel of dark glass over photographs carries `data-dark-glass`. It resets the control tokens, returns headings to the body face, and swaps the accent for `--c-accent-on-dark`, since a light theme's accent is too dark to mark a selection there.
+
+Themes drawn from a real thing keep to its sources, and depart from them only for contrast:
+
+| Theme | Source | Departure |
+| --- | --- | --- |
+| Survey 1930s | Ordnance Survey one-inch sheet: red A roads, red-brown contours, green woods, italic village names | |
+| Solarized | The sixteen published values in their published roles | Text sits one step up the content scale |
+| Game Boy | BGB's colour-checked readings of the original LCD | The four greens are spread apart; the panel is about 2:1 end to end |
+| Teletext | Seven colours on black; Bedstead, a redrawing of the SAA5050 character set | Proportional layout, not a 40 by 24 grid |
+| Mosaic | Colours sampled from a screenshot of the browser: `#bfbfbf` ground, blue links, maroon buttons | |
+| Frutiger Aero | Personal and studio work of 2000 to 2005 in CARI's Vectorheart and Frutiger Aero galleries: vector shards, isometric blocks, wide lettering, hairlines ending in squares, leaves and bubbles | |
+| GeoCities | Restored homesteads in the SoHo and Paris neighbourhoods, and Olia Lialina's *A Vernacular Web*: crumpled paper, a flower border, a garland, a rainbow title, buttons of carved stone, Times and blue links | The rainbow is darkened to read on paper |
+| Desktop 84 | The 1984 Macintosh screen, which was one bit deep | Greys stand in for its dither patterns |
+| Ugliest | Pantone 448 C, which Australian smokers rated least attractive in the research behind plain tobacco packaging | Text still passes contrast |
+| Jazz cup | The waxed cup of 1992: two inks on white, indigo where they overprint; the scribble is our own drawing, not the trademarked print | [Jazz](https://en.wikipedia.org/wiki/Jazz_(design)) |
+| Memphis | Laminate colours of Sottsass's Carlton, no two neighbours alike; a drawn shelf beside each title, squiggle and check down the edges | |
+
+Frames on photographs are for the loud and old-screen themes only, and stay narrow enough for the thumbnail grids. Scenery goes behind the page, never over a photograph; a picture that should not scroll is `--theme-scenery`, a pinned layer, because iOS ignores `background-attachment: fixed`. Audit text contrast in every theme after changing a token.
+
+Text in the accent colour uses `--c-accent-text`, not `--c-accent`.
