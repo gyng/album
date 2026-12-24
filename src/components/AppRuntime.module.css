@@ -30,13 +30,13 @@
   background-color: transparent;
   border: solid var(--size-1) var(--c-accent);
   border-radius: var(--radius-control);
-  color: var(--c-accent);
+  color: var(--c-accent-text);
   font-size: inherit;
   cursor: pointer;
 }
 
 .updateReloadButton:hover {
-  background-color: color-mix(in oklch, var(--c-accent) 12%, transparent);
+  background-color: color-mix(in oklab, var(--c-accent) 12%, transparent);
 }
 
 .updateDismissButton {

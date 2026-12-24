@@ -26,7 +26,7 @@
 }
 
 .sparklineBar {
-  fill: color-mix(in oklch, var(--c-font) 25%, transparent);
+  fill: color-mix(in oklab, var(--c-font) 25%, transparent);
 }
 
 .sparklineBarActive {
@@ -49,7 +49,7 @@
   position: absolute;
   inset-inline: 0;
   block-size: calc(var(--line-hairline) * 3);
-  background: color-mix(in oklch, var(--c-font) 18%, transparent);
+  background: color-mix(in oklab, var(--c-font) 18%, transparent);
   border-radius: calc(var(--line-hairline) * 2);
 }
 
@@ -114,7 +114,7 @@
   align-items: center;
   font-size: inherit;
   font-variant-numeric: tabular-nums;
-  color: color-mix(in oklch, var(--c-font) 70%, transparent);
+  color: color-mix(in oklab, var(--c-font) 70%, transparent);
   margin-block-start: calc(var(--line-hairline) * 2);
   line-height: 1;
 }
@@ -143,7 +143,7 @@
 }
 
 .resetButton:hover {
-  background: color-mix(in oklch, var(--c-font) 10%, transparent);
+  background: color-mix(in oklab, var(--c-font) 10%, transparent);
   color: var(--c-font);
 }
 

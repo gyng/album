@@ -87,7 +87,6 @@
 
 .similarButtonIcon {
   display: inline-block;
-  filter: grayscale(100%);
 }
 
 /* On a touch screen the button is on every tile, so it draws only a small disc

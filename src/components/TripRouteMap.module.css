@@ -14,12 +14,6 @@
   overflow: hidden;
 }
 
-.empty {
-  margin: 0;
-  font-size: var(--fs-s);
-  color: var(--c-bg-contrast-light);
-}
-
 /* The same pin the rest of the site drops, with the day's picture standing
    above it. The day number lives on the drawing that renders before this map
    does, not here. */
@@ -36,8 +30,8 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
   box-shadow:
-    0 0 0 var(--size-2) color-mix(in oklch, var(--c-white) 84%, transparent),
-    0 var(--size-1) var(--size-2) color-mix(in oklch, var(--c-black) 18%, transparent);
+    0 0 0 var(--size-2) color-mix(in oklab, var(--c-white) 84%, transparent),
+    0 var(--size-1) var(--size-2) color-mix(in oklab, var(--c-black) 18%, transparent);
 }
 
 /* Matches MapWorld's photo markers: the thumbnail stands above the pin rather
@@ -55,7 +49,7 @@
   object-fit: cover;
   object-position: bottom;
   border-radius: var(--radius-panel);
-  border: solid var(--size-1) color-mix(in oklch, var(--c-white) 50%, transparent);
+  border: solid var(--size-1) color-mix(in oklab, var(--c-white) 50%, transparent);
   isolation: isolate;
   opacity: 0;
   transition:

@@ -73,7 +73,7 @@
 .back {
   font-size: min(var(--fs-l), 4dvh);
   line-height: 1;
-  color: var(--c-accent);
+  color: var(--c-accent-text);
 }
 .match {
   position: absolute;

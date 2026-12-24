@@ -15,7 +15,7 @@
     z-index: var(--z-sticky);
     background: var(--c-bg);
     border-radius: var(--radius-preview);
-    box-shadow: 0 var(--space-2) var(--space-3) color-mix(in oklch, var(--c-bg) 85%, transparent);
+    box-shadow: 0 var(--space-2) var(--space-3) color-mix(in oklab, var(--c-bg) 85%, transparent);
   }
 }
 /* The same dock, past the breakpoint, for a board with nothing beside it. */
@@ -26,5 +26,5 @@
   padding-block: var(--space-1);
   background: var(--c-bg);
   border-radius: var(--radius-preview);
-  box-shadow: 0 var(--space-2) var(--space-3) color-mix(in oklch, var(--c-bg) 85%, transparent);
+  box-shadow: 0 var(--space-2) var(--space-3) color-mix(in oklab, var(--c-bg) 85%, transparent);
 }

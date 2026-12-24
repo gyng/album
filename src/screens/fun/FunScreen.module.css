@@ -62,7 +62,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--c-accent);
+  color: color-mix(in oklab, var(--c-accent-text) 75%, var(--c-font));
   font-size: var(--fs-sm);
 }
 

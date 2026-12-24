@@ -16,7 +16,7 @@
 
 .link:hover {
   color: var(--c-font);
-  background-color: color-mix(in oklch, var(--c-bg-contrast-light) 18%, transparent);
+  background-color: color-mix(in oklab, var(--c-bg-contrast-light) 18%, transparent);
 }
 
 .link:focus-visible {

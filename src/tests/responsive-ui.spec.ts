@@ -1,5 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
 import { gotoHydrated } from "./hydrated";
+import { NAMED_THEMES } from "../util/theme";
+
+/** Everything a theme could do to a photograph, as one comparable string. */
+const photographFrame = (page: Page): Promise<string> =>
+  page
+    .locator("main img")
+    .first()
+    .evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [
+        style.borderWidth,
+        style.outlineStyle,
+        style.outlineWidth,
+        style.boxShadow,
+        style.filter,
+      ].join("|");
+    });
 
 const expectNoDocumentOverflow = async (page: Page) => {
   const dimensions = await page.locator("html").evaluate((root) => ({
@@ -160,128 +177,66 @@ test.describe("Responsive UI", () => {
     }
   });
 
-  test("fantasy themes have distinct scenery and typography", async ({ page }) => {
-    const themes = [
-      "slate",
-      "watercolour",
-      "ember",
-      "bling",
-      "herbarium",
-      "arcana",
-      "terminal",
+  // The registry is the list, so a new theme is held to this without being
+  // added here.
+  test("every named theme loads its own faces and frames photographs only where it should", async ({
+    page,
+  }) => {
+    // One page load per theme, against a budget meant for one journey.
+    test.slow();
+    const framed: readonly string[] = [
+      "neobrutalism",
+      "frutiger-aero",
+      "memphis",
+      "jazz",
+      "illuminated",
       "desktop",
+      "game-boy",
+      "mosaic",
+      "geocities",
+      "bling",
+      "ugly",
     ];
-    const typeSignatures = new Set<string>();
+    await page.goto("/?theme=light", { waitUntil: "load" });
+    const plainPhotograph = await photographFrame(page);
 
-    for (const theme of themes) {
+    for (const theme of NAMED_THEMES) {
       await page.goto(`/?theme=${theme}`, { waitUntil: "load" });
       await page.evaluate(() => document.fonts.ready);
-
-      const heading = page.getByRole("heading", { name: "Snapshots", exact: true });
-      await expect(heading).toBeVisible();
       await expect(page.locator("html")).toHaveClass(new RegExp(`theme-${theme}`));
 
-      const appearance = await heading.evaluate((element) => {
-        // Check only the stack's FIRST family — the themed display face this
-        // test exists to prove is shipped and loaded. fonts.check() over the
-        // whole stack would also demand every registered fallback WEBFONT be
-        // loaded, but the browser never fetches a fallback whose glyphs are
-        // never needed (e.g. Desktop 84's IBM Plex Mono behind Pixelify
-        // Sans), so a full-stack check fails on exactly the healthy path.
-        const firstFamily = (fontFamily: string) => fontFamily.split(",")[0]!.trim();
-        const stripQuotes = (family: string) => family.replace(/^"|"$/g, "");
-        // fonts.check treats an UNREGISTERED family as an always-available
-        // system font, so on its own it cannot catch a deleted @fontsource
-        // import. Pair it with an existence check: the themed face must have a
-        // registered FontFace that actually loaded.
-        const faceLoaded = (fontFamily: string) => {
-          const wanted = stripQuotes(firstFamily(fontFamily));
-          return [...document.fonts].some(
-            (face) => stripQuotes(face.family) === wanted && face.status === "loaded",
-          );
-        };
-        const bodyStyle = getComputedStyle(document.body);
-        const headingStyle = getComputedStyle(element);
-        return {
-          bodyFont: bodyStyle.fontFamily,
-          headingFont: headingStyle.fontFamily,
-          scenery: bodyStyle.backgroundImage,
-          bodyFontLoaded:
-            document.fonts.check(`${bodyStyle.fontSize} ${firstFamily(bodyStyle.fontFamily)}`) &&
-            faceLoaded(bodyStyle.fontFamily),
-          headingFontLoaded:
-            document.fonts.check(
-              `${headingStyle.fontWeight} ${headingStyle.fontSize} ${firstFamily(headingStyle.fontFamily)}`,
-            ) && faceLoaded(headingStyle.fontFamily),
-        };
-      });
+      const appearance = await page
+        .getByRole("heading", { name: "Snapshots", exact: true })
+        .evaluate((element) => {
+          // A stack may open with the reader's own copy of the face (Segoe UI,
+          // San Francisco), so any bundled one that loaded will do.
+          const families = (element: Element) =>
+            getComputedStyle(element)
+              .fontFamily.split(",")
+              .map((family) => family.trim().replace(/^"|"$/g, ""));
+          const loaded = (family: string) =>
+            [...document.fonts].some(
+              (face) => face.family.replace(/^"|"$/g, "") === family && face.status === "loaded",
+            );
+          const stacks = [families(document.body), families(element)];
+          return {
+            missing: stacks.filter((stack) => !stack.some(loaded)),
+            // A repeating ground is on the body; a picture is pinned behind it.
+            scenery: [null, "::before"]
+              .map((layer) => getComputedStyle(document.body, layer).backgroundImage)
+              .filter((image) => image !== "none"),
+          };
+        });
 
-      expect(appearance.scenery).not.toBe("none");
-      expect(appearance.headingFont).not.toBe(appearance.bodyFont);
-      // Bling's stacks are deliberately system-only (Impact / Comic Sans MS —
-      // a documented nostalgia gamble with no bundled face), so the
-      // loaded-webfont assertions do not apply to it.
-      if (theme !== "bling") {
-        expect(appearance.bodyFontLoaded).toBe(true);
-        expect(appearance.headingFontLoaded).toBe(true);
-      }
-      typeSignatures.add(`${appearance.bodyFont}|${appearance.headingFont}`);
+      expect(appearance.missing, theme).toEqual([]);
+      // A teletext page is black, and nothing else.
+      if (theme !== "teletext") expect(appearance.scenery, theme).not.toEqual([]);
+
+      const frame = await photographFrame(page);
+      if (framed.includes(theme)) expect(frame, theme).not.toBe(plainPhotograph);
+      else expect(frame, theme).toBe(plainPhotograph);
       await expectNoDocumentOverflow(page);
     }
-
-    expect(typeSignatures.size).toBe(themes.length);
-  });
-
-  test("expressive themes render distinct material treatments", async ({ page }) => {
-    const themes = [
-      "slate",
-      "watercolour",
-      "ember",
-      "bling",
-      "herbarium",
-      "arcana",
-      "terminal",
-      "desktop",
-    ];
-
-    const materialSignatures = new Set<string>();
-    const photographSignatures = new Set<string>();
-
-    for (const theme of themes) {
-      await page.goto(`/?theme=${theme}`, { waitUntil: "load" });
-      await page.evaluate(() => document.fonts.ready);
-
-      const material = await page.evaluate(() => {
-        const control = document.querySelector("select");
-        const photograph = document.querySelector("main img");
-        if (!control || !photograph) return null;
-        const controlStyle = getComputedStyle(control);
-        const photographStyle = getComputedStyle(photograph);
-        return {
-          control: [
-            controlStyle.backgroundColor,
-            controlStyle.backgroundImage,
-            controlStyle.borderColor,
-            controlStyle.borderRadius,
-            controlStyle.boxShadow,
-          ].join("|"),
-          photograph: [
-            photographStyle.border,
-            photographStyle.borderRadius,
-            photographStyle.boxShadow,
-            photographStyle.filter,
-            photographStyle.outline,
-          ].join("|"),
-        };
-      });
-
-      expect(material).not.toBeNull();
-      materialSignatures.add(material!.control);
-      photographSignatures.add(material!.photograph);
-    }
-
-    expect(materialSignatures.size).toBe(themes.length);
-    expect(photographSignatures.size).toBe(themes.length);
   });
 
   test("plain light and dark retain the original heading typography", async ({ page }) => {
@@ -375,18 +330,21 @@ test.describe("Responsive UI", () => {
 
     await page.locator('nav[aria-label="Jump to section"] a[href="#colour"]').click();
 
-    const segment = page.locator('a[title*=" around "]').last();
-    await expect(segment).toBeVisible();
+    const segments = page.locator('#colour a[title*=" around "]');
+    await expect(segments.last()).toBeVisible();
     await expectNoDocumentOverflow(page);
-    await segment.focus();
 
-    const tooltip = segment.locator('span[aria-hidden="true"]').first();
-    const box = await tooltip.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.width).toBeGreaterThanOrEqual(200);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-    await expectNoDocumentOverflow(page);
+    // Both ends of a year: each runs off its own side of the screen.
+    for (const segment of [segments.first(), segments.last()]) {
+      await segment.focus();
+      const tooltip = segment.locator("xpath=..").locator('[aria-hidden="true"] > *');
+      const box = await tooltip.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.width).toBeGreaterThanOrEqual(200);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+      await expectNoDocumentOverflow(page);
+    }
   });
 
   test("explore filters reflow at the narrowest supported viewport", async ({
@@ -408,6 +366,31 @@ test.describe("Responsive UI", () => {
     } finally {
       await context.close();
     }
+  });
+
+  test("an album between two others fits the narrowest supported viewport", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await gotoHydrated(page, "/album/test-simple");
+
+    // Two thumbnails side by side, which is what did not fit.
+    await expect(page.getByRole("link", { name: /^(Previous|Next) album/ })).toHaveCount(2);
+    await expectNoDocumentOverflow(page);
+  });
+
+  for (const route of ["/search", "/slideshow/diagnostics"]) {
+    test(`headings on ${route} descend one level at a time`, async ({ page }) => {
+      await gotoHydrated(page, route);
+      await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+      const levels = await page
+        .getByRole("heading")
+        .evaluateAll((all) => all.map((heading) => Number(heading.tagName.slice(1))));
+      expect(levels.filter((level, index) => level > (levels[index - 1] ?? 0) + 1)).toEqual([]);
+    });
+  }
+
+  test("the map is inside the page's main landmark", async ({ page }) => {
+    await gotoHydrated(page, "/map");
+    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveCount(1);
   });
 
   test("timeline date cells retain a focus indicator in forced colours", async ({ page }) => {

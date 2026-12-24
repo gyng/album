@@ -101,8 +101,8 @@
 
 @media (min-width: 961px) and (pointer: fine) {
   .slotActions button {
-    min-inline-size: var(--control-height-compact, 2rem);
-    min-block-size: var(--control-height-compact, 2rem);
+    min-inline-size: var(--compact-control-size);
+    min-block-size: var(--compact-control-size);
     padding: 0;
   }
 }

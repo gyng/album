@@ -28,8 +28,8 @@
   padding: var(--m-xs) var(--size-10);
   font-size: var(--fs-s);
   color: var(--c-bg-contrast-light);
-  background: color-mix(in oklch, var(--c-bg) 94%, var(--c-bg-contrast-dark));
-  border: var(--size-1) solid color-mix(in oklch, var(--c-bg-contrast-dark) 88%, transparent);
+  background: color-mix(in oklab, var(--c-bg) 94%, var(--c-bg-contrast-dark));
+  border: var(--size-1) solid color-mix(in oklab, var(--c-bg-contrast-dark) 88%, transparent);
   text-align: center;
 }
 
@@ -88,12 +88,12 @@
   display: flex;
   align-items: end;
   padding: var(--size-22) var(--m) var(--m);
-  background: color-mix(in oklch, var(--c-bg) 96%, var(--c-bg-contrast-dark));
-  border: var(--size-1) solid color-mix(in oklch, var(--c-bg-contrast-dark) 88%, transparent);
+  background: color-mix(in oklab, var(--c-bg) 96%, var(--c-bg-contrast-dark));
+  border: var(--size-1) solid color-mix(in oklab, var(--c-bg-contrast-dark) 88%, transparent);
 
   :where(.columnActive) & {
-    border-color: color-mix(in oklch, var(--c-accent) 70%, var(--c-font));
-    box-shadow: 0 0 0 var(--size-1) color-mix(in oklch, var(--c-accent) 70%, var(--c-font)) inset;
+    border-color: color-mix(in oklab, var(--c-accent) 70%, var(--c-font));
+    box-shadow: 0 0 0 var(--size-1) color-mix(in oklab, var(--c-accent) 70%, var(--c-font)) inset;
   }
 }
 
@@ -105,7 +105,7 @@
 }
 
 .barEmpty {
-  background: color-mix(in oklch, var(--c-bg-contrast-dark) 80%, transparent);
+  background: color-mix(in oklab, var(--c-bg-contrast-dark) 80%, transparent);
 }
 
 .label {
@@ -113,10 +113,6 @@
   font-size: var(--fs-xs);
   color: var(--c-bg-contrast-light);
   text-align: center;
-}
-
-.labelMuted {
-  color: transparent;
 }
 
 @container (max-width: 900px) {

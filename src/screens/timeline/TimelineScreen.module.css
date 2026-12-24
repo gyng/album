@@ -29,12 +29,6 @@
   margin: 0;
 }
 
-.kicker {
-  margin: var(--m-s) 0 0;
-  color: var(--c-bg-contrast-light);
-  max-inline-size: 52ch;
-}
-
 .layout {
   position: relative;
   display: grid;
@@ -54,7 +48,7 @@
 
 .selectedConnectorPath {
   fill: none;
-  stroke: color-mix(in oklch, var(--c-bg-contrast-light) 34%, transparent);
+  stroke: color-mix(in oklab, var(--c-bg-contrast-light) 34%, transparent);
   stroke-width: var(--size-1-5);
   stroke-linecap: round;
 }
@@ -135,7 +129,7 @@
   inline-size: var(--size-8);
   block-size: var(--size-8);
   border-radius: var(--radius-pill);
-  box-shadow: 0 0 0 var(--size-1) color-mix(in oklch, var(--c-bg) 60%, transparent);
+  box-shadow: 0 0 0 var(--size-1) color-mix(in oklab, var(--c-bg) 60%, transparent);
 }
 
 .memoryStrip {
@@ -248,6 +242,13 @@
 
   .dayPanel {
     order: -1;
+  }
+
+  /* The day comes first here but last in the document, which is a megabyte:
+     without this the heatmap paints at the top and then drops a screen when the
+     day arrives. */
+  .layout:not(:has(> .dayPanel)) > .leftColumn {
+    visibility: hidden;
   }
 }
 

@@ -2,9 +2,9 @@
   inline-size: 100%;
   max-inline-size: max(20dvw, var(--size-200));
   border: solid var(--line-hairline)
-    color-mix(in oklch, var(--c-bg-contrast-light) 45%, transparent);
+    color-mix(in oklab, var(--c-bg-contrast-light) 45%, transparent);
   border-radius: var(--radius-pill);
-  background-color: color-mix(in oklch, var(--c-bg-contrast-light) 14%, var(--c-bg));
+  background-color: color-mix(in oklab, var(--c-bg-contrast-light) 14%, var(--c-bg));
   color: var(--c-font);
   overflow: clip;
   font-size: var(--fs-s);
@@ -25,7 +25,7 @@
 /* Accent-tinted fill kept translucent against the page background so the
    overlaid label stays readable in every theme. */
 .progress {
-  background-color: color-mix(in oklch, var(--c-accent) 30%, var(--c-bg));
+  background-color: color-mix(in oklab, var(--c-accent) 30%, var(--c-bg));
   block-size: 100%;
   transition: inline-size var(--t-instant) var(--ease-out);
 }

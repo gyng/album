@@ -34,7 +34,7 @@
     flex: none;
     inline-size: var(--size-16);
     block-size: var(--size-16);
-    border: solid var(--line-hairline) color-mix(in oklch, var(--c-font) 35%, transparent);
+    border: solid var(--line-hairline) color-mix(in oklab, var(--c-font) 35%, transparent);
     border-radius: var(--m);
     background: radial-gradient(circle, var(--c-accent) 0 34%, transparent 35%), var(--c-bg);
   }

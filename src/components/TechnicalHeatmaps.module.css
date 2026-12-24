@@ -138,12 +138,13 @@
   padding: var(--m-xs);
   color: var(--c-font);
   text-decoration: none;
-  background: color-mix(
+  --cell-fill: color-mix(
     in srgb,
     var(--c-accent) calc(var(--intensity, 0) * 75%),
     var(--c-bg) calc(100% - (var(--intensity, 0) * 75%))
   );
-  border: var(--size-1) solid color-mix(in oklch, var(--c-bg-contrast-dark) 88%, transparent);
+  background: var(--cell-fill);
+  border: var(--size-1) solid color-mix(in oklab, var(--c-bg-contrast-dark) 88%, transparent);
   transition:
     transform var(--t-fast) var(--ease-out),
     border-color var(--t-fast) var(--ease-out);
@@ -173,23 +174,34 @@
 
 .cellColumnActive {
   z-index: var(--z-float);
-  border-color: color-mix(in oklch, var(--c-accent) 70%, var(--c-font));
-  box-shadow: 0 0 0 var(--size-1) color-mix(in oklch, var(--c-accent) 70%, var(--c-font)) inset;
+  border-color: color-mix(in oklab, var(--c-accent) 70%, var(--c-font));
+  box-shadow: 0 0 0 var(--size-1) color-mix(in oklab, var(--c-accent) 70%, var(--c-font)) inset;
 }
 
 .cellRelated {
   z-index: var(--z-float);
-  border-color: color-mix(in oklch, var(--c-accent) 65%, var(--c-font));
-  box-shadow: 0 0 0 var(--size-1) color-mix(in oklch, var(--c-accent) 65%, var(--c-font)) inset;
+  border-color: color-mix(in oklab, var(--c-accent) 65%, var(--c-font));
+  box-shadow: 0 0 0 var(--size-1) color-mix(in oklab, var(--c-accent) 65%, var(--c-font)) inset;
 }
 
 .cellEmpty {
-  background: color-mix(in oklch, var(--c-bg) 96%, var(--c-bg-contrast-dark));
+  --cell-fill: color-mix(in oklab, var(--c-bg) 96%, var(--c-bg-contrast-dark));
 }
 
 .cellCount {
   font-size: var(--fs-s);
   line-height: 1.1;
+}
+
+/* Black or white, by the cell's own luminance: every theme has its own accent,
+   and no blend with the intensity stays legible across all of them. */
+@supports (color: color(from red xyz-d65 x y z)) {
+  .cellCount {
+    color: color(
+      from var(--cell-fill) xyz-d65 clamp(0, (0.179 - y) * 1000000, 0.95)
+        clamp(0, (0.179 - y) * 1000000, 1) clamp(0, (0.179 - y) * 1000000, 1.089)
+    );
+  }
 }
 
 .caption {
@@ -208,25 +220,25 @@
 
 .overlayLine {
   fill: none;
-  stroke: color-mix(in oklch, var(--c-accent) 82%, var(--c-white));
+  stroke: color-mix(in oklab, var(--c-accent) 82%, var(--c-white));
   stroke-linecap: round;
 }
 
 .overlayLabel {
   pointer-events: none;
   filter: drop-shadow(
-    0 var(--size-1) var(--size-4) color-mix(in oklch, var(--c-bg) 70%, transparent)
+    0 var(--size-1) var(--size-4) color-mix(in oklab, var(--c-bg) 70%, transparent)
   );
 }
 
 .overlayLabelBg {
-  fill: color-mix(in oklch, var(--c-accent) 18%, var(--c-bg) 82%);
-  stroke: color-mix(in oklch, var(--c-accent) 55%, var(--c-font));
+  fill: color-mix(in oklab, var(--c-accent) 18%, var(--c-bg) 82%);
+  stroke: color-mix(in oklab, var(--c-accent) 55%, var(--c-font));
   stroke-width: var(--size-1-25);
 }
 
 .overlayLabel text {
-  fill: color-mix(in oklch, var(--c-white) 92%, var(--c-font));
+  fill: color-mix(in oklab, var(--c-white) 92%, var(--c-font));
   font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0.03em;

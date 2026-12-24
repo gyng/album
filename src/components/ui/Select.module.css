@@ -1,8 +1,8 @@
 .base {
   composes: base from "./Control.module.css";
   appearance: none;
-  background: var(--c-bg);
-  color: inherit;
+  background: var(--control-skin, var(--c-bg));
+  color: var(--control-ink, inherit);
   cursor: pointer;
   transition:
     background-color var(--t-theme) var(--ease-out),
@@ -24,20 +24,17 @@
   padding-inline-start: var(--control-padding-inline);
   padding-inline-end: calc(var(--m-xl) + var(--line-strong));
   min-block-size: var(--tap-target);
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position:
-    calc(100% - var(--fs-m)) 50%,
-    calc(100% - var(--m-m)) 50%;
-  background-size:
-    var(--m-xs) var(--m-xs),
-    var(--m-xs) var(--m-xs);
-  background-repeat: no-repeat;
+  /* The arrow is layered over the skin: a skin may itself be a gradient. */
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - var(--fs-m)) 50% /
+      var(--m-xs) var(--m-xs) no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - var(--m-m)) 50% /
+      var(--m-xs) var(--m-xs) no-repeat,
+    var(--control-skin, var(--c-bg));
 }
 
 .select:hover {
-  border-color: color-mix(in oklch, var(--c-accent) 72%, var(--c-bg-contrast-light));
+  border-color: color-mix(in oklab, var(--c-accent) 72%, var(--c-bg-contrast-light));
 }
 
 .select:focus-visible {
@@ -54,22 +51,18 @@
   line-height: var(--lh-caption);
   padding-inline-start: var(--m-m);
   padding-inline-end: var(--size-36);
-  background: var(--c-surface);
-  color: var(--c-font);
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position:
-    calc(100% - var(--m-m)) 50%,
-    calc(100% - var(--m-s)) 50%;
-  background-size:
-    calc(var(--m) + var(--line-hairline)) calc(var(--m) + var(--line-hairline)),
-    calc(var(--m) + var(--line-hairline)) calc(var(--m) + var(--line-hairline));
-  background-repeat: no-repeat;
+  color: var(--control-ink, var(--c-font));
+  /* The arrow is layered over the skin: a skin may itself be a gradient. */
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - var(--m-m)) 50% /
+      calc(var(--m) + var(--line-hairline)) calc(var(--m) + var(--line-hairline)) no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - var(--m-s)) 50% /
+      calc(var(--m) + var(--line-hairline)) calc(var(--m) + var(--line-hairline)) no-repeat,
+    var(--control-skin, var(--c-surface));
 }
 
 .compact:hover {
-  background-color: var(--c-surface-hover);
+  background-color: var(--control-skin-hover, var(--c-surface-hover));
 }
 
 .compact:focus-visible {
@@ -89,8 +82,11 @@
    a control that previews its choices (the theme and basemap pickers) adds a
    swatch to the row and nothing else. */
 @supports (appearance: base-select) {
+  /* It is a flex box in this mode, and packs its label to the top of whatever
+     height the control is given. */
   .base {
     appearance: base-select;
+    align-items: center;
   }
 
   .base::picker(select) {
@@ -121,11 +117,11 @@
 
   .base option:hover,
   .base option:focus-visible {
-    background: color-mix(in oklch, var(--c-bg-contrast-light) 18%, transparent);
+    background: color-mix(in oklab, var(--c-bg-contrast-light) 18%, transparent);
   }
 
   .base option:checked {
-    background: color-mix(in oklch, var(--c-accent) 14%, transparent);
+    background: color-mix(in oklab, var(--c-accent) 14%, transparent);
   }
 
   /* A group's name is a heading inside the menu, not a choice in it. */
@@ -147,14 +143,22 @@
   }
 
   /* The select's own arrow comes back as a real element, so the background
-     image the fallback draws is no longer needed. */
+     image the fallback draws is no longer needed, nor the room kept for it. */
   .select,
   .compact {
-    background-image: none;
+    padding-inline-end: var(--control-padding-inline);
+  }
+
+  .select {
+    background: var(--control-skin, var(--c-bg));
+  }
+
+  .compact {
+    background: var(--control-skin, var(--c-surface));
   }
 
   .base::picker-icon {
-    color: var(--c-bg-contrast-light);
+    color: var(--control-ink, var(--c-bg-contrast-light));
     transition: transform var(--t-fast) var(--ease-out);
   }
 

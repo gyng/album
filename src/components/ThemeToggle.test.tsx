@@ -23,7 +23,7 @@ describe("ThemeToggle", () => {
   it("hydrates cleanly before applying the stored theme", async () => {
     const serverMarkup = renderToString(<ThemeToggle />);
 
-    localStorage.setItem("theme", "paper");
+    localStorage.setItem("theme", "plaster");
     document.body.innerHTML = `<div id="root">${serverMarkup}</div>`;
 
     const container = document.getElementById("root");
@@ -38,32 +38,52 @@ describe("ThemeToggle", () => {
     });
 
     expect(consoleError).not.toHaveBeenCalled();
-    expect(getPicker()).toHaveValue("paper");
+    expect(getPicker()).toHaveValue("plaster");
     // A named theme applies its base scheme class plus its palette class.
     expect(document.body.classList.contains("light")).toBe(true);
-    expect(document.body.classList.contains("theme-paper")).toBe(true);
+    expect(document.body.classList.contains("theme-plaster")).toBe(true);
 
     consoleError.mockRestore();
+  });
+
+  // The pre-paint script has already set these. Taking them off and putting them
+  // back invalidates every style on the page, at the moment it is hydrating.
+  it("leaves the classes alone when the page already wears the theme", () => {
+    localStorage.setItem("theme", "dusk");
+    for (const element of [document.documentElement, document.body]) {
+      element.classList.add("dark", "theme-dusk");
+    }
+    const observer = new MutationObserver(() => {});
+    observer.observe(document, { attributes: true, attributeFilter: ["class"], subtree: true });
+
+    render(<ThemeToggle />);
+
+    const touched = observer
+      .takeRecords()
+      .filter(({ target }) => target === document.documentElement || target === document.body);
+    observer.disconnect();
+    expect(getPicker()).toHaveValue("dusk");
+    expect(touched).toHaveLength(0);
   });
 
   it("applies and persists a selected theme", () => {
     render(<ThemeToggle />);
 
-    fireEvent.change(getPicker(), { target: { value: "slate" } });
+    fireEvent.change(getPicker(), { target: { value: "solarized-dark" } });
 
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(document.documentElement.classList.contains("theme-slate")).toBe(true);
-    expect(localStorage.getItem("theme")).toBe("slate");
+    expect(document.documentElement.classList.contains("theme-solarized-dark")).toBe(true);
+    expect(localStorage.getItem("theme")).toBe("solarized-dark");
   });
 
   it.each([
-    ["watercolour", "Watercolour", "light"],
-    ["ember", "Ember", "dark"],
+    ["plaster", "Plaster", "light"],
+    ["solarized-dark", "Solarized Dark", "dark"],
     ["darkroom", "Darkroom", "dark"],
     ["bling", "Bling", "dark"],
-    ["herbarium", "Herbarium", "light"],
-    ["arcana", "Arcana", "dark"],
-    ["terminal", "Terminal", "dark"],
+    ["survey", "Survey 1930s", "light"],
+    ["teletext", "Teletext", "dark"],
+    ["mosaic", "Mosaic", "light"],
     ["desktop", "Desktop 84", "light"],
   ])("offers and applies the %s theme", (value, label, scheme) => {
     render(<ThemeToggle />);
@@ -95,19 +115,19 @@ describe("ThemeToggle", () => {
 
     render(<ThemeToggle />);
 
-    expect(getPicker()).toHaveValue("watercolour");
-    expect(document.documentElement).toHaveClass("theme-watercolour");
+    expect(getPicker()).toHaveValue("plaster");
+    expect(document.documentElement).toHaveClass("theme-plaster");
   });
 
   it("gives explicit URL themes precedence over stored preferences", () => {
     localStorage.setItem("theme", "light");
-    window.history.replaceState(window.history.state, "", "/?theme=ink");
+    window.history.replaceState(window.history.state, "", "/?theme=dusk");
 
     render(<ThemeToggle />);
 
-    expect(getPicker()).toHaveValue("ink");
+    expect(getPicker()).toHaveValue("dusk");
     expect(document.documentElement).toHaveClass("dark");
-    expect(document.documentElement).toHaveClass("theme-ink");
+    expect(document.documentElement).toHaveClass("theme-dusk");
   });
 
   it("follows the system only when asked, and stores that as a choice", () => {

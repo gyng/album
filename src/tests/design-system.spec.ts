@@ -23,7 +23,7 @@ const expectDensity = async (page: Page, density: string, height: number) => {
   }
 };
 
-for (const theme of ["light", "darkroom", "slate"]) {
+for (const theme of ["light", "darkroom", "geocities"]) {
   test(`shared control sizes remain aligned in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await gotoHydrated(page, `/design?theme=${theme}`);
@@ -145,4 +145,34 @@ test("stat rows keep their counts aligned when only some rows have an action", a
   const rows = page.locator("#status").getByText(/^(642|118)$/);
   const [first, second] = await Promise.all([rows.nth(0).boundingBox(), rows.nth(1).boundingBox()]);
   expect(Math.abs(first!.x + first!.width - (second!.x + second!.width))).toBeLessThan(1);
+});
+
+// A skin that outranked the component classes put white labels on pale fills.
+test("theme skins leave primary, selected and overlay controls their own fill", async ({
+  page,
+}) => {
+  const fills = () =>
+    page.evaluate(() => {
+      const fill = (element: Element | null | undefined) =>
+        element ? getComputedStyle(element).backgroundColor : null;
+      const named = (name: string) =>
+        [...document.querySelectorAll("main button")].find((b) => b.textContent?.trim() === name);
+      return {
+        primary: fill(named("Explore")),
+        plain: fill(named("Browse photos")),
+        overlay: fill(document.querySelector("#overlay-button button")),
+        selected: fill(document.querySelector('main [role="radio"][aria-checked="true"]')),
+        unselected: fill(document.querySelector('main [role="radio"][aria-checked="false"]')),
+      };
+    });
+  await gotoHydrated(page, "/design?theme=light");
+  const { overlay } = await fills();
+  expect(overlay).not.toBeNull();
+  for (const theme of ["geocities", "mosaic", "frutiger-aero", "desktop"]) {
+    await gotoHydrated(page, `/design?theme=${theme}`);
+    await expect.poll(async () => (await fills()).overlay).toBe(overlay);
+    const themed = await fills();
+    expect(themed.primary).not.toBe(themed.plain);
+    expect(themed.selected).not.toBe(themed.unselected);
+  }
 });

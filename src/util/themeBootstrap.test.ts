@@ -50,9 +50,9 @@ describe("THEME_BOOTSTRAP_SCRIPT", () => {
     // The valid stored preference (resolved via the legacy alias) must still
     // apply, even though the best-effort migration write threw.
     expect(document.documentElement.classList.contains("light")).toBe(true);
-    expect(document.documentElement.classList.contains("theme-watercolour")).toBe(true);
+    expect(document.documentElement.classList.contains("theme-plaster")).toBe(true);
     expect(document.body.classList.contains("light")).toBe(true);
-    expect(document.body.classList.contains("theme-watercolour")).toBe(true);
+    expect(document.body.classList.contains("theme-plaster")).toBe(true);
 
     setItemSpy.mockRestore();
   });
@@ -62,17 +62,17 @@ describe("THEME_BOOTSTRAP_SCRIPT", () => {
 
     runBootstrapScript();
 
-    expect(localStorage.getItem("theme")).toBe("watercolour");
-    expect(document.documentElement.classList.contains("theme-watercolour")).toBe(true);
+    expect(localStorage.getItem("theme")).toBe("plaster");
+    expect(document.documentElement.classList.contains("theme-plaster")).toBe(true);
   });
 
   it("applies a directly stored theme with no migration necessary", () => {
-    localStorage.setItem("theme", "ink");
+    localStorage.setItem("theme", "dusk");
 
     runBootstrapScript();
 
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(document.documentElement.classList.contains("theme-ink")).toBe(true);
+    expect(document.documentElement.classList.contains("theme-dusk")).toBe(true);
   });
 
   it("does not resolve Object.prototype members as theme aliases from the URL or storage", () => {
@@ -84,7 +84,7 @@ describe("THEME_BOOTSTRAP_SCRIPT", () => {
     // palette is applied, and the value falls through to the default rather than
     // resolving to whatever `constructor` happens to inherit.
     const namedClasses = ALL_THEME_CLASSES.filter((cls) => cls.startsWith("theme-"));
-    expect(document.documentElement.classList.contains("theme-watercolour")).toBe(false);
+    expect(document.documentElement.classList.contains("theme-plaster")).toBe(false);
     for (const cls of namedClasses) {
       expect(document.documentElement.classList.contains(cls)).toBe(false);
     }

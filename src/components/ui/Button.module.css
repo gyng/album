@@ -7,23 +7,25 @@
   justify-self: start;
   gap: var(--space-2);
   cursor: pointer;
+  color: var(--control-ink, inherit);
   text-align: center;
   text-decoration: none;
 
   & > kbd {
     color: inherit;
-    border-color: color-mix(in oklch, currentColor 35%, transparent);
+    border-color: color-mix(in oklab, currentColor 35%, transparent);
   }
 
   &:hover:not(:disabled) {
-    background-color: var(--c-surface-hover);
+    background-color: var(--control-skin-hover, var(--c-surface-hover));
   }
 
+  /* The shorthand also clears a theme's gradient, which would cover the fill. */
   &:active:not(:disabled),
   &.active {
     --c-surface-hover: var(--c-selected);
     --c-border-hover: var(--c-selected-border);
-    background-color: var(--c-selected);
+    background: var(--c-selected);
     border-color: var(--c-selected-border);
     color: var(--c-font);
   }
@@ -34,7 +36,7 @@
 
   &:hover:not(:disabled) {
     border-color: var(--c-accent);
-    background-color: color-mix(in oklch, var(--c-accent) 14%, var(--c-bg));
+    background-color: color-mix(in oklab, var(--c-accent) 14%, var(--c-bg));
     color: var(--c-font);
   }
 }
@@ -43,12 +45,12 @@
    light-dark() flips the label because dark-scheme accents are bright. */
 .primary {
   border-color: var(--c-accent);
-  background-color: var(--c-accent);
+  background: var(--c-accent);
   color: light-dark(var(--c-white), var(--c-black));
 
   &:hover:not(:disabled) {
-    background-color: color-mix(in oklch, var(--c-accent) 86%, var(--c-font));
-    border-color: color-mix(in oklch, var(--c-accent) 86%, var(--c-font));
+    background-color: color-mix(in oklab, var(--c-accent) 86%, var(--c-font));
+    border-color: color-mix(in oklab, var(--c-accent) 86%, var(--c-font));
     color: light-dark(var(--c-white), var(--c-black));
   }
 }
@@ -58,14 +60,22 @@
   padding-inline: var(--space-2);
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
   color: var(--c-bg-contrast-light);
   text-decoration: underline;
   text-underline-offset: var(--m);
 
   &:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--c-bg-contrast-light) 12%, transparent);
+    background: color-mix(in oklab, var(--c-bg-contrast-light) 12%, transparent);
     color: var(--c-font);
   }
+}
+
+.compact {
+  min-block-size: var(--compact-control-size);
+  padding-block: var(--space-1);
+  font-size: var(--fs-s);
+  line-height: var(--lh-caption);
 }
 
 .large {

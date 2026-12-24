@@ -1,10 +1,12 @@
 import { forwardRef } from "react";
+import { AppLink } from "../platform";
+import type { AppLinkProps } from "../platform";
 import styles from "./Button.module.css";
 
 export { default as buttonStyles } from "./Button.module.css";
 
 type ButtonVariant = "surface" | "accent" | "primary" | "quiet";
-type ButtonSize = "standard" | "large" | "icon";
+type ButtonSize = "standard" | "compact" | "large" | "icon";
 
 const getClassName = (
   variant: ButtonVariant | undefined,
@@ -17,6 +19,7 @@ const getClassName = (
     variant === "accent" ? styles.accent : "",
     variant === "primary" ? styles.primary : "",
     variant === "quiet" ? styles.quiet : "",
+    size === "compact" ? styles.compact : "",
     size === "large" ? styles.large : "",
     size === "icon" ? styles.icon : "",
     active ? styles.active : "",
@@ -28,7 +31,7 @@ const getClassName = (
 type SharedProps = {
   variant?: ButtonVariant;
   size?: ButtonSize;
-  active?: boolean;
+  active?: boolean | undefined;
 };
 
 export const Button = forwardRef<
@@ -45,6 +48,7 @@ export const Button = forwardRef<
 
 Button.displayName = "Button";
 
+/** A link that looks like a `Button`. Internal addresses navigate in the app. */
 export const ButtonLink = ({
   variant,
   size,
@@ -52,8 +56,8 @@ export const ButtonLink = ({
   className,
   children,
   ...rest
-}: SharedProps & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-  <a className={getClassName(variant, size, active, className)} {...rest}>
+}: SharedProps & AppLinkProps) => (
+  <AppLink className={getClassName(variant, size, active, className)} {...rest}>
     {children}
-  </a>
+  </AppLink>
 );

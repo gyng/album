@@ -48,6 +48,12 @@
   max-inline-size: var(--size-360);
 }
 
+/* Nothing to clear yet: the room for the button goes to the placeholder. */
+.query:placeholder-shown {
+  padding-inline-end: var(--control-padding-inline);
+  text-overflow: ellipsis;
+}
+
 .search button {
   flex-shrink: 0;
 }

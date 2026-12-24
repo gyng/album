@@ -13,11 +13,11 @@ describe("useActiveTheme", () => {
   });
 
   it("reads the named theme the page is wearing", () => {
-    document.documentElement.className = "dark theme-slate";
+    document.documentElement.className = "dark theme-game-boy";
 
     render(<Probe />);
 
-    expect(screen.getByTestId("theme")).toHaveTextContent("slate");
+    expect(screen.getByTestId("theme")).toHaveTextContent("game-boy");
   });
 
   it("falls back to the scheme when no named theme is applied", () => {
@@ -36,10 +36,10 @@ describe("useActiveTheme", () => {
     // A mutation is delivered on a microtask, so the assertion has to wait for
     // one rather than reading the render that has not happened yet.
     await act(async () => {
-      document.documentElement.className = "dark theme-ember";
+      document.documentElement.className = "dark theme-dusk";
       await Promise.resolve();
     });
 
-    expect(screen.getByTestId("theme")).toHaveTextContent("ember");
+    expect(screen.getByTestId("theme")).toHaveTextContent("dusk");
   });
 });

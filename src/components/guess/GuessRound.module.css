@@ -45,7 +45,7 @@
   inline-size: var(--m-s);
   block-size: var(--m-s);
   border-radius: var(--radius-pill);
-  background-color: color-mix(in oklch, var(--c-bg-contrast-light) 30%, transparent);
+  background-color: color-mix(in oklab, var(--c-bg-contrast-light) 30%, transparent);
   transition:
     background-color var(--t-deliberate),
     transform var(--t-deliberate);
@@ -112,7 +112,7 @@
 
 .abortButton:hover {
   color: var(--c-font);
-  background-color: color-mix(in oklch, var(--c-bg-contrast-light) 15%, transparent);
+  background-color: color-mix(in oklab, var(--c-bg-contrast-light) 15%, transparent);
 }
 
 /* Photo + Map side by side */
@@ -171,7 +171,7 @@
   background: linear-gradient(
     100deg,
     var(--c-bg-contrast-dark) 30%,
-    color-mix(in oklch, var(--c-on-dark) 12%, var(--c-bg-contrast-dark)) 50%,
+    color-mix(in oklab, var(--c-on-dark) 12%, var(--c-bg-contrast-dark)) 50%,
     var(--c-bg-contrast-dark) 70%
   );
   background-size: 200% 100%;
@@ -243,7 +243,7 @@
   background-color: var(--c-danger);
   block-size: var(--m);
   box-shadow: 0 0 var(--m-s) var(--line-hairline)
-    color-mix(in oklch, var(--c-danger) 50%, transparent);
+    color-mix(in oklab, var(--c-danger) 50%, transparent);
   animation: timerPulse var(--t-emphasis) var(--ease-in-out) infinite;
 }
 
@@ -251,11 +251,11 @@
   0%,
   100% {
     box-shadow: 0 0 var(--m-s) var(--line-hairline)
-      color-mix(in oklch, var(--c-danger) 50%, transparent);
+      color-mix(in oklab, var(--c-danger) 50%, transparent);
   }
   50% {
     box-shadow: 0 0 var(--fs-sm) calc(var(--line-hairline) * 3)
-      color-mix(in oklch, var(--c-danger) 70%, transparent);
+      color-mix(in oklab, var(--c-danger) 70%, transparent);
   }
 }
 
@@ -266,14 +266,6 @@
   gap: var(--m-s);
   min-block-size: 0;
   overflow: clip;
-}
-
-.mapPlaceholder {
-  inline-size: 100%;
-  flex: 1;
-  min-block-size: 0;
-  background-color: var(--c-bg-contrast-dark);
-  border-radius: var(--radius-panel);
 }
 
 /* Controls bar */
@@ -471,7 +463,7 @@
 .scoreBarTrack {
   block-size: var(--m);
   border-radius: calc(var(--line-hairline) * 2);
-  background-color: color-mix(in oklch, var(--c-bg-contrast-light) 20%, transparent);
+  background-color: color-mix(in oklab, var(--c-bg-contrast-light) 20%, transparent);
   overflow: clip;
 }
 

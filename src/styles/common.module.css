@@ -2,7 +2,9 @@
   --c-surface-hover: var(--c-selected);
   --c-border-hover: var(--c-selected-border);
   border-color: var(--c-selected-border);
-  background-color: var(--c-selected);
+  background: var(--c-selected);
+  --control-ink: var(--c-font);
+  color: var(--c-font);
 }
 
 /* Vertical rule separating contextual (e.g. album-scoped) actions from the
@@ -17,14 +19,14 @@
   content: "";
   inline-size: var(--line-hairline);
   block-size: var(--m-l);
-  background: color-mix(in oklch, var(--c-bg-contrast-light) 55%, transparent);
+  background: color-mix(in oklab, var(--c-bg-contrast-light) 55%, transparent);
 }
 
 /* Contextual nav actions: same geometry as the global pills, quieter chrome,
    so scope reads at a glance. */
 .navContext {
   border-color: transparent;
-  background-color: color-mix(in oklch, var(--c-bg-contrast-light) 10%, transparent);
+  background: var(--control-skin, color-mix(in oklab, var(--c-bg-contrast-light) 10%, transparent));
 }
 
 .toast {
@@ -62,9 +64,7 @@
   text-align: center;
   gap: var(--m-m);
   font-size: var(--fs-sm);
-  margin: 0;
   list-style: none;
-  padding-inline-start: 0;
   mask-image: linear-gradient(
     to right,
     transparent 0,
@@ -72,6 +72,9 @@
     var(--c-black) calc(100% - var(--nav-fade-right, 0)),
     transparent 100%
   );
+  /* Room for a theme's offset shadow, which the scrollport would shave. */
+  padding: var(--control-bleed, 0px);
+  margin: calc(-1 * var(--control-bleed, 0px));
 }
 
 .topBar::-webkit-scrollbar {
@@ -90,15 +93,18 @@
   border: solid var(--line-hairline) var(--c-border);
   border-radius: var(--radius-control);
   overflow: clip;
-  background-color: var(--c-surface);
-  color: var(--c-font);
+  background: var(--control-skin, var(--c-surface));
+  box-shadow: var(--control-shadow, none);
+  color: var(--control-ink, var(--c-font));
+  font-family: var(--control-font, inherit);
   transition:
     background-color var(--t-theme),
     border-color var(--t-theme);
 }
 .splitButton.navCurrent {
   border-color: var(--c-selected-border);
-  background-color: var(--c-selected);
+  background: var(--c-selected);
+  color: var(--c-font);
 }
 
 .splitButtonMain,
@@ -146,7 +152,7 @@
 
 .splitButtonMain:hover,
 .splitButtonSub:hover:not(:disabled) {
-  background-color: var(--c-surface-hover);
+  background-color: var(--control-skin-hover, var(--c-surface-hover));
   color: var(--c-font);
 }
 
@@ -271,7 +277,7 @@
 .mediaDetails summary:focus-visible .mediaDetailsGlyph,
 .mediaDetails details[open] > summary .mediaDetailsGlyph {
   opacity: 1;
-  background: color-mix(in oklch, var(--c-bg-contrast-light) 18%, transparent);
+  background: color-mix(in oklab, var(--c-bg-contrast-light) 18%, transparent);
 }
 
 .mediaDetailsContent {
@@ -340,6 +346,17 @@
 
 .mediaDetailsViewOriginal {
   text-align: end;
+}
+
+/* The row wraps on a phone: the lines open up to make each link tappable. */
+@media (hover: none), (pointer: coarse) {
+  .mediaDetailsViewOriginal {
+    line-height: var(--space-6);
+  }
+
+  .mediaDetailsViewOriginal a {
+    padding-block: var(--space-2);
+  }
 }
 
 .mediaDetailsRaw {

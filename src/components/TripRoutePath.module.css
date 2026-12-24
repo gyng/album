@@ -10,12 +10,12 @@
   block-size: auto;
   /* A quiet ground so the line reads as a drawing rather than as an image that
      failed to load. */
-  background: color-mix(in oklch, var(--c-bg-contrast-dark) 22%, transparent);
+  background: color-mix(in oklab, var(--c-bg-contrast-dark) 22%, transparent);
   border: var(--line-hairline) solid var(--c-border);
 }
 
 .line {
-  stroke: color-mix(in oklch, var(--c-accent) 70%, transparent);
+  stroke: color-mix(in oklab, var(--c-accent) 70%, transparent);
   stroke-width: var(--size-2);
   stroke-linecap: round;
   stroke-linejoin: round;

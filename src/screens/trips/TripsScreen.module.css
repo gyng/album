@@ -67,17 +67,6 @@
   margin-block-start: var(--m-s);
 }
 
-.control {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m);
-}
-
-.controlLabel {
-  color: var(--c-bg-contrast-light);
-  font-size: var(--fs-s);
-}
-
 /* The permalink rides in the trip's own gutter, appearing on hover or focus so
    it is available without being decoration. */
 .anchored {

@@ -23,7 +23,7 @@
   background-color: var(--c-accent);
   border: var(--line-strong) solid var(--c-on-dark);
   box-shadow: 0 var(--line-hairline) var(--m)
-    color-mix(in oklch, var(--c-overlay-dark) 49%, transparent);
+    color-mix(in oklab, var(--c-overlay-dark) 49%, transparent);
   animation: pinDrop var(--t-slow) var(--ease-spring);
 }
 
@@ -69,7 +69,7 @@
   background-color: var(--c-success);
   border: var(--line-strong) solid var(--c-on-dark);
   box-shadow: 0 var(--line-hairline) var(--m)
-    color-mix(in oklch, var(--c-overlay-dark) 49%, transparent);
+    color-mix(in oklab, var(--c-overlay-dark) 49%, transparent);
   animation: pinDrop var(--t-slow) var(--ease-spring);
 }
 

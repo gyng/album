@@ -38,7 +38,7 @@
   overflow-wrap: anywhere;
 }
 .clues li[data-found="true"] {
-  color: var(--c-accent);
+  color: var(--c-accent-text);
 }
 .clues li[data-found="true"] .targetLabel {
   text-decoration: line-through;

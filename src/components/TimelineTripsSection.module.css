@@ -70,7 +70,7 @@
   inline-size: var(--size-8);
   block-size: var(--size-8);
   border-radius: var(--radius-pill);
-  box-shadow: 0 0 0 var(--size-1) color-mix(in oklch, var(--c-bg) 60%, transparent);
+  box-shadow: 0 0 0 var(--size-1) color-mix(in oklab, var(--c-bg) 60%, transparent);
 }
 
 .days {
@@ -129,7 +129,7 @@
 }
 
 .firsts {
-  color: var(--c-accent);
+  color: var(--c-accent-text);
   font-size: var(--fs-s);
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -146,5 +146,9 @@
    journey rather than having to find it again. */
 .dayCurrent {
   border-color: var(--c-accent);
-  background: color-mix(in oklch, var(--c-accent) 18%, transparent);
+  background: color-mix(in oklab, var(--c-accent) 18%, transparent);
+}
+
+.dayCurrent .dayCount {
+  color: inherit;
 }

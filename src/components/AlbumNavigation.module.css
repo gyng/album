@@ -8,7 +8,6 @@
 
 .surface {
   pointer-events: auto;
-  background: var(--c-bg);
 }
 
 .album > :global(main) {
@@ -24,7 +23,9 @@
     pointer-events: none;
   }
 
+  /* Opaque only where photographs pass beneath it. */
   .surface {
+    background: var(--c-bg);
     transform: translateY(0);
     transition: transform 180ms var(--ease-out);
   }

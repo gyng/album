@@ -3,7 +3,7 @@ import {
   ALL_THEME_CLASSES,
   resolveThemeName,
   THEME_LABELS,
-  THEME_NAMES,
+  THEME_GROUPS,
   type ThemeName,
   themeClassNames,
 } from "../util/theme";
@@ -107,10 +107,14 @@ export const ThemeToggle: React.FC = () => {
     // classes on both the root element and the body. Updating only the body
     // would leave html in the stale theme — its color-scheme drives the
     // viewport scrollbar and overscroll glow.
+    // Only what differs is touched: the bootstrap has usually done all of this,
+    // and a class taken off the root and put back restyles the whole page.
+    const wanted = new Set(theme === "system" ? [] : themeClassNames(theme));
     for (const el of [document.documentElement, document.body]) {
-      el.classList.remove(...ALL_THEME_CLASSES);
-      if (theme !== "system") {
-        el.classList.add(...themeClassNames(theme));
+      for (const name of ALL_THEME_CLASSES) {
+        if (el.classList.contains(name) !== wanted.has(name)) {
+          el.classList.toggle(name, wanted.has(name));
+        }
       }
     }
   }, [theme]);
@@ -130,10 +134,14 @@ export const ThemeToggle: React.FC = () => {
         <option className={styles.optionSystem} value="system">
           System
         </option>
-        {THEME_NAMES.map((name) => (
-          <option key={name} className={optionClassName(name)} value={name}>
-            {THEME_LABELS[name]}
-          </option>
+        {THEME_GROUPS.map((group) => (
+          <optgroup key={group.label} label={group.label}>
+            {group.names.map((name) => (
+              <option key={name} className={optionClassName(name)} value={name}>
+                {THEME_LABELS[name]}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </Select>
     </div>

@@ -8,7 +8,7 @@
   align-items: start;
   padding-block-end: var(--m-l);
   border-block-end: var(--size-1) solid
-    color-mix(in oklch, var(--c-bg-contrast-light) 25%, transparent);
+    color-mix(in oklab, var(--c-bg-contrast-light) 25%, transparent);
 }
 
 /* The header and the days share the left column; the map holds the right one
@@ -163,7 +163,7 @@
 .firsts {
   margin: 0;
   font-size: var(--fs-s);
-  color: var(--c-accent);
+  color: var(--c-accent-text);
   overflow-wrap: anywhere;
 }
 
@@ -217,7 +217,7 @@
   border-radius: var(--radius-pill);
   border: var(--size-2) solid var(--c-bg);
   background: var(--c-accent);
-  box-shadow: 0 0 0 var(--size-1) color-mix(in oklch, var(--c-accent) 50%, transparent);
+  box-shadow: 0 0 0 var(--size-1) color-mix(in oklab, var(--c-accent) 50%, transparent);
 }
 
 /* Sits between two days, because that is what it measures. */
@@ -228,7 +228,7 @@
   translate: -50% 0;
   padding: var(--size-3) var(--m-s);
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-bg) 94%, var(--c-bg-contrast-dark));
+  background: color-mix(in oklab, var(--c-bg) 94%, var(--c-bg-contrast-dark));
   color: var(--c-bg-contrast-light);
   font-size: var(--fs-xs);
   line-height: 1;
@@ -285,7 +285,7 @@
 }
 
 .off {
-  background: color-mix(in oklch, var(--c-bg-contrast-light) 18%, transparent);
+  background: color-mix(in oklab, var(--c-bg-contrast-light) 18%, transparent);
 }
 
 /* The day's colour as a dot beside its numbers, the way this site previews a
@@ -297,7 +297,7 @@
   block-size: var(--size-8);
   margin-inline-end: var(--m);
   border-radius: var(--radius-pill);
-  box-shadow: 0 0 0 var(--size-1) color-mix(in oklch, var(--c-bg) 60%, transparent);
+  box-shadow: 0 0 0 var(--size-1) color-mix(in oklab, var(--c-bg) 60%, transparent);
   vertical-align: baseline;
 }
 
@@ -313,7 +313,7 @@
   align-items: center;
   align-self: stretch;
   padding-inline: var(--m-m);
-  border: var(--size-1) dashed color-mix(in oklch, var(--c-bg-contrast-light) 45%, transparent);
+  border: var(--size-1) dashed color-mix(in oklab, var(--c-bg-contrast-light) 45%, transparent);
   color: var(--c-bg-contrast-light);
   font-size: var(--fs-s);
   white-space: nowrap;
@@ -350,50 +350,6 @@
   font-size: var(--fs-s);
   color: var(--c-bg-contrast-light);
   overflow-wrap: anywhere;
-}
-
-/* A quiet block, not a card: these sit inside the trip header, and a border
-   around each would compete with the trip's own separator. */
-/* Folded away by default: open, these were two more rows in a header that
-   already carried five at the same weight. */
-.facts {
-  margin-block-start: var(--m);
-}
-
-.factsSummary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m);
-  min-block-size: var(--tap-target);
-  cursor: pointer;
-  color: var(--c-bg-contrast-light);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  list-style: none;
-}
-
-/* A flex summary loses its native marker, and without one this reads as a
-   label rather than something to open. */
-.factsSummary::-webkit-details-marker {
-  display: none;
-}
-
-.factsSummary::before {
-  content: "+";
-  display: inline-block;
-  inline-size: var(--size-14);
-  text-align: center;
-  font-size: var(--fs-sm);
-  line-height: 1;
-}
-
-.facts[open] .factsSummary::before {
-  content: "−";
-}
-
-.factsSummary:hover {
-  color: var(--c-font);
 }
 
 .factsBody {

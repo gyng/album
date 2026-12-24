@@ -46,7 +46,7 @@
 }
 
 .number {
-  color: color-mix(in oklch, var(--c-font) 70%, var(--c-bg));
+  color: color-mix(in oklab, var(--c-font) 70%, var(--c-bg));
   font-variant-numeric: tabular-nums;
 }
 
@@ -74,7 +74,7 @@
 }
 
 .unsure {
-  color: color-mix(in oklch, var(--c-font) 70%, var(--c-bg));
+  color: color-mix(in oklab, var(--c-font) 70%, var(--c-bg));
 }
 
 @keyframes answerArrive {

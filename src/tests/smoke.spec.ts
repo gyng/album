@@ -191,10 +191,10 @@ test.describe("Smoke Tests", () => {
     const html = page.locator("html");
     const themePicker = page.getByRole("combobox", { name: "Theme" });
     await expect(themePicker).toHaveValue("light");
-    await themePicker.selectOption("slate");
+    await themePicker.selectOption("solarized-dark");
 
     // A named theme applies its palette class plus its base colour scheme.
-    await expect(html).toHaveClass(/theme-slate/);
+    await expect(html).toHaveClass(/theme-solarized-dark/);
     await expect(html).toHaveClass(/(^| )dark( |$)/);
   });
 });

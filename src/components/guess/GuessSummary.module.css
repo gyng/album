@@ -35,7 +35,7 @@
 .dailyLabel {
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--c-accent);
+  color: var(--c-accent-text);
   font-weight: 600;
 }
 
@@ -95,8 +95,8 @@
 }
 
 .bestRound {
-  border: var(--line-hairline) solid color-mix(in oklch, var(--c-success) 35%, transparent);
-  background-color: color-mix(in oklch, var(--c-success) 6%, var(--c-bg));
+  border: var(--line-hairline) solid color-mix(in oklab, var(--c-success) 35%, transparent);
+  background-color: color-mix(in oklab, var(--c-success) 6%, var(--c-bg));
 }
 
 @keyframes rowSlide {
@@ -158,7 +158,7 @@
 .scoreBarTrack {
   block-size: calc(var(--line-hairline) * 3);
   border-radius: calc(var(--line-hairline) * 2);
-  background-color: color-mix(in oklch, var(--c-bg-contrast-light) 15%, transparent);
+  background-color: color-mix(in oklab, var(--c-bg-contrast-light) 15%, transparent);
   overflow: clip;
 }
 
@@ -232,10 +232,6 @@
   gap: var(--m-s);
   justify-items: center;
   animation: ratingFade var(--t-enter) calc(var(--t-emphasis) * 2) var(--ease-out) both;
-}
-
-.shareHint {
-  text-align: center;
 }
 
 .changeSettings {

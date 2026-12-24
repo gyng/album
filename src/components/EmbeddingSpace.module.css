@@ -41,10 +41,10 @@
   background:
     radial-gradient(
       circle at 50% 45%,
-      color-mix(in oklch, var(--c-accent) 8%, transparent),
+      color-mix(in oklab, var(--c-accent) 8%, transparent),
       transparent 70%
     ),
-    color-mix(in oklch, var(--c-bg-contrast-dark) 92%, var(--c-bg));
+    color-mix(in oklab, var(--c-bg-contrast-dark) 92%, var(--c-bg));
   overflow: hidden;
 }
 
@@ -105,7 +105,7 @@
    row of buttons is one way too many. */
 .toolActive {
   border-color: var(--c-accent);
-  background-color: color-mix(in oklch, var(--c-accent) 22%, var(--c-overlay-dark));
+  background-color: color-mix(in oklab, var(--c-accent) 22%, var(--c-overlay-dark));
   color: var(--c-accent);
 }
 
@@ -163,7 +163,7 @@
   opacity: 0;
   padding: calc(var(--m-xs) / 2) var(--m-s);
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-overlay-dark) 60%, transparent);
+  background: color-mix(in oklab, var(--c-overlay-dark) 60%, transparent);
   color: var(--c-white);
   font-size: var(--fs-s);
   letter-spacing: 0.04em;
@@ -179,7 +179,7 @@
   margin: 0;
   padding: calc(var(--m-xs) / 2) var(--m-s);
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-overlay-dark) 60%, transparent);
+  background: color-mix(in oklab, var(--c-overlay-dark) 60%, transparent);
   color: var(--c-white);
   font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
@@ -231,7 +231,7 @@
 /* While the cloud is showing itself off, the name is quieter than it is when a
    reader is actually pointing at something. */
 .captionQuiet {
-  background: color-mix(in oklch, var(--c-overlay-dark) 72%, transparent);
+  background: color-mix(in oklab, var(--c-overlay-dark) 72%, transparent);
 }
 
 .captionTag {
@@ -274,6 +274,11 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+  content-visibility: auto;
+}
+
+.hiddenList:focus-within {
+  content-visibility: visible;
 }
 
 .hiddenList a:focus-visible {

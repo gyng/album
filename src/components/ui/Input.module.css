@@ -2,11 +2,11 @@
   composes: base from "./Control.module.css";
   inline-size: 100%;
   font-weight: 400;
-  background-color: var(--c-bg);
+  background: var(--control-skin, var(--c-bg));
 }
 
 .input::placeholder {
-  color: var(--c-bg-contrast-light);
+  color: var(--control-ink-muted, var(--c-bg-contrast-light));
   user-select: none;
 }
 

@@ -7,9 +7,10 @@
   padding: var(--control-padding-block) var(--control-padding-inline);
   border: var(--line-hairline) solid var(--c-border);
   border-radius: var(--radius-control);
-  background-color: var(--c-surface);
-  color: var(--c-font);
-  font-family: inherit;
+  background: var(--control-skin, var(--c-surface));
+  box-shadow: var(--control-shadow, none);
+  color: var(--control-ink, var(--c-font));
+  font-family: var(--control-font, inherit);
   font-size: var(--fs-sm);
   font-weight: 500;
   line-height: var(--lh-label);
@@ -17,6 +18,12 @@
     background-color var(--t-fast),
     color var(--t-fast),
     border-color var(--t-fast);
+}
+
+/* A link's own colour rule outranks the foundation above. */
+a:where(.base) {
+  color: var(--control-ink, inherit);
+  text-decoration: none;
 }
 
 :where(.base:hover:not(:disabled):not([aria-disabled="true"])) {

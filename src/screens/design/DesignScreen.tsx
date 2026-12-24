@@ -440,6 +440,7 @@ const DesignPage = () => {
             <div className={styles.inputField}>
               <span className={styles.subsectionLabel}>Input</span>
               <Input
+                aria-label="Input"
                 placeholder="Search photos..."
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
@@ -447,7 +448,7 @@ const DesignPage = () => {
             </div>
             <div className={styles.inputField}>
               <span className={styles.subsectionLabel}>Input (disabled)</span>
-              <Input placeholder="Disabled" disabled />
+              <Input aria-label="Disabled input" placeholder="Disabled" disabled />
             </div>
             <div className={styles.inputField}>
               <span className={styles.subsectionLabel}>Select (default)</span>
@@ -623,6 +624,10 @@ const DesignPage = () => {
               <Button variant="accent">Accent</Button>
               <Button variant="primary">Primary</Button>
               <Button variant="quiet">Quiet</Button>
+              <Button size="compact">Compact</Button>
+              <Button size="compact" variant="accent">
+                Compact accent
+              </Button>
               <ButtonLink href="/design">Link button</ButtonLink>
               <Button size="icon" aria-label="Close">
                 ×

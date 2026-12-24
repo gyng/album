@@ -6,7 +6,7 @@
   position: relative;
   border-radius: var(--radius-panel);
   overflow: clip;
-  background: color-mix(in oklch, var(--c-bg) 82%, var(--c-black));
+  background: color-mix(in oklab, var(--c-bg) 82%, var(--c-black));
 }
 
 .shell::after {
@@ -18,18 +18,18 @@
   background:
     linear-gradient(
       180deg,
-      color-mix(in oklch, var(--c-white) 8%, transparent),
-      color-mix(in oklch, var(--c-white) 2%, transparent) 18%,
+      color-mix(in oklab, var(--c-white) 8%, transparent),
+      color-mix(in oklab, var(--c-white) 2%, transparent) 18%,
       transparent 32%
     ),
     radial-gradient(
       circle at 18% 0%,
-      color-mix(in oklch, var(--c-accent) 24%, transparent),
+      color-mix(in oklab, var(--c-accent) 24%, transparent),
       transparent 34%
     ),
     radial-gradient(
       circle at 82% 100%,
-      color-mix(in oklch, var(--c-accent) 12%, transparent),
+      color-mix(in oklab, var(--c-accent) 12%, transparent),
       transparent 36%
     );
   mix-blend-mode: screen;
@@ -40,7 +40,7 @@
   block-size: var(--size-560);
   border: var(--size-1) solid var(--c-bg-contrast-dark);
   border-radius: inherit;
-  background: color-mix(in oklch, var(--c-bg) 82%, var(--c-black));
+  background: color-mix(in oklab, var(--c-bg) 82%, var(--c-black));
 }
 
 .map :global(.maplibregl-map),

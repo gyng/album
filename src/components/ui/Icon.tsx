@@ -38,6 +38,12 @@ const drawings = {
       <path d="m16 8-2 6-6 2 2-6Z" />
     </>
   ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" />
+    </>
+  ),
   sunrise: (
     <>
       <path d="M3 17h18M5 21h14M7 17a5 5 0 0 1 10 0M12 3v4M4 9l3 2M20 9l-3 2" />
@@ -93,6 +99,10 @@ const drawings = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  previous: <path d="M18 6v12l-9-6zM6 6v12" />,
+  next: <path d="M6 6v12l9-6zM18 6v12" />,
+  pause: <path d="M8 5v14M16 5v14" />,
+  play: <path d="M7 5v14l12-7z" />,
   close: <path d="m6 6 12 12M6 18 18 6" />,
   flame: (
     <path d="M12 2c1 6-5 6-5 11 0 2 1 3 2 4-1-4 4-4 4-7 4 3 6 5 6 8a7 7 0 0 1-14 0C3 11 10 9 12 2Z" />

@@ -69,23 +69,23 @@
   background:
     linear-gradient(
       180deg,
-      color-mix(in oklch, var(--c-white) 4%, transparent),
-      color-mix(in oklch, var(--c-black) 16%, transparent)
+      color-mix(in oklab, var(--c-white) 4%, transparent),
+      color-mix(in oklab, var(--c-black) 16%, transparent)
     ),
     var(--c-overlay);
   backdrop-filter: blur(var(--glass-blur-surface));
-  box-shadow: inset 0 0 0 var(--size-1) color-mix(in oklch, var(--c-white) 14%, transparent);
+  box-shadow: inset 0 0 0 var(--size-1) color-mix(in oklab, var(--c-white) 14%, transparent);
 }
 
 .similarPhotosLoadMoreTile:hover:not(:disabled) .similarPhotosLoadMoreTileBody {
   background:
     linear-gradient(
       180deg,
-      color-mix(in oklch, var(--c-white) 6%, transparent),
-      color-mix(in oklch, var(--c-black) 20%, transparent)
+      color-mix(in oklab, var(--c-white) 6%, transparent),
+      color-mix(in oklab, var(--c-black) 20%, transparent)
     ),
     var(--c-overlay);
-  box-shadow: inset 0 0 0 var(--size-1) color-mix(in oklch, var(--c-white) 22%, transparent);
+  box-shadow: inset 0 0 0 var(--size-1) color-mix(in oklab, var(--c-white) 22%, transparent);
 }
 
 .similarPhotosLoadMoreTile:focus-visible {
@@ -116,12 +116,6 @@
   white-space: pre-line;
 }
 
-.moveButtons {
-  display: grid;
-  grid-template-columns: 1fr 1fr var(--size-40);
-  gap: var(--m-m);
-}
-
 .overlayHeader {
   text-align: center;
   display: flex;
@@ -150,7 +144,7 @@
   /* Force a photo-safe colour: the text sits directly over an arbitrary
      image, so it must stay light-on-dark regardless of the active theme. */
   color: var(--c-white);
-  text-shadow: 0 var(--size-1) var(--size-12) color-mix(in oklch, var(--c-black) 60%, transparent);
+  text-shadow: 0 var(--size-1) var(--size-12) color-mix(in oklab, var(--c-black) 60%, transparent);
 }
 
 /* Subtle bottom gradient scrim so the caption stays legible over busy or
@@ -163,7 +157,7 @@
   block-size: 40svh;
   background: linear-gradient(
     to top,
-    color-mix(in oklch, var(--c-black) 55%, transparent),
+    color-mix(in oklab, var(--c-black) 55%, transparent),
     transparent
   );
   pointer-events: none;
@@ -177,7 +171,7 @@
 
 .immersive .description {
   margin-block-end: 15svh;
-  text-shadow: 0 var(--size-1) var(--size-12) color-mix(in oklch, var(--c-black) 80%, transparent);
+  text-shadow: 0 var(--size-1) var(--size-12) color-mix(in oklab, var(--c-black) 80%, transparent);
   font-size: var(--fs-l);
   margin-block-start: auto;
   pointer-events: auto;

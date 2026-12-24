@@ -10,7 +10,7 @@
   border: var(--size-1) solid var(--c-bg-contrast-dark);
   border-radius: var(--radius-panel);
   padding: var(--m);
-  background: color-mix(in oklch, var(--c-bg) 96%, var(--c-bg-contrast-dark));
+  background: color-mix(in oklab, var(--c-bg) 96%, var(--c-bg-contrast-dark));
   overflow: clip;
 }
 
@@ -28,13 +28,13 @@
 }
 
 .svgLabelLink:focus-visible .svgLabel {
-  fill: color-mix(in oklch, var(--c-font) 78%, var(--c-accent));
+  fill: color-mix(in oklab, var(--c-font) 78%, var(--c-accent));
   text-decoration: underline;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .svgLabelLink:hover .svgLabel {
-    fill: color-mix(in oklch, var(--c-font) 78%, var(--c-accent));
+    fill: color-mix(in oklab, var(--c-font) 78%, var(--c-accent));
     text-decoration: underline;
   }
 }

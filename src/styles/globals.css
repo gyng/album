@@ -1,27 +1,47 @@
-@import "@fontsource/barlow/latin-400.css";
-@import "@fontsource/barlow/latin-600.css";
-@import "@fontsource/barlow-condensed/latin-700.css";
-@import "@fontsource/alegreya-sans/latin-400.css";
-@import "@fontsource/alegreya-sans/latin-700.css";
-@import "@fontsource/grenze-gotisch/latin-700.css";
+/* A face is only downloaded by the theme that uses it. */
+@import "@fontsource/archivo/latin-400.css";
+@import "@fontsource/archivo/latin-600.css";
+@import "@fontsource/archivo-narrow/latin-700.css";
+@import "@fontsource/schibsted-grotesk/latin-400.css";
+@import "@fontsource/schibsted-grotesk/latin-600.css";
+@import "@fontsource/figtree/latin-400.css";
+@import "@fontsource/figtree/latin-600.css";
+@import "@fontsource/young-serif/latin-400.css";
+@import "@fontsource/libre-caslon-text/latin-400.css";
+@import "@fontsource/source-serif-4/latin-400.css";
+@import "@fontsource/source-serif-4/latin-600.css";
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
+@import "@fontsource/cabin/latin-400.css";
+@import "@fontsource/cabin/latin-600.css";
+@import "@fontsource/dotgothic16/latin-400.css";
+@import "@fontsource/press-start-2p/latin-400.css";
+@import "@fontsource/old-standard-tt/latin-400.css";
+@import "@fontsource/old-standard-tt/latin-400-italic.css";
+@import "@fontsource/space-grotesk/latin-400.css";
+@import "@fontsource/space-grotesk/latin-600.css";
+@import "@fontsource/archivo-black/latin-400.css";
+@import "@fontsource/tinos/latin-400.css";
+@import "@fontsource/tinos/latin-700.css";
+@import "@fontsource/arimo/latin-400.css";
+@import "@fontsource/michroma/latin-400.css";
+@import "@fontsource/arimo/latin-700.css";
+@import "@fontsource/comic-neue/latin-400.css";
+@import "@fontsource/comic-neue/latin-700.css";
+@import "@fontsource/bungee/latin-400.css";
+@import "@fontsource/syne/latin-800.css";
+@import "@fontsource/kaushan-script/latin-400.css";
+@import "@fontsource/instrument-sans/latin-400.css";
+@import "@fontsource/instrument-sans/latin-600.css";
+@import "@fontsource/pirata-one/latin-400.css";
 @import "@fontsource/eb-garamond/latin-400.css";
 @import "@fontsource/eb-garamond/latin-600.css";
-@import "@fontsource/cormorant-sc/latin-600.css";
-@import "@fontsource/cormorant-sc/latin-700.css";
-@import "@fontsource/alegreya/latin-400.css";
-@import "@fontsource/alegreya/latin-600.css";
-@import "@fontsource/uncial-antiqua/latin-400.css";
-@import "@fontsource/newsreader/latin-400.css";
-@import "@fontsource/newsreader/latin-600.css";
-@import "@fontsource/caveat/latin-700.css";
-@import "@fontsource/ibm-plex-mono/latin-400.css";
-@import "@fontsource/ibm-plex-mono/latin-600.css";
-/* 700 backs Desktop 84's bold headings: IBM Plex Mono sits in that stack as
-   the Pixelify Sans fallback, and without a real bold face the browser would
-   synthesise the fallback's bold. */
-@import "@fontsource/ibm-plex-mono/latin-700.css";
+@import "@fontsource/space-mono/latin-400.css";
+@import "@fontsource/space-mono/latin-700.css";
 @import "@fontsource/pixelify-sans/latin-700.css";
-@import "@fontsource/vt323/latin-400.css";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-pixel/elsh.css";
 
 html,
 body {
@@ -33,6 +53,12 @@ body {
   color: var(--c-font);
   background-color: var(--c-bg);
   scrollbar-gutter: stable;
+}
+
+/* Browsers give form controls a font of their own. Zero specificity, so any
+   control's own rule still wins. */
+:where(button, input, select, textarea) {
+  font-family: inherit;
 }
 
 p {
@@ -54,8 +80,21 @@ body {
   background-image: var(--theme-background-image);
   background-size: var(--theme-background-size);
   background-position: var(--theme-background-position);
-  background-attachment: var(--theme-background-attachment);
+  background-repeat: var(--theme-background-repeat);
   background-blend-mode: var(--theme-background-blend-mode);
+  /* Holds the scenery between the page's ground and its content. */
+  isolation: isolate;
+}
+
+/* A picture that stays put while the page scrolls. Pinned as a layer because
+   iOS ignores background-attachment: fixed, and stretched it down the page. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--theme-scenery);
+  pointer-events: none;
 }
 
 html[data-theme-ready],
@@ -65,17 +104,12 @@ html[data-theme-ready] body {
     color var(--t-theme);
 }
 
-body:where(
-    .theme-slate,
-    .theme-watercolour,
-    .theme-ember,
-    .theme-bling,
-    .theme-herbarium,
-    .theme-arcana,
-    .theme-terminal,
-    .theme-desktop
-  )
-  :where(h1, h2, h3, h4, h5, h6) {
+h1:where(body[class*="theme-"] *),
+h2:where(body[class*="theme-"] *),
+h3:where(body[class*="theme-"] *),
+h4:where(body[class*="theme-"] *),
+h5:where(body[class*="theme-"] *),
+h6:where(body[class*="theme-"] *) {
   font-family: var(--font-display);
   font-style: var(--theme-heading-font-style);
   font-variant-caps: var(--theme-heading-font-variant);
@@ -120,13 +154,13 @@ a {
 
 @property --touch-pull-progress {
   syntax: "<number>";
-  inherits: false;
+  inherits: true;
   initial-value: 0;
 }
 
 @property --touch-swipe-progress {
   syntax: "<number>";
-  inherits: false;
+  inherits: true;
   initial-value: 0;
 }
 
@@ -169,7 +203,8 @@ a {
   --theme-background-image: none;
   --theme-background-size: auto;
   --theme-background-position: 0 0;
-  --theme-background-attachment: scroll;
+  --theme-background-repeat: repeat;
+  --theme-scenery: none;
   --theme-background-blend-mode: normal;
 
   /* Adapted Radix spacing; geometry and legacy spacing aliases stay separate. */
@@ -312,7 +347,7 @@ a {
   --trip-map-width: var(--size-320);
   --timeline-rail-width: var(--size-24);
   --timeline-dot-size: var(--size-14);
-  --timeline-line-color: color-mix(in oklch, var(--c-accent) 42%, var(--c-bg-contrast-dark));
+  --timeline-line-color: color-mix(in oklab, var(--c-accent) 42%, var(--c-bg-contrast-dark));
   --photo-description-measure: 900px;
   --immersive-title-offset-max: 400px;
 
@@ -368,7 +403,7 @@ a {
   --t-route: 1.4s;
   --t-pulse: 1.5s;
   --t-pulse-slow: 1.8s;
-  --t-hint: 2.2s;
+  --t-hint: 5s;
   --t-shimmer: 3s;
   --t-theme: 0.15s;
   --ease-out: ease-out;
@@ -385,15 +420,22 @@ a {
   --c-bg-edit: light-dark(rgb(238 245 197), oklch(37% 0.06 115));
   --c-bg-contrast-light: light-dark(rgb(100 100 100), rgb(200 200 200));
   --c-bg-contrast-dark: light-dark(black, rgb(51 51 51));
-  --c-accent: light-dark(oklch(52% 0.2 27), #ff5959);
+  --c-accent: light-dark(oklch(48% 0.095 200), oklch(82% 0.115 192));
+  /* The accent as text. Its own token because a theme on a mid-tone ground can
+     need a darker accent to read than to fill with. */
+  --c-accent-text: var(--c-accent);
+  /* A light theme's accent is dark, and dark glass is darker. */
+  --c-accent-on-dark: light-dark(color-mix(in oklab, var(--c-accent) 45%, white), var(--c-accent));
   --c-font: light-dark(black, white);
-  /* Theme-relative surfaces and states, including every named palette. */
-  --c-surface: color-mix(in oklch, var(--c-bg) 96%, var(--c-font));
-  --c-surface-hover: color-mix(in oklch, var(--c-bg) 92%, var(--c-font));
-  --c-border: color-mix(in oklch, var(--c-bg) 78%, var(--c-font));
-  --c-border-hover: color-mix(in oklch, var(--c-bg) 64%, var(--c-font));
-  --c-selected: color-mix(in oklch, var(--c-bg) 88%, var(--c-accent));
-  --c-selected-border: color-mix(in oklch, var(--c-bg) 42%, var(--c-accent));
+  /* Theme-relative surfaces and states, including every named palette. Mixed in
+     oklab: oklch travels round the hue wheel between two tinted colours, which
+     made yellow on black come out teal. */
+  --c-surface: color-mix(in oklab, var(--c-bg) 96%, var(--c-font));
+  --c-surface-hover: color-mix(in oklab, var(--c-bg) 92%, var(--c-font));
+  --c-border: color-mix(in oklab, var(--c-bg) 78%, var(--c-font));
+  --c-border-hover: color-mix(in oklab, var(--c-bg) 64%, var(--c-font));
+  --c-selected: color-mix(in oklab, var(--c-bg) 88%, var(--c-accent));
+  --c-selected-border: color-mix(in oklab, var(--c-bg) 42%, var(--c-accent));
 
   --c-overlay-dark: rgb(0 0 0 / 0.72);
   --c-border-on-dark: rgb(255 255 255 / 0.28);
@@ -487,791 +529,1054 @@ body.dark {
 
 /* Named themes. The pre-paint script and ThemeToggle apply a scheme class
    (light/dark) alongside each theme-* class, so light-dark() tokens resolve
-   against the right scheme; the overrides below re-tint the semantic palette.
-   :where() keeps specificity level with :root so the accessibility overrides
-   further down (contrast, transparency, forced colours) still win. The bare
-   :where() selector also lets any element scope a theme's tokens locally —
-   the ThemeToggle dropdown uses this for its per-option swatches. */
+   against the right scheme. :where() keeps specificity level with :root so the
+   accessibility overrides further down still win, and the bare selector lets
+   any element wear a theme locally, as the picker's swatches do.
 
-/* Paper — warm archival matte; a softer daylight read than plain white. */
-:root:where(.theme-paper),
-:where(.theme-paper) {
-  --c-bg: oklch(96% 0.02 85);
-  --c-overlay: oklch(96% 0.02 85 / 0.7);
-  --c-font: oklch(25% 0.025 55);
-  --c-bg-contrast-light: oklch(51% 0.035 75);
-  --c-bg-contrast-dark: oklch(23% 0.02 60);
-  --c-accent: oklch(50% 0.14 30);
-}
+   A theme is a set of tokens. The shared controls read the --control-*
+   tokens themselves, so no theme needs a rule that reaches into a
+   button, and none can paint over a primary, selected or overlay one. The
+   theatrical ones add title and picture-frame rules at the end. */
 
-/* Ink — near-black darkroom, so photographs carry all the light. */
-:root:where(.theme-ink),
-:where(.theme-ink) {
-  --c-bg: oklch(13% 0 0);
-  --c-overlay: oklch(13% 0 0 / 0.72);
-  --c-font: oklch(92% 0 0);
-  --c-bg-contrast-light: oklch(71% 0 0);
-  --c-bg-contrast-dark: oklch(24% 0 0);
-  --c-accent: oklch(71% 0.2 27);
-}
-
-/* Darkroom — warm black surfaces, print-paper text and a red safelight. */
+/* Darkroom: everything is lit by the safelight hung in the corner. */
 :root:where(.theme-darkroom),
 :where(.theme-darkroom) {
-  --c-bg: #140e0e;
-  --c-overlay: rgb(20 14 14 / 0.78);
-  --c-font: #ebe0d5;
-  --c-bg-contrast-light: #b2a29a;
-  --c-bg-contrast-dark: #352221;
-  --c-accent: #ed3535;
-  --c-bg-edit: #351b18;
-  --c-heatmap-low: #381b1e;
-  --c-heatmap-mid: #74242a;
-  --c-heatmap-high: #c12c34;
-  --c-heatmap-peak: #f54a51;
+  --font-sans: Archivo, "Helvetica Neue", sans-serif;
+  --font-display: "Archivo Narrow", "Arial Narrow", sans-serif;
+  --theme-heading-font-weight: 700;
+  --c-bg: oklch(15% 0.022 22);
+  --c-overlay: oklch(15% 0.022 22 / 0.8);
+  --c-font: oklch(90% 0.035 35);
+  --c-bg-contrast-light: oklch(73% 0.05 30);
+  --c-bg-contrast-dark: oklch(27% 0.05 22);
+  --c-accent: oklch(65% 0.23 25);
+  --c-bg-edit: oklch(25% 0.06 25);
+  --c-heatmap-low: oklch(27% 0.06 22);
+  --c-heatmap-mid: oklch(39% 0.12 23);
+  --c-heatmap-high: oklch(53% 0.19 25);
+  --c-heatmap-peak: oklch(68% 0.21 26);
+  --theme-background-image: radial-gradient(
+    ellipse 70rem 34rem at 88% -8%,
+    oklch(48% 0.18 25 / 0.34),
+    transparent 70%
+  );
 }
 
-/* Slate — an architect's midnight contact sheet: cyan blueprint rulings,
-   condensed labelling and cool steel surfaces. */
-:root:where(.theme-slate),
-:where(.theme-slate) {
-  --font-sans: Barlow, Optima, Candara, "Trebuchet MS", sans-serif;
-  --font-display: "Barlow Condensed", "DIN Condensed", "Avenir Next Condensed", sans-serif;
-  --theme-heading-font-weight: 700;
-  --theme-heading-letter-spacing: 0.08em;
-  --theme-heading-text-transform: uppercase;
-  --c-bg: oklch(25% 0.045 245);
-  --c-overlay: oklch(25% 0.045 245 / 0.78);
-  --c-font: oklch(94% 0.018 225);
-  --c-bg-contrast-light: oklch(77% 0.065 220);
-  --c-bg-contrast-dark: oklch(32% 0.055 245);
-  --c-accent: oklch(79% 0.15 205);
-  --c-slate-grid: oklch(72% 0.1 215 / 0.12);
+/* Plaster: a gallery wall under raking light. Nothing on it but the work. */
+:root:where(.theme-plaster),
+:where(.theme-plaster) {
+  --font-sans: "Schibsted Grotesk", "Helvetica Neue", sans-serif;
+  --font-display: "Schibsted Grotesk", "Helvetica Neue", sans-serif;
+  --theme-heading-font-weight: 600;
+  --theme-heading-letter-spacing: -0.015em;
+  --c-bg: oklch(93% 0.004 220);
+  --c-overlay: oklch(93% 0.004 220 / 0.82);
+  --c-font: oklch(23% 0.01 250);
+  --c-bg-contrast-light: oklch(45% 0.012 240);
+  --c-bg-contrast-dark: oklch(30% 0.012 240);
+  --c-accent: oklch(45% 0.2 264);
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --theme-scenery: linear-gradient(
+    112deg,
+    oklch(99% 0.003 90 / 0.5),
+    transparent 46%,
+    oklch(82% 0.01 250 / 0.36)
+  );
+}
+
+/* Dusk: the ten minutes when the sky is still blue and the street lamps are on. */
+:root:where(.theme-dusk),
+:where(.theme-dusk) {
+  --font-sans: Figtree, Avenir, sans-serif;
+  --font-display: "Young Serif", Georgia, serif;
+  --theme-heading-font-weight: 400;
+  --theme-heading-letter-spacing: -0.01em;
+  --c-bg: oklch(25% 0.062 278);
+  --c-overlay: oklch(25% 0.062 278 / 0.82);
+  --c-font: oklch(96% 0.014 75);
+  --c-bg-contrast-light: oklch(81% 0.045 300);
+  --c-bg-contrast-dark: oklch(36% 0.08 282);
+  --c-accent: oklch(82% 0.135 68);
+  --c-heatmap-low: oklch(40% 0.09 300);
+  --c-heatmap-mid: oklch(54% 0.13 350);
+  --c-heatmap-high: oklch(69% 0.15 35);
+  --c-heatmap-peak: oklch(85% 0.13 75);
+  --radius-control: 14px;
+  --radius-panel: 18px;
+  --theme-scenery: linear-gradient(
+    to bottom,
+    oklch(21% 0.06 268) 0%,
+    transparent 45%,
+    oklch(38% 0.09 320 / 0.6) 84%,
+    oklch(58% 0.13 45 / 0.42) 100%
+  );
+}
+
+/* Paper: laid stock. The mould's wires leave close horizontal lines and, about
+   an inch apart, the chain lines that hold them. */
+:root:where(.theme-paper),
+:where(.theme-paper) {
+  --font-sans: "Source Serif 4", Georgia, serif;
+  --font-display: "Libre Caslon Text", Baskerville, Georgia, serif;
+  --theme-heading-font-weight: 400;
+  --theme-heading-letter-spacing: -0.01em;
+  --c-bg: oklch(96% 0.014 84);
+  --c-overlay: oklch(96% 0.014 84 / 0.84);
+  --c-font: oklch(24% 0.018 50);
+  --c-bg-contrast-light: oklch(46% 0.03 60);
+  --c-bg-contrast-dark: oklch(28% 0.02 50);
+  --c-accent: oklch(47% 0.13 35);
+  --radius-control: 3px;
+  --radius-panel: 3px;
   --theme-background-image:
-    linear-gradient(var(--c-slate-grid) var(--line-hairline), transparent var(--line-hairline)),
+    repeating-linear-gradient(to right, oklch(55% 0.04 70 / 0.11) 0 1px, transparent 1px 96px),
+    repeating-linear-gradient(to bottom, oklch(55% 0.04 70 / 0.055) 0 1px, transparent 1px 4px);
+}
+
+/* Solarized, by Ethan Schoonover. The sixteen published values, in their
+   published roles, one step up the content scale for text: his body tones
+   (base0/base00) measure 4.1:1 to 4.7:1, short of what small text needs here.
+   The strip is his accent order. */
+:root:where(.theme-solarized-light, .theme-solarized-dark),
+:where(.theme-solarized-light, .theme-solarized-dark) {
+  --font-sans: Inter, "Helvetica Neue", sans-serif;
+  --font-display: "JetBrains Mono", Menlo, monospace;
+  --theme-heading-font-weight: 700;
+  --theme-heading-letter-spacing: -0.03em;
+  --c-heatmap-low: #b58900;
+  --c-heatmap-mid: #cb4b16;
+  --c-heatmap-high: #d33682;
+  --c-heatmap-peak: #6c71c4;
+  --radius-control: 4px;
+  --radius-panel: 4px;
+  --theme-background-image: linear-gradient(
+    to right,
+    #b58900 0 12.5%,
+    #cb4b16 0 25%,
+    #dc322f 0 37.5%,
+    #d33682 0 50%,
+    #6c71c4 0 62.5%,
+    #268bd2 0 75%,
+    #2aa198 0 87.5%,
+    #859900 0
+  );
+  --theme-background-size: 100% 4px;
+  --theme-background-repeat: no-repeat;
+}
+
+:root:where(.theme-solarized-light),
+:where(.theme-solarized-light) {
+  --c-bg: #fdf6e3;
+  --c-overlay: rgb(253 246 227 / 0.86);
+  --c-font: #073642;
+  --c-bg-contrast-light: #50656c;
+  --c-bg-contrast-dark: #073642;
+  --c-surface: #f6efdc;
+  --c-surface-hover: #eee8d5;
+  /* His blue, darkened along its own hue until it carries text. */
+  --c-accent: #1a6fab;
+}
+
+:root:where(.theme-solarized-dark),
+:where(.theme-solarized-dark) {
+  --c-bg: #002b36;
+  --c-overlay: rgb(0 43 54 / 0.86);
+  --c-font: #eee8d5;
+  --c-bg-contrast-light: #93a1a1;
+  --c-bg-contrast-dark: #0f4a58;
+  --c-surface: #073642;
+  --c-surface-hover: #0f4351;
+  --c-accent: #2aa198;
+  --c-accent-text: #35b5ab;
+}
+
+/* Survey 1930s: a one-inch Ordnance sheet. Colours are taken from sheet 31
+   (Peterhead, 1930): A roads red, contours burnt sienna with every fifth one
+   heavier, sea a grey-green wash, settlement names in a modern face's italic. */
+:root:where(.theme-survey),
+:where(.theme-survey) {
+  --font-sans: Cabin, "Gill Sans", sans-serif;
+  --font-display: "Old Standard TT", "Times New Roman", serif;
+  --theme-heading-font-weight: 400;
+  --theme-heading-font-style: italic;
+  --c-bg: oklch(93% 0.028 82);
+  --c-overlay: oklch(93% 0.028 82 / 0.86);
+  --c-font: oklch(23% 0.02 60);
+  --c-bg-contrast-light: oklch(42% 0.045 55);
+  --c-bg-contrast-dark: oklch(28% 0.03 55);
+  --c-accent: oklch(48% 0.17 30);
+  --c-route: oklch(52% 0.18 30);
+  --c-heatmap-low: oklch(86% 0.06 110);
+  --c-heatmap-mid: oklch(76% 0.11 75);
+  --c-heatmap-high: oklch(60% 0.15 45);
+  --c-heatmap-peak: oklch(44% 0.15 30);
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --theme-background-image:
+    linear-gradient(oklch(93% 0.028 82 / 0.72), oklch(93% 0.028 82 / 0.72)),
+    url("/theme/contours.svg");
+}
+
+/* Neobrutalism: flat colour, black rules, and a shadow that is a second shape
+   rather than a blur. */
+:root:where(.theme-neobrutalism),
+:where(.theme-neobrutalism) {
+  --font-sans: "Space Grotesk", "Helvetica Neue", sans-serif;
+  --font-display: "Archivo Black", "Arial Black", sans-serif;
+  --theme-heading-font-weight: 400;
+  --theme-heading-letter-spacing: -0.03em;
+  --c-bg: oklch(95.5% 0.04 92);
+  --c-overlay: oklch(95.5% 0.04 92 / 0.92);
+  --c-font: black;
+  --c-bg-contrast-light: oklch(38% 0.02 90);
+  --c-bg-contrast-dark: black;
+  --c-accent: oklch(47% 0.27 278);
+  --c-surface: white;
+  --c-surface-hover: oklch(90% 0.17 98);
+  --c-border: black;
+  --c-border-hover: black;
+  --c-selected: oklch(80% 0.17 350);
+  --c-selected-border: black;
+  --c-heatmap-low: oklch(90% 0.17 98);
+  --c-heatmap-mid: oklch(78% 0.18 350);
+  --c-heatmap-high: oklch(60% 0.25 350);
+  --c-heatmap-peak: oklch(42% 0.26 278);
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --control-skin: white;
+  --control-skin-hover: oklch(90% 0.17 98);
+  --control-bleed: 6px;
+  --control-shadow: 0 0 0 1px black, 4px 4px 0 1px black;
+  --theme-background-image: linear-gradient(oklch(90% 0.17 98), oklch(90% 0.17 98));
+  --theme-background-size: 100% 10px;
+  --theme-background-repeat: no-repeat;
+}
+
+/* Frutiger Aero: as designers drew it for themselves, about 2000 to 2005. The
+   shards, isometric blocks, wide techno lettering and hairlines ending in
+   squares are from the flyers, sleeves and portfolio pieces in CARI's Vectorheart
+   gallery; the leaves and bubbles from its Frutiger Aero one. The picture behind
+   is this site's own. Rims are inset, so a scrolling row cannot shave them. */
+:root:where(.theme-frutiger-aero),
+:where(.theme-frutiger-aero) {
+  --font-sans: Verdana, "Lucida Grande", Tahoma, Arimo, sans-serif;
+  --font-display: Michroma, Eurostile, sans-serif;
+  --theme-heading-font-weight: 400;
+  --theme-heading-letter-spacing: -0.05em;
+  --c-bg: #eaf6fb;
+  --c-overlay: rgb(246 252 254 / 0.94);
+  --c-font: #14282f;
+  --c-bg-contrast-light: #3f5661;
+  --c-bg-contrast-dark: #1d3540;
+  --c-accent: #006a94;
+  --c-surface: white;
+  --c-surface-hover: #e2f5c0;
+  --c-border: #8298a3;
+  --c-border-hover: #1d3540;
+  --c-selected: #ffd6b8;
+  --c-selected-border: #b34200;
+  --c-heatmap-low: #c3e85a;
+  --c-heatmap-mid: #19b2e6;
+  --c-heatmap-high: #ff6a13;
+  --c-heatmap-peak: #1d3540;
+  --radius-control: 3px;
+  --radius-panel: 3px;
+  --control-skin: linear-gradient(white 50%, #dcebf1 50%);
+  --control-skin-hover: white;
+  --control-ink: #14282f;
+  --control-ink-muted: #3f5661;
+  --control-shadow: inset 0 0 0 1px white, inset 0 -4px 0 #19b2e6;
+  /* Paled behind the text, loud at the edges. */
+  --theme-scenery:
+    linear-gradient(90deg, transparent, rgb(255 255 255 / 0.74) 9% 88%, transparent),
+    url("/theme/vector-burst.svg") 50% 100% / cover no-repeat;
+}
+
+/* Ugliest: on purpose. The ground is Pantone 448 C, chosen by researchers as the
+   least appealing colour they could put on a cigarette packet, and everything
+   on it was picked to get worse from there. The text still passes contrast. */
+:root:where(.theme-ugly),
+:where(.theme-ugly) {
+  --font-sans: "Comic Neue", "Comic Sans MS", cursive;
+  --font-display: Versal, Papyrus, fantasy;
+  --theme-heading-font-weight: 400;
+  --theme-heading-letter-spacing: 0.09em;
+  --c-bg: #4a412a;
+  --c-overlay: rgb(74 65 42 / 0.94);
+  --c-font: #f6ff7a;
+  --c-bg-contrast-light: #ffc9e3;
+  --c-bg-contrast-dark: #7a2d6b;
+  --c-accent: #ff9ccd;
+  --c-surface: #5a1f4e;
+  --c-surface-hover: #1f4f4a;
+  --c-border: #b5651d;
+  --c-border-hover: #9acd32;
+  --c-selected: #1f4f4a;
+  --c-selected-border: #ff6fb5;
+  --c-heatmap-low: #6b5a2e;
+  --c-heatmap-mid: #b5651d;
+  --c-heatmap-high: #ff6fb5;
+  --c-heatmap-peak: #9acd32;
+  --radius-control: 13px;
+  --radius-panel: 34px;
+  --control-skin: linear-gradient(100deg, #ffb347, #c6d92f 48%, #ff9ccd 52%, #c9a06a);
+  --control-skin-hover: linear-gradient(100deg, #c9a06a, #ff9ccd 48%, #c6d92f 52%, #ffb347);
+  --control-ink: #3a0a30;
+  --control-ink-muted: #3a0a30;
+  --control-bleed: 5px;
+  --control-shadow: inset 2px 2px 4px white, 4px 3px 0 #7a2d6b;
+  --theme-background-image:
+    radial-gradient(ellipse 22px 9px at 30% 25%, #6e1f4d 97%, transparent),
+    radial-gradient(ellipse 8px 24px at 75% 60%, #1f4f4a 97%, transparent),
+    conic-gradient(from 40deg at 55% 85%, #6b3a10 0 40deg, transparent 0),
+    repeating-linear-gradient(63deg, transparent 0 19px, rgb(120 80 20 / 0.5) 19px 22px);
+  --theme-background-size: 97px 83px, 131px 109px, 173px 151px, auto;
+}
+
+/* Game Boy: the DMG-01's screen. Four greens, the grid between the dots, and
+   buttons ruled twice like a dialogue box. The hues are BGB's colour-checked
+   readings of a real panel, spread further apart: the originals are only about
+   2:1 from lightest to darkest, which cannot carry text. */
+:root:where(.theme-game-boy),
+:where(.theme-game-boy) {
+  --font-sans: DotGothic16, "Courier New", monospace;
+  --font-display: "Press Start 2P", DotGothic16, monospace;
+  --theme-heading-font-weight: 400;
+  --theme-heading-letter-spacing: -0.04em;
+  --c-bg: #aebb52;
+  --c-overlay: rgb(174 187 82 / 0.92);
+  --c-font: #0b2b28;
+  --c-bg-contrast-light: #113c35;
+  --c-bg-contrast-dark: #2e615a;
+  --c-accent: #0f463d;
+  --c-surface: #a5b44c;
+  --c-surface-hover: #98ac42;
+  --c-border: #2e615a;
+  --c-border-hover: #0b2b28;
+  --c-selected: #93ab3d;
+  --c-selected-border: #0b2b28;
+  --c-heatmap-low: #759833;
+  --c-heatmap-mid: #588f51;
+  --c-heatmap-high: #2e615a;
+  --c-heatmap-peak: #0b2b28;
+  --heatmap-mix-low: 100%;
+  --heatmap-mix-mid: 100%;
+  --heatmap-mix-high: 100%;
+  --radius-control: 4px;
+  --radius-panel: 4px;
+  --control-shadow: inset 0 0 0 2px var(--c-bg), inset 0 0 0 3px #2e615a;
+  --theme-background-image:
+    linear-gradient(to right, rgb(46 97 90 / 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(46 97 90 / 0.09) 1px, transparent 1px);
+  --theme-background-size: 3px 3px;
+}
+
+/* GeoCities: a homestead in SoHo or Paris, the neighbourhoods its artists and
+   poets were given, about 1998. Crumpled paper, a flower border down the left, a
+   garland, a slanting rainbow title and buttons carved in pale stone, all in the
+   browser's own Times. The border and the stone button are also what Olia
+   Lialina collected in A Vernacular Web. Every picture is drawn for this site. */
+:root:where(.theme-geocities),
+:where(.theme-geocities) {
+  --font-sans: Tinos, "Times New Roman", serif;
+  --font-display: Tinos, "Times New Roman", serif;
+  --theme-heading-font-weight: 700;
+  --c-bg: #e8e6e2;
+  --c-overlay: rgb(250 249 246 / 0.95);
+  --c-font: black;
+  --c-bg-contrast-light: #3a2f55;
+  --c-bg-contrast-dark: #000066;
+  --c-accent: #0000cc;
+  --c-surface: #fffdf6;
+  --c-surface-hover: #fdeaf1;
+  --c-border: #8f8a80;
+  --c-border-hover: #a83a62;
+  --c-selected: #f9c6d7;
+  --c-selected-border: #a83a62;
+  --c-heatmap-low: #f3a3bd;
+  --c-heatmap-mid: #a9b4ee;
+  --c-heatmap-high: #7a4fc0;
+  --c-heatmap-peak: #000066;
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --control-skin: linear-gradient(135deg, #dde7ee, #bccbd6);
+  --control-skin-hover: #e6eef3;
+  --control-ink: #1a1a4d;
+  --control-ink-muted: #3b3f66;
+  --control-shadow: inset 3px 3px 0 #f4f9fc, inset -3px -3px 0 #8498a6;
+  --theme-background-image: url("/theme/flower-border.svg"), url("/theme/crumpled-paper.gif");
+  --theme-background-size: 36px 180px, 160px 160px;
+  --theme-background-repeat: repeat-y, repeat;
+}
+
+/* Mosaic: NCSA's browser for X, 1993. Grey #bfbfbf, Times, underlined blue
+   links, and Motif buttons lettered in maroon Helvetica. */
+:root:where(.theme-mosaic),
+:where(.theme-mosaic) {
+  --font-sans: Tinos, "Times New Roman", serif;
+  --font-display: Tinos, "Times New Roman", serif;
+  --theme-heading-font-weight: 700;
+  --c-bg: #bfbfbf;
+  --c-overlay: rgb(191 191 191 / 0.92);
+  --c-font: black;
+  --c-bg-contrast-light: #26267a;
+  --c-bg-contrast-dark: #404040;
+  --c-accent: #0000a8;
+  --c-border: #7a7a7a;
+  --c-border-hover: #404040;
+  --c-surface: #c9c9c9;
+  --c-selected: #a9a9b4;
+  --c-heatmap-low: #9a9ac4;
+  --c-heatmap-mid: #6c6cb8;
+  --c-heatmap-high: #3a3aa6;
+  --c-heatmap-peak: #000070;
+  --heatmap-mix-low: 100%;
+  --heatmap-mix-mid: 100%;
+  --heatmap-mix-high: 100%;
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --control-font: Arimo, Helvetica, Arial, sans-serif;
+  --control-ink: #5e0a0a;
+  --control-ink-muted: #404040;
+  --control-skin: #bfbfbf;
+  --control-skin-hover: #cbcbcb;
+  --control-shadow: inset 2px 2px 0 #e7e7e7, inset -2px -2px 0 #676767;
+  --theme-background-image: linear-gradient(#e7e7e7, #e7e7e7);
+  --theme-background-size: 100% 2px;
+  --theme-background-repeat: no-repeat;
+}
+
+/* Teletext: World System Teletext, Level 1. Six full-strength colours and white
+   on black, set in Bedstead, which redraws the SAA5050 character generator. */
+/* From Google's collection (v1.003); the package of this name on npm is an older
+   design. Its ELSH axis changes the shape of the dots. */
+@font-face {
+  font-family: "Geist Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/geist-serif-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Geist Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/geist-serif-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: Bedstead;
+  src: url("./fonts/bedstead.woff2") format("woff2");
+  font-display: swap;
+}
+
+/* Double height was the same characters drawn twice as tall, so a title is the
+   half-width cut at twice the size. */
+@font-face {
+  font-family: "Bedstead Double";
+  src: url("./fonts/bedstead-ultracondensed.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root:where(.theme-teletext),
+:where(.theme-teletext) {
+  --font-sans: Bedstead, "Courier New", monospace;
+  --font-display: "Bedstead Double", Bedstead, monospace;
+  --theme-heading-font-weight: 400;
+  --c-bg: black;
+  --c-overlay: rgb(0 0 0 / 0.92);
+  --c-font: white;
+  --c-bg-contrast-light: cyan;
+  --c-bg-contrast-dark: blue;
+  --c-accent: yellow;
+  --c-surface: black;
+  --c-surface-hover: blue;
+  --c-border: blue;
+  --c-border-hover: cyan;
+  --c-selected: blue;
+  --c-selected-border: yellow;
+  --c-heatmap-low: blue;
+  --c-heatmap-mid: red;
+  --c-heatmap-high: lime;
+  --c-heatmap-peak: yellow;
+  --heatmap-mix-low: 100%;
+  --heatmap-mix-mid: 100%;
+  --heatmap-mix-high: 100%;
+  --radius-control: 0px;
+  --radius-panel: 0px;
+}
+
+/* Memphis: Milan, 1981. The colours and the clash are Sottsass's Carlton and the
+   red, green and navy seats that stood round it: every part a different laminate,
+   the edges patterned, nothing matching its neighbour. The squiggle is after his
+   Bacterio of 1978 and the check after the same rooms. */
+:root:where(.theme-memphis),
+:where(.theme-memphis) {
+  --font-sans: "Instrument Sans", "Helvetica Neue", sans-serif;
+  --font-display: Syne, Futura, sans-serif;
+  --theme-heading-font-weight: 800;
+  --theme-heading-letter-spacing: -0.02em;
+  --c-bg: #8fd8c8;
+  --c-overlay: rgb(143 216 200 / 0.94);
+  --c-font: #111111;
+  --c-bg-contrast-light: #1b2560;
+  --c-bg-contrast-dark: #1b2560;
+  --c-accent: #8f0a4c;
+  --c-surface: #fff6d6;
+  --c-surface-hover: white;
+  --c-border: #111111;
+  --c-border-hover: #111111;
+  --c-selected: white;
+  --c-selected-border: #111111;
+  --c-heatmap-low: #ffd21f;
+  --c-heatmap-mid: #ff8a2a;
+  --c-heatmap-high: #e8402a;
+  --c-heatmap-peak: #1b2560;
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --control-ink: #111111;
+  --control-ink-muted: #3d3d3d;
+  --control-skin: #ffd21f;
+  --control-bleed: 6px;
+  --control-shadow: 0 5px 0 -1px #1b2560;
+  --theme-background-image:
+    url("/theme/bacterio-strip.svg"), conic-gradient(#111 25%, white 0 50%, #111 0 75%, white 0);
+  --theme-background-size: 18px 60px, 18px 18px;
+  --theme-background-position: 0 0, 100% 0;
+  --theme-background-repeat: repeat-y;
+}
+
+/* Jazz cup: the waxed paper cup of 1992. Two inks on white stock, a broad dry
+   teal stroke with a purple zigzag over it, printed indigo where they cross. */
+:root:where(.theme-jazz),
+:where(.theme-jazz) {
+  --font-sans: Figtree, "Helvetica Neue", sans-serif;
+  --font-display: "Kaushan Script", "Brush Script MT", cursive;
+  --theme-heading-font-weight: 400;
+  --c-bg: #fdfdfb;
+  --c-overlay: rgb(253 253 251 / 0.94);
+  --c-font: #241b57;
+  --c-bg-contrast-light: #50487c;
+  --c-bg-contrast-dark: #3a2a86;
+  --c-accent: #8a2499;
+  --c-surface: white;
+  --c-surface-hover: #e3f7f7;
+  --c-border: #07bec2;
+  --c-border-hover: #3a2a86;
+  --c-selected: #bdeeee;
+  --c-selected-border: #3a2a86;
+  --c-heatmap-low: #bdeeee;
+  --c-heatmap-mid: #07bec2;
+  --c-heatmap-high: #9b2fae;
+  --c-heatmap-peak: #3a2a86;
+  --radius-control: 6px;
+  --control-shadow: inset 0 -4px 0 #07bec2;
+  --theme-background-image: url("/theme/jazz-pale.webp");
+  --theme-background-size: 1120px 288px;
+}
+
+/* Illuminated: a fifteenth-century book of hours. Iron-gall ink on parchment
+   ruled in plummet, titles rubricated in vermilion, versals in ultramarine. */
+:root:where(.theme-illuminated),
+:where(.theme-illuminated) {
+  --font-sans: "EB Garamond", Garamond, Georgia, serif;
+  --font-display: "Pirata One", "Old English Text MT", serif;
+  --theme-heading-font-weight: 400;
+  --theme-heading-letter-spacing: 0.01em;
+  --c-bg: oklch(92% 0.036 88);
+  --c-overlay: oklch(92% 0.036 88 / 0.88);
+  --c-font: oklch(26% 0.035 50);
+  --c-bg-contrast-light: oklch(42% 0.05 55);
+  --c-bg-contrast-dark: oklch(30% 0.04 50);
+  --c-accent: oklch(47% 0.17 32);
+  --c-lapis: oklch(41% 0.15 264);
+  --c-gold: oklch(77% 0.125 84);
+  --c-heatmap-low: oklch(82% 0.09 86);
+  --c-heatmap-mid: oklch(70% 0.13 70);
+  --c-heatmap-high: oklch(55% 0.17 35);
+  --c-heatmap-peak: oklch(38% 0.15 264);
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --control-shadow: inset 0 0 0 2px var(--c-bg), inset 0 0 0 3px oklch(77% 0.125 84 / 0.75);
+  --theme-background-image:
     linear-gradient(
-      90deg,
-      var(--c-slate-grid) var(--line-hairline),
-      transparent var(--line-hairline)
+      to right,
+      transparent calc(var(--page-gutter) / 2),
+      oklch(50% 0.08 30 / 0.28) calc(var(--page-gutter) / 2) calc(var(--page-gutter) / 2 + 1px),
+      transparent 0
     ),
-    radial-gradient(circle at 78% 12%, oklch(58% 0.12 215 / 0.16), transparent 30%);
-  --theme-background-size: var(--size-40) var(--size-40), var(--size-40) var(--size-40), auto;
-  --theme-background-attachment: fixed;
+    repeating-linear-gradient(to bottom, transparent 0 31px, oklch(50% 0.05 60 / 0.13) 31px 32px);
 }
 
-/* Watercolour — a painter's travel folio: deckled rag paper, wet pigment,
-   pencil annotations and photographs mounted like studies from the road. */
-:root:where(.theme-watercolour),
-:where(.theme-watercolour) {
-  --font-sans: Newsreader, Charter, Cambria, Georgia, serif;
-  --font-display: Caveat, "Segoe Print", "Chalkboard SE", cursive;
-  --theme-heading-font-weight: 700;
-  --theme-heading-letter-spacing: 0.006em;
-  --c-bg: oklch(96% 0.025 92);
-  --c-overlay: oklch(97% 0.022 92 / 0.8);
-  --c-font: oklch(26% 0.055 260);
-  --c-bg-contrast-light: oklch(48% 0.1 255);
-  --c-bg-contrast-dark: oklch(28% 0.1 265);
-  --c-accent: oklch(53% 0.19 255);
-  --c-watercolour-paper: oklch(97% 0.025 92);
-  --c-watercolour-pencil: oklch(31% 0.035 255 / 0.24);
-  --c-watercolour-blue: oklch(58% 0.19 250 / 0.24);
-  --c-watercolour-rose: oklch(68% 0.17 18 / 0.2);
-  --c-watercolour-ochre: oklch(72% 0.15 82 / 0.2);
-  --theme-background-image:
-    radial-gradient(ellipse at 8% 12%, var(--c-watercolour-blue), transparent 48%),
-    radial-gradient(ellipse at 92% 18%, var(--c-watercolour-rose), transparent 44%),
-    radial-gradient(ellipse at 72% 88%, var(--c-watercolour-ochre), transparent 48%),
-    radial-gradient(ellipse at 18% 82%, oklch(72% 0.13 165 / 0.2), transparent 46%),
-    repeating-linear-gradient(
-      8deg,
-      oklch(50% 0.025 85 / 0.025) 0 var(--line-hairline),
-      transparent var(--line-hairline) var(--size-8)
-    );
-  --theme-background-attachment: fixed;
-  --theme-background-blend-mode: multiply;
-}
-
-/* Ember — a volcanic field journal rather than a generic warm dark mode:
-   oxblood paper, molten contours and sturdy slab-serif headings. */
-:root:where(.theme-ember),
-:where(.theme-ember) {
-  --font-sans: "Alegreya Sans", "Gill Sans", Corbel, "Trebuchet MS", sans-serif;
-  --font-display: "Grenze Gotisch", Rockwell, "DejaVu Serif", serif;
-  --theme-heading-font-weight: 700;
-  --theme-heading-letter-spacing: 0.045em;
-  --theme-heading-text-transform: uppercase;
-  --c-bg: oklch(15% 0.045 28);
-  --c-overlay: oklch(17% 0.05 30 / 0.84);
-  --c-font: oklch(92% 0.055 72);
-  --c-bg-contrast-light: oklch(75% 0.12 55);
-  --c-bg-contrast-dark: oklch(25% 0.08 30);
-  --c-accent: oklch(75% 0.2 48);
-  --c-ember-contour: oklch(68% 0.18 44 / 0.14);
-  --theme-background-image:
-    repeating-radial-gradient(
-      ellipse at 50% 115%,
-      transparent 0 var(--size-40),
-      var(--c-ember-contour) calc(var(--size-40) + var(--line-hairline))
-        calc(var(--size-40) + var(--size-2))
-    ),
-    radial-gradient(ellipse at 50% 112%, oklch(68% 0.22 45 / 0.38), transparent 48%),
-    linear-gradient(145deg, transparent 32%, oklch(38% 0.12 25 / 0.2), transparent 66%);
-  --theme-background-attachment: fixed;
-}
-
-/* Bling — a full dial-up web shrine: cosmic velvet, glitter tiles, sticker
-   typography and enough neon chrome to make a Blingee profile jealous. */
+/* Bling: a fan page from 2001, every GIF still turning. */
 :root:where(.theme-bling),
 :where(.theme-bling) {
-  /* Deliberate nostalgia gamble: unlike every other themed family, this one
-     has no bundled @fontsource fallback, so platforms without one of these
-     installed (Linux, Android) fall through to generic cursive. Accepted
-     trade-off — do not add a font dependency to "fix" it. */
-  --font-sans: "Comic Sans MS", "Chalkboard SE", "Marker Felt", cursive;
-  --font-display: Impact, Haettenschweiler, "Arial Black", fantasy;
-  --theme-heading-font-style: italic;
-  --theme-heading-font-weight: 900;
-  --theme-heading-letter-spacing: 0.055em;
-  --theme-heading-text-transform: uppercase;
-  --c-bg: oklch(10% 0.09 300);
-  --c-overlay: oklch(16% 0.13 300 / 0.88);
-  --c-font: oklch(97% 0.08 105);
-  --c-bg-contrast-light: oklch(87% 0.19 190);
-  --c-bg-contrast-dark: oklch(23% 0.17 315);
-  --c-accent: oklch(75% 0.31 345);
-  --c-bling-cyan: oklch(86% 0.18 195);
-  --c-bling-gold: oklch(88% 0.18 96);
-  --c-bling-pink: oklch(72% 0.3 345);
-  --c-bling-lime: oklch(90% 0.24 130);
-  --theme-background-image:
-    radial-gradient(circle, var(--c-bling-gold) 0 var(--size-2), transparent var(--size-3)),
-    radial-gradient(circle, var(--c-bling-cyan) 0 var(--size-1), transparent var(--size-3)),
-    repeating-conic-gradient(
-      from 18deg,
-      oklch(64% 0.3 335 / 0.28) 0 7deg,
-      transparent 7deg 16deg,
-      oklch(75% 0.25 190 / 0.2) 16deg 22deg,
-      transparent 22deg 36deg
-    ),
-    repeating-linear-gradient(
-      135deg,
-      transparent 0 var(--size-16),
-      oklch(90% 0.24 130 / 0.08) var(--size-16) var(--size-18)
-    );
-  --theme-background-size:
-    var(--size-40) var(--size-40), var(--size-80) var(--size-80), var(--size-200) var(--size-200),
-    var(--size-48) var(--size-48);
-  --theme-background-attachment: fixed;
-}
-
-/* Herbarium — an enchanted botanist's folio: moss ink, pressed-leaf shadows
-   and copperplate labels on warm rag paper. */
-:root:where(.theme-herbarium),
-:where(.theme-herbarium) {
-  --font-sans: "EB Garamond", Garamond, Georgia, serif;
-  --font-display: "Cormorant SC", Copperplate, "Bookman Old Style", fantasy;
-  --theme-heading-font-variant: small-caps;
-  --theme-heading-font-weight: 600;
-  --theme-heading-letter-spacing: 0.07em;
-  --c-bg: oklch(89% 0.055 96);
-  --c-overlay: oklch(94% 0.045 94 / 0.88);
-  --c-font: oklch(24% 0.075 125);
-  --c-bg-contrast-light: oklch(47% 0.09 122);
-  --c-bg-contrast-dark: oklch(23% 0.075 128);
-  --c-accent: oklch(49% 0.13 42);
-  --c-herbarium-leaf: oklch(43% 0.1 125 / 0.18);
-  --c-herbarium-ink: oklch(29% 0.09 128);
-  --c-herbarium-copper: oklch(49% 0.13 42);
-  --c-herbarium-foxing: oklch(52% 0.105 65 / 0.14);
-  /* The default translucent ramp cannot reach 3:1 on this L89 warm bg (the
-     60% mix alone caps low at ~2.3:1), so use a solid copper ramp instead.
-     Effective contrast vs --c-bg: 3.70 / 5.45 / 7.92 / 10.89. */
-  --heatmap-mix-low: 100%;
-  --heatmap-mix-mid: 100%;
-  --heatmap-mix-high: 100%;
-  --c-heatmap-low: oklch(55% 0.13 42);
-  --c-heatmap-mid: oklch(46% 0.13 42);
-  --c-heatmap-high: oklch(37% 0.12 40);
-  --c-heatmap-peak: oklch(28% 0.1 38);
-  --theme-herbarium-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 200'%3E%3Cg fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 205C65 160 70 72 125 0'/%3E%3Cpath d='M55 157C26 150 19 124 21 110C45 112 62 128 55 157Z'/%3E%3Cpath d='M72 119C99 113 111 91 109 75C84 79 69 95 72 119Z'/%3E%3Cpath d='M91 72C66 64 58 43 62 28C84 34 97 49 91 72Z'/%3E%3Cpath d='M184 205C211 167 218 98 199 45'/%3E%3Cpath d='M207 148C237 140 247 117 242 100C217 106 201 124 207 148Z'/%3E%3Cpath d='M204 105C179 98 167 78 170 62C193 66 207 81 204 105Z'/%3E%3C/g%3E%3C/svg%3E");
-  --theme-background-image:
-    radial-gradient(circle at 88% 8%, oklch(67% 0.08 110 / 0.28), transparent 28%),
-    radial-gradient(
-      circle at 12% 72%,
-      var(--c-herbarium-foxing) 0 var(--size-2),
-      transparent var(--size-3)
-    ),
-    repeating-linear-gradient(
-      0deg,
-      transparent 0 var(--size-32),
-      oklch(35% 0.06 125 / 0.08) var(--size-32) calc(var(--size-32) + var(--line-hairline))
-    ),
-    linear-gradient(90deg, oklch(100% 0 0 / 0.2), transparent 35%, oklch(54% 0.09 80 / 0.1));
-  --theme-background-size: auto, var(--size-120) var(--size-120), auto, auto;
-  --theme-background-attachment: fixed;
-}
-
-/* Arcana — an enchanted RPG codex: obsidian vellum, violet mana, antique-gold
-   spell circles and uncial inventory headings. */
-:root:where(.theme-arcana),
-:where(.theme-arcana) {
-  --font-sans: Alegreya, "Lucida Bright", "DejaVu Serif", serif;
-  --font-display: "Uncial Antiqua", Luminari, Papyrus, fantasy;
-  --theme-heading-font-variant: small-caps;
-  --theme-heading-font-weight: 700;
-  --theme-heading-letter-spacing: 0.09em;
-  --c-bg: oklch(10% 0.05 305);
-  --c-overlay: oklch(14% 0.075 300 / 0.9);
-  --c-font: oklch(93% 0.045 86);
-  --c-bg-contrast-light: oklch(79% 0.105 88);
-  --c-bg-contrast-dark: oklch(22% 0.11 295);
-  --c-accent: oklch(82% 0.16 88);
-  --c-arcana-gold: oklch(84% 0.15 88);
-  --c-arcana-violet: oklch(66% 0.24 305);
-  --c-arcana-leather: oklch(18% 0.075 25);
-  --c-arcana-rune: oklch(76% 0.18 305 / 0.18);
-  --theme-background-image:
-    repeating-conic-gradient(
-      from 7deg at 82% 18%,
-      oklch(84% 0.15 88 / 0.18) 0 1deg,
-      transparent 1deg 22.5deg
-    ),
-    radial-gradient(
-      circle at 82% 18%,
-      transparent 0 10%,
-      oklch(84% 0.15 88 / 0.34) 10.2% 10.6%,
-      transparent 10.8% 18%,
-      oklch(66% 0.24 305 / 0.32) 18.2% 18.6%,
-      transparent 18.8% 27%,
-      oklch(84% 0.15 88 / 0.18) 27.2% 27.5%,
-      transparent 27.7%
-    ),
-    repeating-conic-gradient(
-      from 16deg at 12% 88%,
-      oklch(66% 0.24 305 / 0.13) 0 1deg,
-      transparent 1deg 30deg
-    ),
-    radial-gradient(circle at 82% 18%, oklch(48% 0.21 305 / 0.3), transparent 36%),
-    linear-gradient(135deg, oklch(18% 0.08 275 / 0.6), transparent 52%);
-  --theme-background-attachment: fixed;
-}
-
-/* Terminal — a curved green-phosphor workstation display with scanlines,
-   bloom and command-line typography. */
-:root:where(.theme-terminal),
-:where(.theme-terminal) {
-  --font-sans: "IBM Plex Mono", "Courier New", monospace;
-  --font-display: VT323, "IBM Plex Mono", monospace;
+  --font-sans: "Comic Neue", "Comic Sans MS", cursive;
+  --font-display: Bungee, Impact, fantasy;
   --theme-heading-font-weight: 400;
-  --theme-heading-letter-spacing: 0.055em;
-  --theme-heading-text-transform: uppercase;
-  --c-bg: oklch(9% 0.035 145);
-  --c-overlay: oklch(11% 0.045 145 / 0.9);
-  --c-font: oklch(88% 0.2 135);
-  --c-bg-contrast-light: oklch(78% 0.2 135);
-  --c-bg-contrast-dark: oklch(16% 0.075 145);
-  --c-accent: oklch(91% 0.24 130);
-  --c-terminal-dim: oklch(63% 0.16 140 / 0.28);
-  --c-terminal-glow: oklch(85% 0.24 135 / 0.32);
+  --c-bg: oklch(19% 0.11 302);
+  --c-overlay: oklch(19% 0.11 302 / 0.88);
+  --c-font: oklch(97% 0.03 320);
+  --c-bg-contrast-light: oklch(86% 0.11 200);
+  --c-bg-contrast-dark: oklch(34% 0.18 315);
+  --c-accent: oklch(76% 0.21 345);
+  --c-bling-gold: oklch(90% 0.16 95);
+  --c-bling-cyan: oklch(87% 0.14 200);
+  --radius-control: 12px;
+  --control-skin: oklch(31% 0.17 318);
+  --control-shadow:
+    inset 0 2px 0 oklch(80% 0.17 335 / 0.75), inset 0 -3px 0 oklch(14% 0.1 300 / 0.7),
+    0 0 0 1px oklch(76% 0.21 345 / 0.6);
   --theme-background-image:
-    radial-gradient(ellipse at center, oklch(24% 0.09 145 / 0.42), transparent 72%),
-    repeating-linear-gradient(
-      0deg,
-      transparent 0 var(--size-3),
-      var(--c-terminal-dim) var(--size-3) var(--size-4)
-    );
-  --theme-background-size: auto, auto;
-  --theme-background-attachment: fixed;
+    radial-gradient(circle at 20% 30%, oklch(95% 0.05 320) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 70% 65%, oklch(88% 0.15 200) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 45% 85%, oklch(90% 0.16 95) 0 1px, transparent 1.5px),
+    radial-gradient(ellipse 60rem 40rem at 80% 10%, oklch(45% 0.24 330 / 0.5), transparent 70%);
+  --theme-background-size: 90px 90px, 140px 140px, 110px 110px, auto;
 }
 
-/* Desktop 84 — an early graphical workstation: dithered teal desktop,
-   chunky pixels and deeply bevelled grey interface chrome. */
+/* Desktop 84: one-bit windows on a dithered grey desktop. */
 :root:where(.theme-desktop),
 :where(.theme-desktop) {
-  --font-sans: "IBM Plex Mono", "Courier New", monospace;
-  --font-display: "Pixelify Sans", "IBM Plex Mono", monospace;
+  --font-sans: "Space Mono", "Courier New", monospace;
+  --font-display: "Pixelify Sans", Chicago, monospace;
   --theme-heading-font-weight: 700;
-  --theme-heading-letter-spacing: 0.025em;
-  --c-bg: oklch(67% 0.12 195);
-  --c-overlay: oklch(88% 0.018 245 / 0.94);
-  --c-font: oklch(18% 0.025 255);
-  --c-bg-contrast-light: oklch(31% 0.03 195);
-  --c-bg-contrast-dark: oklch(32% 0.04 250);
-  --c-accent: oklch(48% 0.22 292);
-  --c-desktop-face: oklch(83% 0.018 245);
-  --c-desktop-light: oklch(98% 0.005 245);
-  --c-desktop-shadow: oklch(35% 0.035 245);
-  --c-desktop-blue: oklch(48% 0.17 255);
-  /* The default translucent warm ramp sits too close to this mid-lightness
-     teal bg (60% mix caps low at ~2.1:1), so use a solid shadow/blue ramp.
-     Effective contrast vs --c-bg: 3.78 / 4.92 / 6.12 / 6.99. */
-  --heatmap-mix-low: 100%;
-  --heatmap-mix-mid: 100%;
-  --heatmap-mix-high: 100%;
-  --c-heatmap-low: oklch(36% 0.07 225);
-  --c-heatmap-mid: oklch(29% 0.08 240);
-  --c-heatmap-high: oklch(22% 0.08 250);
-  --c-heatmap-peak: oklch(15% 0.06 255);
-  --theme-background-image:
-    linear-gradient(
-      45deg,
-      oklch(38% 0.08 205 / 0.24) 25%,
-      transparent 25% 75%,
-      oklch(38% 0.08 205 / 0.24) 75%
-    ),
-    linear-gradient(
-      45deg,
-      oklch(38% 0.08 205 / 0.24) 25%,
-      transparent 25% 75%,
-      oklch(38% 0.08 205 / 0.24) 75%
-    );
-  --theme-background-size: var(--size-8) var(--size-8), var(--size-8) var(--size-8);
-  --theme-background-position: 0 0, var(--size-4) var(--size-4);
-  --theme-background-attachment: fixed;
-}
-
-body.theme-bling {
-  isolation: isolate;
-  /* Known cost: animating background-position on a fixed-attachment layer
-     repaints continuously. Left as-is because changing it would alter the
-     visuals; out of scope for this fix. */
-  animation: bling-background-drift calc(var(--t-shimmer) * 8) linear infinite;
-}
-
-body.theme-bling::before {
-  content: "✦ · ✧ ★ ｡ ✦ · ✧ ★ ｡ ✦ · ✧ ★";
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-behind);
-  overflow: hidden;
-  pointer-events: none;
-  color: var(--c-bling-gold);
-  font-family: var(--font-display);
-  font-size: var(--fs-l);
-  line-height: 28svh;
-  overflow-wrap: anywhere;
-  opacity: 0.48;
-  text-shadow:
-    0 0 var(--m-s) var(--c-bling-pink),
-    0 0 var(--m-l) var(--c-bling-cyan);
-  animation: bling-star-pulse var(--t-pulse-slow) var(--ease-in-out) infinite alternate;
-}
-
-body.theme-bling :where(h1, h2, h3) {
-  color: var(--c-bling-gold);
-  text-shadow:
-    var(--size-2) var(--size-2) 0 var(--c-bling-pink),
-    calc(var(--size-2) * -1) calc(var(--size-2) * -1) 0 var(--c-bling-cyan),
-    0 0 var(--m-m) var(--c-bling-lime);
-  animation: bling-title-pulse var(--t-shimmer) var(--ease-in-out) infinite alternate;
-}
-
-body.theme-bling :where(a, button, input, select, summary) {
-  text-decoration-color: var(--c-bling-cyan);
-  text-decoration-style: wavy;
-  text-decoration-thickness: var(--line-strong);
-}
-
-body.theme-bling :is(button, input, select, textarea, summary) {
-  border-color: var(--c-bling-cyan);
-  background: linear-gradient(135deg, var(--c-bling-pink), var(--c-bg-contrast-dark));
-  box-shadow:
-    inset var(--size-2) var(--size-2) 0 color-mix(in oklch, var(--c-bling-gold) 68%, transparent),
-    inset calc(var(--size-2) * -1) calc(var(--size-2) * -1) 0
-      color-mix(in oklch, var(--c-bling-cyan) 58%, transparent),
-    0 0 var(--m-m) var(--c-bling-pink);
-}
-
-body.theme-bling :is(img, video) {
-  outline: var(--line-strong) solid var(--c-bling-cyan);
-  outline-offset: var(--size-2);
-  box-shadow:
-    0 0 0 var(--m) color-mix(in oklch, var(--c-bling-pink) 48%, transparent),
-    0 0 var(--m-l) color-mix(in oklch, var(--c-bling-cyan) 62%, transparent);
-}
-
-body.theme-ember :where(h1, h2, h3) {
-  color: var(--c-accent);
-  text-shadow: 0 0 var(--m-l) color-mix(in oklch, var(--c-accent) 30%, transparent);
-}
-
-body.theme-slate :is(img, video) {
-  outline: var(--line-hairline) solid var(--c-accent);
-  outline-offset: var(--m);
-  box-shadow:
-    0 0 0 var(--m-s) color-mix(in oklch, var(--c-bg-contrast-dark) 82%, transparent),
-    var(--m-m) var(--m-m) 0 color-mix(in oklch, var(--c-accent) 18%, transparent);
-}
-
-body.theme-slate :is(button, input, select, textarea, summary) {
-  border-radius: 0;
-  border-color: var(--c-accent);
-  background-color: color-mix(in oklch, var(--c-bg) 88%, var(--c-accent));
-  box-shadow: inset 0 0 0 var(--line-hairline) color-mix(in oklch, var(--c-accent) 35%, transparent);
-}
-
-body.theme-ember :is(img, video) {
-  outline: var(--size-3) double var(--c-accent);
-  outline-offset: var(--m);
-  box-shadow:
-    0 0 0 var(--m-m) color-mix(in oklch, var(--c-bg-contrast-dark) 88%, transparent),
-    0 var(--m-l) var(--m-xl) oklch(5% 0.02 25 / 0.68),
-    inset 0 0 var(--m-l) var(--c-accent);
-}
-
-body.theme-ember :is(button, input, select, textarea, summary) {
-  border-color: var(--c-accent);
-  background: linear-gradient(oklch(34% 0.07 35 / 0.92), oklch(17% 0.05 30 / 0.96));
-  box-shadow:
-    inset 0 var(--size-2) var(--m) oklch(78% 0.16 55 / 0.24),
-    inset 0 calc(var(--size-2) * -1) var(--m) oklch(4% 0.01 25 / 0.72),
-    0 0 var(--m-m) oklch(70% 0.2 45 / 0.18);
-}
-
-body.theme-watercolour {
-  isolation: isolate;
-}
-
-body.theme-watercolour::before {
-  content: "";
-  position: fixed;
-  inset: var(--m-m);
-  z-index: var(--z-behind);
-  pointer-events: none;
-  border: var(--line-hairline) solid var(--c-watercolour-pencil);
-  box-shadow:
-    inset 0 0 var(--m-xl) var(--c-watercolour-pencil),
-    inset 0 0 0 var(--m) color-mix(in oklch, var(--c-watercolour-paper) 70%, transparent);
-}
-
-body.theme-watercolour::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-behind);
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 10% 48%, var(--c-watercolour-blue), transparent 24%),
-    radial-gradient(ellipse at 90% 62%, var(--c-watercolour-rose), transparent 26%),
-    radial-gradient(ellipse at 58% 4%, var(--c-watercolour-ochre), transparent 22%);
-  filter: blur(var(--size-14));
-}
-
-body.theme-watercolour :is(img, video) {
-  box-shadow:
-    0 0 0 var(--m) oklch(99% 0.018 92 / 0.9),
-    0 0 0 var(--m-s) var(--c-watercolour-pencil),
-    calc(var(--m-s) * -1) var(--m-m) var(--m-xl) oklch(58% 0.15 245 / 0.14),
-    var(--m-m) calc(var(--m-s) * -1) var(--m-xl) oklch(68% 0.14 20 / 0.12);
-}
-
-body.theme-watercolour :where(h1, h2, h3) {
-  color: var(--c-accent);
-  text-shadow: 0 var(--size-1) var(--m-s) oklch(58% 0.15 245 / 0.16);
-}
-
-body.theme-watercolour :is(button, input, select, textarea, summary) {
-  border-color: var(--c-watercolour-pencil);
-  background-color: color-mix(in oklch, var(--c-watercolour-paper) 88%, transparent);
-  box-shadow:
-    inset 0 0 var(--m-s) color-mix(in oklch, var(--c-watercolour-blue) 32%, transparent),
-    var(--size-2) var(--size-3) var(--m-s) var(--c-watercolour-pencil);
-}
-
-body.theme-herbarium {
-  isolation: isolate;
-}
-
-body.theme-herbarium::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-behind);
-  pointer-events: none;
-  background-color: var(--c-herbarium-leaf);
-  -webkit-mask-image: var(--theme-herbarium-mask);
-  mask-image: var(--theme-herbarium-mask);
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-repeat: repeat;
-  mask-repeat: repeat;
-  -webkit-mask-size: var(--size-280) var(--size-200);
-  mask-size: var(--size-280) var(--size-200);
-  opacity: 0.72;
-}
-
-body.theme-herbarium::after {
-  content: "SPECIMEN · FIELD NOTES · HERBARIUM · ARCHIVE";
-  position: fixed;
-  inset-block: var(--m-xl);
-  inset-inline-end: var(--m-m);
-  z-index: var(--z-behind);
-  pointer-events: none;
-  writing-mode: vertical-rl;
-  color: var(--c-herbarium-copper);
-  font-family: var(--font-display);
-  font-size: var(--fs-s);
-  font-weight: 700;
-  letter-spacing: 0.26em;
-  opacity: 0.46;
-  border-inline-start: var(--size-3) double var(--c-herbarium-copper);
-  padding-inline-start: var(--m-s);
-}
-
-body.theme-herbarium :where(h1, h2, h3),
-body.theme-arcana :where(h1, h2, h3) {
-  color: var(--c-accent);
-}
-
-body.theme-herbarium :where(h1, h2, h3) {
-  border-block-end: var(--size-3) double var(--c-herbarium-copper);
-  text-shadow: 0 var(--size-1) 0 oklch(100% 0 0 / 0.68);
-}
-
-body.theme-herbarium :where(h1, h2, h3)::before {
-  content: "";
-  display: inline-block;
-  inline-size: var(--m-m);
-  block-size: var(--m-l);
-  margin-inline-end: var(--m-s);
-  background-color: var(--c-herbarium-ink);
-  clip-path: polygon(48% 100%, 46% 54%, 0 22%, 42% 42%, 52% 0, 58% 42%, 100% 20%, 62% 54%);
-}
-
-body.theme-herbarium :is(img, video) {
-  outline: var(--size-3) double var(--c-herbarium-ink);
-  outline-offset: var(--m);
-  box-shadow:
-    0 0 0 var(--m-m) color-mix(in oklch, var(--c-bg) 88%, transparent),
-    var(--m-m) var(--m-l) var(--m-xl) oklch(28% 0.08 120 / 0.3);
-}
-
-body.theme-herbarium :is(button, input, select, textarea, summary) {
-  border-color: var(--c-herbarium-ink);
-  background-color: color-mix(in oklch, var(--c-bg) 82%, var(--c-herbarium-copper));
-  box-shadow:
-    inset 0 0 0 var(--line-hairline) oklch(100% 0 0 / 0.5),
-    inset 0 calc(var(--size-2) * -1) var(--m) var(--c-herbarium-foxing),
-    var(--size-2) var(--size-3) 0 color-mix(in oklch, var(--c-herbarium-ink) 34%, transparent);
-}
-
-body.theme-arcana {
-  isolation: isolate;
-}
-
-body.theme-arcana::before {
-  content: "✦";
-  position: fixed;
-  inset-block-start: calc(50% - (var(--size-320) / 2));
-  inset-inline-start: calc(50% - (var(--size-320) / 2));
-  inline-size: var(--size-320);
-  block-size: var(--size-320);
-  z-index: var(--z-behind);
-  pointer-events: none;
-  display: grid;
-  place-items: center;
-  border: var(--size-3) double var(--c-arcana-gold);
-  border-radius: var(--radius-pill);
-  color: var(--c-arcana-gold);
-  font-family: var(--font-display);
-  font-size: var(--fs-xl);
-  background:
-    repeating-conic-gradient(var(--c-arcana-rune) 0 1deg, transparent 1deg 18deg),
-    radial-gradient(
-      circle,
-      transparent 0 34%,
-      var(--c-arcana-violet) 34.5% 35%,
-      transparent 35.5% 58%,
-      var(--c-arcana-gold) 58.5% 59%,
-      transparent 59.5%
-    );
-  box-shadow:
-    0 0 var(--m-xl) var(--c-arcana-violet),
-    inset 0 0 var(--m-xl) var(--c-arcana-violet);
-  opacity: 0.44;
-  animation: arcana-sigil-turn calc(var(--t-shimmer) * 24) linear infinite;
-}
-
-body.theme-arcana::after {
-  content: "✦  ·  ✧  ·  ☾  ·  ✦  ·  ✧  ·  ☽";
-  position: fixed;
-  inset: var(--m-xl);
-  z-index: var(--z-behind);
-  pointer-events: none;
-  color: var(--c-arcana-gold);
-  font-family: var(--font-display);
-  font-size: var(--fs-l);
-  line-height: 24svh;
-  overflow-wrap: anywhere;
-  opacity: 0.24;
-  text-shadow: 0 0 var(--m-m) var(--c-arcana-violet);
-}
-
-body.theme-arcana :where(h1, h2, h3) {
-  color: transparent;
-  background-image: linear-gradient(
-    180deg,
-    oklch(96% 0.08 92),
-    var(--c-arcana-gold) 56%,
-    oklch(54% 0.16 65)
+  --c-bg: oklch(91% 0 0);
+  --c-overlay: oklch(100% 0 0 / 0.94);
+  --c-font: oklch(12% 0 0);
+  --c-bg-contrast-light: oklch(38% 0 0);
+  --c-bg-contrast-dark: oklch(12% 0 0);
+  --c-accent: oklch(12% 0 0);
+  --c-surface: white;
+  --c-border: oklch(12% 0 0);
+  --c-heatmap-low: oklch(80% 0 0);
+  --c-heatmap-mid: oklch(62% 0 0);
+  --c-heatmap-high: oklch(40% 0 0);
+  --c-heatmap-peak: oklch(12% 0 0);
+  /* One bit deep: the screen had black, white and patterns of the two. */
+  --c-selected: oklch(82% 0 0);
+  --c-selected-border: oklch(12% 0 0);
+  --radius-control: 8px;
+  --radius-panel: 0px;
+  --control-skin: white;
+  --control-bleed: 2px;
+  --control-shadow: 1px 1px 0 oklch(12% 0 0);
+  --theme-background-image: conic-gradient(
+    oklch(12% 0 0 / 0.1) 25%,
+    transparent 0 50%,
+    oklch(12% 0 0 / 0.1) 0 75%,
+    transparent 0
   );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-shadow:
-    0 0 var(--m-s) color-mix(in oklch, var(--c-arcana-gold) 45%, transparent),
-    0 0 var(--m-l) color-mix(in oklch, var(--c-arcana-violet) 42%, transparent);
+  --theme-background-size: 4px 4px;
 }
 
-body.theme-arcana :is(img, video) {
-  outline: var(--size-3) double var(--c-arcana-gold);
-  outline-offset: var(--m);
-  box-shadow:
-    0 0 0 var(--m-s) var(--c-arcana-leather),
-    0 0 0 var(--m-m) color-mix(in oklch, var(--c-arcana-gold) 48%, transparent),
-    0 0 var(--m-xl) color-mix(in oklch, var(--c-arcana-violet) 52%, transparent);
+/* Dark glass over photographs looks the same in every theme. */
+[data-dark-glass] {
+  --control-skin: initial;
+  --control-skin-hover: initial;
+  --control-ink: initial;
+  --control-ink-muted: initial;
+  --control-font: initial;
+  --control-shadow: none;
+  --c-accent: var(--c-accent-on-dark);
 }
 
-body.theme-arcana :is(button, input, select, textarea, summary) {
-  border-color: var(--c-arcana-gold);
-  background: linear-gradient(var(--c-arcana-leather), var(--c-bg-contrast-dark));
-  box-shadow:
-    inset 0 0 var(--m-m) color-mix(in oklch, var(--c-arcana-violet) 38%, transparent),
-    inset 0 0 0 var(--line-hairline) color-mix(in oklch, var(--c-arcana-gold) 52%, transparent),
-    0 0 var(--m-s) color-mix(in oklch, var(--c-arcana-violet) 30%, transparent);
+[data-dark-glass] :where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-sans);
+  font-style: normal;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
-body.theme-terminal {
-  isolation: isolate;
-  text-shadow: 0 0 var(--m-s) var(--c-terminal-glow);
-}
-
-body.theme-terminal::before {
-  content: "";
-  position: fixed;
-  inset: var(--m);
-  z-index: var(--z-behind);
-  pointer-events: none;
-  border: var(--m-s) solid oklch(16% 0.025 145);
-  border-radius: var(--m-xl);
-  box-shadow:
-    inset 0 0 var(--m-xl) oklch(0% 0 0 / 0.9),
-    inset 0 0 var(--size-80) var(--c-terminal-dim),
-    0 0 0 var(--m) oklch(5% 0.01 145);
-}
-
-body.theme-terminal::after {
-  content: "SYSTEM READY_";
-  position: fixed;
-  inset-block-end: var(--m-m);
-  inset-inline-end: var(--m-l);
-  z-index: var(--z-behind);
-  pointer-events: none;
+/* The early web's links: coloured and underlined, before anyone thought to hide
+   it. A linked picture or a control has its own look. */
+a:where(body.theme-mosaic main :not([data-dark-glass] *)) {
   color: var(--c-accent);
-  font-family: var(--font-display);
-  font-size: var(--fs-sm);
-  opacity: 0.4;
-  animation: terminal-cursor var(--t-pulse-slow) steps(2, jump-none) infinite;
+  text-decoration: underline;
 }
 
-body.theme-terminal :where(h1, h2, h3)::before {
-  content: "";
-  display: inline-block;
-  inline-size: 0.62em;
-  block-size: 0.78em;
-  margin-inline-end: var(--m-s);
-  border-inline-start: var(--line-strong) solid currentcolor;
-  border-block-end: var(--line-strong) solid currentcolor;
-  transform: skewX(-18deg);
+a:where(body.theme-geocities main :not([data-dark-glass] *)) {
+  color: #0000ee;
+  text-decoration: underline;
 }
 
-body.theme-terminal :is(img, video) {
-  filter: sepia(1) hue-rotate(68deg) saturate(0.72) contrast(1.08);
-  outline: var(--line-strong) solid var(--c-accent);
-  box-shadow: 0 0 var(--m-l) var(--c-terminal-glow);
+/* Titles. One element of specificity, so a component's own rule still wins. The
+   tag comes first, outside any :is(): that is what a browser files a rule under,
+   and without it each of these was tried against every element on the page. */
+h1:where(body.theme-survey :not([data-dark-glass] *)) {
+  font-style: normal;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 
-body.theme-terminal :is(button, input, select, textarea, summary) {
-  border-radius: 0;
-  border-color: var(--c-accent);
-  background-color: oklch(9% 0.035 145 / 0.9);
+h1:where(body.theme-neobrutalism :not([data-dark-glass] *)) {
+  inline-size: fit-content;
+  padding: var(--space-1) var(--space-3);
+  border: 3px solid black;
+  background: oklch(80% 0.17 350);
+  box-shadow: 5px 5px 0 black;
+}
+
+/* A hairline off the title, ending in squares. */
+h1:where(body.theme-frutiger-aero :not([data-dark-glass] *)) {
+  padding-block-end: 14px;
+  background:
+    linear-gradient(#ff6a13, #ff6a13) 0 100% / 44px 7px no-repeat,
+    linear-gradient(#ff6a13, #ff6a13) 50px 100% / 7px 7px no-repeat,
+    linear-gradient(#1d3540, #1d3540) 0 100% / 100% 1px no-repeat;
+  font-size: calc(var(--fs-l) * 1.35);
+}
+
+h3:where(body.theme-frutiger-aero :not([data-dark-glass] *)),
+h4:where(body.theme-frutiger-aero :not([data-dark-glass] *)) {
+  color: var(--c-accent);
+}
+
+:where(body.theme-frutiger-aero nav) :where(li:nth-child(3n + 2)) {
+  --control-shadow: inset 0 0 0 1px white, inset 0 -4px 0 #ff6a13;
+}
+
+:where(body.theme-frutiger-aero nav) :where(li:nth-child(3n + 3)) {
+  --control-shadow: inset 0 0 0 1px white, inset 0 -4px 0 #9fd01f;
+}
+
+/* The menu cursor. */
+h1:where(body.theme-game-boy :not([data-dark-glass] *))::before {
+  content: "▶" / "";
+  margin-inline-end: 0.5em;
+  font-size: 0.7em;
+}
+
+/* The rainbow repeats, so a title of any length has all of it. Forced colours
+   drop the image, so there the letters keep their ink. */
+/* The print runs right round the cup, so it runs right across under a title. */
+h1:where(body.theme-jazz :not([data-dark-glass] *)) {
+  min-inline-size: min(560px, 100%);
+  border-block-end: clamp(72px, 11vw, 132px) solid transparent;
+  background: url("/theme/jazz.webp") 0 100% / auto clamp(72px, 11vw, 132px) repeat-x border-box;
+  font-size: calc(var(--fs-l) * 1.9);
+}
+
+h2:where(body.theme-jazz :not([data-dark-glass] *)) {
+  min-inline-size: 120px;
+  padding-block-end: 16px;
+  background: url("/theme/jazz-zigzag.svg") no-repeat 0 100% / 120px 14px;
+}
+
+h1:where(body.theme-geocities :not([data-dark-glass] *)) {
+  min-inline-size: 260px;
+  /* A border, since a title may set its own padding. */
+  border-block-end: 38px solid transparent;
+  background: url("/theme/garland.svg") 50% 100% / 260px 34px no-repeat border-box;
+  color: #7a00a8;
+  font-size: calc(var(--fs-l) * 1.75);
+  font-style: italic;
+  text-align: center;
+}
+
+@media (forced-colors: none) {
+  h1:where(body.theme-geocities :not([data-dark-glass] *)) {
+    background:
+      url("/theme/garland.svg") 50% 100% / 260px 34px no-repeat border-box,
+      linear-gradient(90deg, #7a00a8, #b00020 20%, #a04a00 38%, #2f7000 55%, #0050c0 78%, #7a00a8)
+        50% 0 / 240px 100% repeat-x;
+    background-clip: border-box, text;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+h2:where(body.theme-geocities :not([data-dark-glass] *)) {
+  color: #a30046;
+  font-style: italic;
+}
+
+h3:where(body.theme-geocities :not([data-dark-glass] *)) {
+  color: #2a6320;
+}
+
+@media (max-width: 720px) {
+  :root:where(.theme-geocities),
+  :where(.theme-geocities) {
+    --theme-background-size: 20px 100px, 160px 160px;
+  }
+}
+
+h1:where(body.theme-teletext :not([data-dark-glass] *)) {
+  padding: var(--space-1) var(--space-3);
+  background: blue;
+  color: yellow;
+  font-size: calc(var(--fs-l) * 1.6);
+  line-height: 1.1;
+}
+
+h2:where(body.theme-teletext :not([data-dark-glass] *)),
+h3:where(body.theme-teletext :not([data-dark-glass] *)),
+h4:where(body.theme-teletext :not([data-dark-glass] *)),
+h5:where(body.theme-teletext :not([data-dark-glass] *)),
+h6:where(body.theme-teletext :not([data-dark-glass] *)) {
+  color: lime;
+  font-family: var(--font-sans);
+}
+
+/* Fastext: the four coloured keys. */
+:where(body.theme-teletext nav) :where(li:nth-child(4n + 1)) {
+  --control-ink: red;
+}
+
+:where(body.theme-teletext nav) :where(li:nth-child(4n + 2)) {
+  --control-ink: lime;
+}
+
+:where(body.theme-teletext nav) :where(li:nth-child(4n + 3)) {
+  --control-ink: yellow;
+}
+
+:where(body.theme-teletext nav) :where(li:nth-child(4n + 4)) {
+  --control-ink: cyan;
+}
+
+/* The title stands on the plinth, beside a shelf of parts. */
+h1:where(body.theme-memphis :not([data-dark-glass] *)) {
+  padding-block-end: 22px;
+  background: url("/theme/plinth.svg") repeat-x 0 100% / 60px 14px;
+}
+
+@media (min-width: 1100px) {
+  h1:where(body.theme-memphis main :not([data-dark-glass] *)) {
+    display: flex;
+    flex: 1 1 auto;
+    inline-size: 100%;
+    /* Keeps the name clear of the drawing in a row that fits its contents. */
+    padding-inline-end: 456px;
+    align-items: end;
+    min-block-size: 112px;
+    padding-block-end: 26px;
+    background:
+      url("/theme/memphis-shelf.svg") 100% 100% / 440px 112px no-repeat,
+      url("/theme/plinth.svg") repeat-x 0 100% / 60px 18px;
+    font-size: calc(var(--fs-l) * 1.6);
+  }
+}
+
+h2:where(body.theme-memphis :not([data-dark-glass] *)) {
+  inline-size: fit-content;
+  padding-block-end: 14px;
+  background: url("/theme/memphis-zigzag.svg") repeat-x 0 100% / 24px 12px;
+}
+
+:where(body.theme-memphis nav) :where(li:nth-child(5n + 1)) {
+  --control-skin: #ffd21f;
+  --control-shadow: 0 5px 0 -1px #e8402a;
+}
+
+:where(body.theme-memphis nav) :where(li:nth-child(5n + 2)) {
+  --control-skin: #ff86b4;
+  --control-shadow: 0 5px 0 -1px #2f9e58;
+}
+
+:where(body.theme-memphis nav) :where(li:nth-child(5n + 3)) {
+  --control-skin: #5fbf7c;
+  --control-shadow: 0 5px 0 -1px #1b2560;
+}
+
+:where(body.theme-memphis nav) :where(li:nth-child(5n + 4)) {
+  --control-skin: #ff8a2a;
+  --control-shadow: 0 5px 0 -1px #4aa8e0;
+}
+
+:where(body.theme-memphis nav) :where(li:nth-child(5n + 5)) {
+  --control-skin: #7cc4f0;
+  --control-shadow: 0 5px 0 -1px #e8402a;
+}
+
+a:where(body.theme-memphis main a:nth-child(4n + 1)) {
+  --c-surface: #ffd21f;
+}
+
+a:where(body.theme-memphis main a:nth-child(4n + 2)) {
+  --c-surface: #ffa9c9;
+}
+
+a:where(body.theme-memphis main a:nth-child(4n + 3)) {
+  --c-surface: #a8d8f5;
+}
+
+a:where(body.theme-memphis main a:nth-child(4n + 4)) {
+  --c-surface: #ffb270;
+}
+
+/* Letters only: this face's figures are far wider than the blackletter's. */
+@font-face {
+  font-family: Versal;
+  src: url("../node_modules/@fontsource/uncial-antiqua/files/uncial-antiqua-latin-400-normal.woff2")
+    format("woff2");
+  font-display: swap;
+  unicode-range: U+0041-005A, U+0061-007A;
+}
+
+/* Garamond is small on its body; match the x-height the controls were sized for. */
+body.theme-illuminated {
+  font-size-adjust: 0.47;
+}
+
+h1:where(body.theme-illuminated :not([data-dark-glass] *)),
+h2:where(body.theme-illuminated :not([data-dark-glass] *)),
+h3:where(body.theme-illuminated :not([data-dark-glass] *)) {
+  font-size-adjust: none;
+}
+
+h1:where(body.theme-illuminated :not([data-dark-glass] *)),
+h2:where(body.theme-illuminated :not([data-dark-glass] *)) {
+  color: var(--c-accent);
+}
+
+h1:where(body.theme-illuminated :not([data-dark-glass] *))::first-letter,
+h2:where(body.theme-illuminated :not([data-dark-glass] *))::first-letter {
+  color: var(--c-lapis);
+  font-family: Versal, "Pirata One", serif;
+  font-size: 1.1em;
+}
+
+h1:where(body.theme-illuminated :not([data-dark-glass] *)) {
+  font-size: calc(var(--fs-l) * 1.5);
+}
+
+h1:where(body.theme-bling :not([data-dark-glass] *)),
+h2:where(body.theme-bling :not([data-dark-glass] *)) {
+  color: var(--c-bling-gold);
+  text-shadow:
+    0.04em 0.04em 0 oklch(58% 0.25 345),
+    0.08em 0.08em 0 oklch(30% 0.17 300);
+}
+
+h1:where(body.theme-desktop :not([data-dark-glass] *)) {
+  padding: var(--space-1) var(--space-3);
+  border: var(--line-hairline) solid var(--c-font);
+  background: repeating-linear-gradient(to bottom, white 0 3px, var(--c-font) 3px 4px);
+  color: var(--c-font);
+  text-shadow:
+    3px 0 white,
+    -3px 0 white,
+    0 3px white,
+    0 -3px white,
+    2px 2px white,
+    -2px 2px white,
+    2px -2px white,
+    -2px -2px white;
+}
+
+/* Word art. */
+h1:where(body.theme-ugly :not([data-dark-glass] *)) {
+  inline-size: fit-content;
+  color: #ff9ccd;
+  text-shadow:
+    2px 2px 0 #1f4f4a,
+    4px 4px 0 #b5651d,
+    6px 6px 0 #2b2416;
+  transform: rotate(-2deg) skewX(-9deg);
+}
+
+h2:where(body.theme-ugly :not([data-dark-glass] *)) {
+  color: #c6ff3d;
+  font-family: "Pixelify Sans", sans-serif;
+  text-decoration: underline wavy #ff6fb5;
+  text-underline-offset: 0.2em;
+}
+
+h3:where(body.theme-ugly :not([data-dark-glass] *)),
+h4:where(body.theme-ugly :not([data-dark-glass] *)) {
+  color: #ffb347;
+  font-family: "Pirata One", serif;
+}
+
+:where(body.theme-ugly nav) :where(li:nth-child(odd)) {
+  transform: rotate(-3deg);
+}
+
+:where(body.theme-ugly nav) :where(li:nth-child(even)) {
+  transform: rotate(2deg) translateY(2px);
+}
+
+/* Picture frames, for the themes that dress photographs. Element-level, so a
+   component that sets its own outline or shadow keeps it. */
+img:where(body.theme-neobrutalism main :not([data-dark-glass] *)),
+video:where(body.theme-neobrutalism main :not([data-dark-glass] *)) {
+  outline: 2px solid black;
+  box-shadow: 5px 5px 0 1px black;
+}
+
+img:where(body.theme-frutiger-aero main :not([data-dark-glass] *)),
+video:where(body.theme-frutiger-aero main :not([data-dark-glass] *)) {
   box-shadow:
-    inset 0 0 var(--m-s) var(--c-terminal-dim),
-    0 0 var(--m-s) var(--c-terminal-dim);
+    0 0 0 4px white,
+    0 0 0 5px #1d3540;
 }
 
-body.theme-desktop :where(h1, h2, h3) {
-  color: var(--c-desktop-light);
-  background: repeating-linear-gradient(
-    90deg,
-    var(--c-desktop-blue) 0 var(--size-2),
-    transparent var(--size-2) var(--size-4)
-  );
-  padding: var(--m-s) var(--m-m);
-  border: var(--line-strong) solid var(--c-font);
-  text-shadow: var(--size-2) var(--size-2) 0 var(--c-font);
+img:where(body.theme-game-boy main :not([data-dark-glass] *)),
+video:where(body.theme-game-boy main :not([data-dark-glass] *)) {
   box-shadow:
-    inset var(--size-2) var(--size-2) 0 var(--c-desktop-light),
-    inset calc(var(--size-2) * -1) calc(var(--size-2) * -1) 0 var(--c-desktop-shadow);
+    0 0 0 2px var(--c-bg),
+    0 0 0 4px var(--c-font);
 }
 
-body.theme-desktop :is(img, video) {
-  border: var(--m-s) solid var(--c-desktop-face);
-  outline: var(--line-strong) solid var(--c-font);
+/* A linked picture wore the link's own border; a table gave it a bevel. */
+img:where(body.theme-geocities main :not([data-dark-glass] *)),
+video:where(body.theme-geocities main :not([data-dark-glass] *)) {
+  outline: 5px ridge #d9d2c2;
+}
+
+img:where(body.theme-mosaic main :not([data-dark-glass] *)),
+video:where(body.theme-mosaic main :not([data-dark-glass] *)) {
+  outline: 2px solid var(--c-accent);
+}
+
+img:where(body.theme-memphis main :not([data-dark-glass] *)),
+video:where(body.theme-memphis main :not([data-dark-glass] *)) {
   box-shadow:
-    inset var(--size-2) var(--size-2) 0 var(--c-desktop-light),
-    inset calc(var(--size-2) * -1) calc(var(--size-2) * -1) 0 var(--c-desktop-shadow),
-    var(--m-s) var(--m-s) 0 oklch(20% 0.03 250 / 0.45);
+    0 0 0 3px #ffd21f,
+    8px 0 0 3px #e8402a;
 }
 
-body.theme-desktop :is(button, input, select, textarea, summary) {
-  border-radius: 0;
-  border: var(--line-strong) solid var(--c-font);
-  background-color: var(--c-desktop-face);
+img:where(body.theme-jazz main :not([data-dark-glass] *)),
+video:where(body.theme-jazz main :not([data-dark-glass] *)) {
   box-shadow:
-    inset var(--size-2) var(--size-2) 0 var(--c-desktop-light),
-    inset calc(var(--size-2) * -1) calc(var(--size-2) * -1) 0 var(--c-desktop-shadow),
-    var(--size-2) var(--size-2) 0 var(--c-font);
+    0 0 0 3px white,
+    0 0 0 5px #07bec2;
 }
 
-@keyframes bling-background-drift {
-  to {
-    background-position:
-      var(--size-40) var(--size-40),
-      calc(var(--size-80) * -1) var(--size-80),
-      var(--size-200) calc(var(--size-200) * -1),
-      calc(var(--size-48) * -1) var(--size-48);
-  }
+img:where(body.theme-illuminated main :not([data-dark-glass] *)),
+video:where(body.theme-illuminated main :not([data-dark-glass] *)) {
+  box-shadow:
+    0 0 0 1px var(--c-font),
+    0 0 0 4px var(--c-gold),
+    0 0 0 5px var(--c-lapis);
 }
 
-@keyframes bling-star-pulse {
-  to {
-    opacity: 0.82;
-    color: var(--c-bling-cyan);
-  }
+img:where(body.theme-bling main :not([data-dark-glass] *)),
+video:where(body.theme-bling main :not([data-dark-glass] *)) {
+  outline: 2px solid var(--c-bling-cyan);
+  box-shadow: 0 0 0 5px oklch(58% 0.25 345);
 }
 
-@keyframes bling-title-pulse {
-  to {
-    color: var(--c-bling-lime);
-    text-shadow:
-      var(--size-3) calc(var(--size-2) * -1) 0 var(--c-bling-cyan),
-      calc(var(--size-3) * -1) var(--size-2) 0 var(--c-bling-pink),
-      0 0 var(--m-l) var(--c-bling-gold);
-  }
+img:where(body.theme-ugly main :not([data-dark-glass] *)),
+video:where(body.theme-ugly main :not([data-dark-glass] *)) {
+  outline: 4px dashed #c6d92f;
+  box-shadow: 0 0 0 4px #7a2d6b;
 }
 
-@keyframes arcana-sigil-turn {
-  to {
-    rotate: 1turn;
-  }
-}
-
-@keyframes terminal-cursor {
-  50% {
-    opacity: 0.08;
-  }
+img:where(body.theme-desktop main :not([data-dark-glass] *)),
+video:where(body.theme-desktop main :not([data-dark-glass] *)) {
+  outline: 1px solid var(--c-font);
+  box-shadow: 3px 3px 0 var(--c-font);
 }
 
 /* Global reduced-motion safety net: neutralise CSS animations/transitions and
@@ -1295,7 +1600,7 @@ body.theme-desktop :is(button, input, select, textarea, summary) {
 @media (prefers-contrast: more) {
   :root {
     --c-bg-contrast-light: light-dark(oklch(38% 0 0), oklch(88% 0 0));
-    --c-border-on-dark: color-mix(in oklch, var(--c-white) 65%, transparent);
+    --c-border-on-dark: color-mix(in oklab, var(--c-white) 65%, transparent);
     --focus-ring: solid var(--size-3) var(--c-accent);
   }
 
@@ -1315,6 +1620,14 @@ body.theme-desktop :is(button, input, select, textarea, summary) {
   *::before,
   *::after {
     backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:where(.theme-frutiger-aero) {
+    --c-surface: white;
+    --c-surface-hover: oklch(94% 0.02 235);
+    --control-skin: white;
   }
 }
 
@@ -1351,28 +1664,9 @@ body.theme-desktop :is(button, input, select, textarea, summary) {
     outline: var(--line-hairline) solid CanvasText;
   }
 
-  body.theme-bling::before,
-  body.theme-watercolour::before,
-  body.theme-watercolour::after,
-  body.theme-herbarium::before,
-  body.theme-herbarium::after,
-  body.theme-arcana::before,
-  body.theme-arcana::after,
-  body.theme-terminal::before,
-  body.theme-terminal::after {
-    display: none;
-  }
-
-  body.theme-bling :where(h1, h2, h3),
-  body.theme-arcana :where(h1, h2, h3),
-  body.theme-desktop :where(h1, h2, h3) {
+  body[class*="theme-"] :where(h1, h2, h3) {
     color: CanvasText;
     background: Canvas;
-    -webkit-text-fill-color: CanvasText;
     text-shadow: none;
-  }
-
-  body.theme-terminal :where(img, video) {
-    filter: none;
   }
 }
