@@ -79,6 +79,8 @@ test("the installed slideshow shell and runtime restart offline with its configu
       )
       .toBe(true);
     const before = await runtime.locator(slideshowSlide).first().getAttribute("src");
+    // Two moves: the first into a fresh page has no distance to it.
+    await page.mouse.move(80, 12);
     await page.mouse.move(100, 10);
     await runtime.getByRole("button", { name: "Next", exact: true }).click();
     await expect

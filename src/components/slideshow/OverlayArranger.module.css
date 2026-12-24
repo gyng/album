@@ -1,0 +1,51 @@
+.frame {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+  min-block-size: 12rem;
+  padding: var(--space-2);
+  border: var(--line-hairline) solid var(--glass-border);
+  border-radius: var(--radius-sheet);
+  background: color-mix(in oklab, var(--c-black) 30%, transparent);
+}
+
+/* Where a piece may go; seen only while one is held. */
+.place {
+  border: var(--line-hairline) dashed transparent;
+  border-radius: var(--radius-control);
+}
+
+.frame[data-dragging="true"] > .place {
+  border-color: var(--glass-border);
+}
+
+.frame > .place[data-target="true"] {
+  background: var(--c-surface);
+}
+
+.piece {
+  composes: base from "../ui/Control.module.css";
+  min-block-size: var(--tap-target);
+  min-inline-size: 0;
+  padding: 0 var(--space-1);
+  border-color: var(--glass-border);
+  background: var(--c-surface-hover);
+  color: var(--c-white);
+  font-size: var(--fs-sm);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.piece:focus-visible {
+  outline: var(--line-strong) solid var(--c-white);
+  outline-offset: var(--size-2);
+}
+
+.piece[data-held="true"] {
+  border-color: var(--c-white);
+  background: var(--c-white);
+  color: var(--c-black);
+  cursor: grabbing;
+}

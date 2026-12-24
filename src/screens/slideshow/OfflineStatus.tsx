@@ -28,7 +28,9 @@ export function OfflineStatus() {
   const available = reading?.availableBytes;
   return (
     <Card as="section" className={styles.section} role="group" aria-label="Offline readiness">
-      <Heading level={2}>Offline readiness</Heading>
+      <Heading level={2} as="h2">
+        Offline readiness
+      </Heading>
       {reading ? (
         <dl className={styles.rows}>
           <div className={styles.row}>

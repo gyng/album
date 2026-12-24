@@ -21,8 +21,15 @@ const waitForImageChange = (page: Page, previousSrc: string) =>
   );
 
 const revealControls = async (page: Page) => {
+  // Two moves: the first into a fresh page has no distance to it.
+  await page.mouse.move(180, 12);
   await page.mouse.move(200, 10);
   await expect(page.getByRole("group", { name: "Playback mode" })).toBeVisible();
+};
+
+const openSettings = async (page: Page) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Display controls" })).toBeVisible();
 };
 
 const settleUi = (page: Page) =>
@@ -63,44 +70,52 @@ test.describe("Slideshow rendering", () => {
   // A controlling worker can serve a real photo ahead of the white fixture.
   test.use({ serviceWorkers: "block" });
 
-  test("rapid advances and reversals preserve the combined opacity", async ({ page }) => {
-    await gotoHydrated(
-      page,
-      "/slideshow?remix=0&clips=0&delay=86400&mode=random&filter=test-simple",
-    );
-    await waitForSlideshow(page);
-    await expect(page.locator(slideshowSlide)).toHaveCSS("opacity", "1");
-    const range = await page.evaluate(async () => {
-      let minimum = 1;
-      let maximum = 1;
-      // Sample each frame through several presses inside the 250ms dissolve.
-      for (const key of [
-        "ArrowRight",
-        "ArrowRight",
-        "ArrowLeft",
-        "ArrowRight",
-        "ArrowRight",
-        "ArrowLeft",
-      ]) {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key }));
-        const start = performance.now();
-        do {
-          await new Promise(requestAnimationFrame);
-          const opacity = Array.from(document.querySelectorAll("[data-media-kind]")).reduce(
-            (sum, el) => sum + Number(getComputedStyle(el).opacity),
-            0,
-          );
-          minimum = Math.min(minimum, opacity);
-          maximum = Math.max(maximum, opacity);
-        } while (performance.now() - start < 135);
-      }
-      return { minimum, maximum };
-    });
-    expect(range.minimum).toBeGreaterThan(0.98);
-    expect(range.maximum).toBeLessThan(1.02);
-    await expect(page.locator("[data-media-kind]")).toHaveCount(1);
-    await expect(page.locator(slideshowSlide)).toHaveCSS("opacity", "1");
-  });
+  // Samples every painted frame of a 250ms dissolve, so it runs alone: beside
+  // six other workers the same build failed about two runs in five.
+  test(
+    "rapid advances and reversals preserve the combined opacity",
+    {
+      tag: "@frame-timing",
+    },
+    async ({ page }) => {
+      await gotoHydrated(
+        page,
+        "/slideshow?remix=0&clips=0&delay=86400&mode=random&filter=test-simple",
+      );
+      await waitForSlideshow(page);
+      await expect(page.locator(slideshowSlide)).toHaveCSS("opacity", "1");
+      const range = await page.evaluate(async () => {
+        let minimum = 1;
+        let maximum = 1;
+        // Sample each frame through several presses inside the 250ms dissolve.
+        for (const key of [
+          "ArrowRight",
+          "ArrowRight",
+          "ArrowLeft",
+          "ArrowRight",
+          "ArrowRight",
+          "ArrowLeft",
+        ]) {
+          window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+          const start = performance.now();
+          do {
+            await new Promise(requestAnimationFrame);
+            const opacity = Array.from(document.querySelectorAll("[data-media-kind]")).reduce(
+              (sum, el) => sum + Number(getComputedStyle(el).opacity),
+              0,
+            );
+            minimum = Math.min(minimum, opacity);
+            maximum = Math.max(maximum, opacity);
+          } while (performance.now() - start < 135);
+        }
+        return { minimum, maximum };
+      });
+      expect(range.minimum).toBeGreaterThan(0.98);
+      expect(range.maximum).toBeLessThan(1.02);
+      await expect(page.locator("[data-media-kind]")).toHaveCount(1);
+      await expect(page.locator(slideshowSlide)).toHaveCSS("opacity", "1");
+    },
+  );
 
   test("identical white slides stay white halfway through the cross-fade", async ({ page }) => {
     const white = await sharp({
@@ -232,19 +247,7 @@ test.describe("Slideshow", () => {
 
     await expect(page.locator('link[href="/vendor/maplibre-gl.css"]')).toHaveCount(1);
     await expect(page.locator(".maplibregl-map")).toBeVisible({ timeout: 15_000 });
-    const marker = page.locator("[data-map-pin]").first();
-    await expect(marker).toBeVisible();
-    expect(
-      await marker.evaluate((element) => {
-        const colourProbe = document.createElement("span");
-        colourProbe.style.color = "var(--c-danger)";
-        document.body.append(colourProbe);
-        const markerColour = getComputedStyle(element).color;
-        const dangerColour = getComputedStyle(colourProbe).color;
-        colourProbe.remove();
-        return markerColour === dangerColour;
-      }),
-    ).toBe(true);
+    await expect(page.locator("[data-map-pin]")).toHaveCount(0);
   });
 
   test("4-up remix positions each caption in its own pane", async ({ page }) => {
@@ -260,6 +263,7 @@ test.describe("Slideshow", () => {
     await waitForSlideshow(page);
 
     await revealControls(page);
+    await openSettings(page);
     await page.locator('button:has-text("Remix now")').click();
 
     const grid = page.locator('[data-count="4"]').first();
@@ -325,20 +329,52 @@ test.describe("Slideshow", () => {
     expect(await image.getAttribute("src")).toBe(pausedSrc);
   });
 
-  test("alignment persists across reloads", async ({ page }) => {
-    await gotoHydrated(page, "/slideshow?details=1");
+  test("a piece dragged in the settings moves on the photograph", async ({ page }) => {
+    await gotoHydrated(page, "/slideshow?clock=digital&details=full&delay=86400&remix=0");
+    await page.mouse.move(300, 300);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const room = page.getByRole("group", { name: "Arrangement" });
+    const details = room.getByRole("button", { name: /^Details/ });
+    await expect(details).toHaveAccessibleName("Details: Bottom, 1 of 2");
+    const drag = async (x: number, y: number) => {
+      // Brings it into view first: the settings scroll.
+      await details.hover();
+      const frame = (await room.boundingBox())!;
+      await page.mouse.down();
+      await page.mouse.move(frame.x + frame.width * x, frame.y + frame.height * y, { steps: 5 });
+      await page.mouse.up();
+    };
+    await drag(0.5, 0.99);
+    await expect(details).toHaveAccessibleName("Details: Bottom, 2 of 2");
+    await drag(0.1, 0.1);
+    await expect(details).toHaveAccessibleName("Details: Top left");
+    await expect(page.locator('[data-at="top-left"]')).toBeVisible();
+  });
+
+  test("a chosen position persists across reloads", async ({ page }) => {
+    await gotoHydrated(page, "/slideshow?details=1&remix=0");
     await waitForSlideshow(page);
 
-    const alignButton = page.getByRole("button", { name: "Cycle details alignment" });
-    await alignButton.dispatchEvent("click"); // Centre -> Right
-    await expect(alignButton).toContainText("Right");
+    await revealControls(page);
+    await openSettings(page);
+    const position = page.getByLabel("Details position");
+    await position.selectOption("bottom-right");
+    await expect(position).toHaveValue("bottom-right");
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForHydration(page);
 
-    await expect(page.getByRole("button", { name: "Cycle details alignment" })).toContainText(
-      "Right",
-    );
+    await revealControls(page);
+    await openSettings(page);
+    await expect(page.getByLabel("Details position")).toHaveValue("bottom-right");
+    // The setting it replaced was remembered too, and never moved anything.
+    const place = page.locator('[data-at="bottom-right"]');
+    // In the right half of the room the open settings leave it.
+    const [left, middle] = await place.evaluate((element) => {
+      const room = element.parentElement!.getBoundingClientRect();
+      return [element.getBoundingClientRect().left, room.left + room.width / 2];
+    });
+    expect(left).toBeGreaterThanOrEqual(middle! - 1);
   });
 });
 
@@ -611,6 +647,60 @@ test.describe("Slideshow touch mode", () => {
     expect(await image.getAttribute("src")).not.toBe(firstSrc);
   });
 
+  test("the controls come in under the finger that pulls them", async ({ page }) => {
+    await gotoHydrated(page, "/slideshow?mode=random&filter=test-simple&delay=86400");
+    await waitForSlideshow(page);
+    const container = page.locator("[data-paused]");
+    await swipe(page, 0, -100, 10);
+    await expect(container).toHaveAttribute("data-controls-visible", "false");
+
+    const toolbar = page.locator("[data-settings-open]");
+    await expect(toolbar).toHaveCSS("opacity", "0");
+    const { x, y } = await imageCentre(page);
+    await dispatchPointer(page, "down", x, y);
+    await dispatchPointer(page, "move", x, y + 40);
+    await dispatchPointer(page, "move", x, y + 90);
+    await expect(toolbar).toHaveCSS("opacity", "1");
+    await expect(container).toHaveAttribute("data-controls-visible", "false");
+    await dispatchPointer(page, "move", x, y + 2);
+    await expect(toolbar).toHaveCSS("opacity", "0");
+    await dispatchPointer(page, "up", x, y + 2);
+  });
+
+  test("rebound touches do what they were bound to", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "slideshow-touch",
+        JSON.stringify({ tap: "pause", swipeLeft: "controls", swipeDown: "none", hold: "next" }),
+      );
+    });
+    await gotoHydrated(page, "/slideshow?mode=random&filter=test-simple&remix=0&delay=86400");
+    await waitForSlideshow(page);
+    const container = page.locator("[data-paused]");
+    const image = page.locator(slideshowSlide).first();
+    const { x, y } = await imageCentre(page);
+
+    await swipe(page, 0, -100, 10);
+    await expect(container).toHaveAttribute("data-controls-visible", "false");
+    const first = await image.getAttribute("src");
+    await swipe(page, 0, 100, 10);
+    await expect(container).toHaveAttribute("data-controls-visible", "false");
+
+    await dispatchPointer(page, "down", x, y);
+    await dispatchPointer(page, "up", x, y);
+    await expect(container).toHaveAttribute("data-paused", "true");
+    await swipe(page, -90, 0);
+    await expect(container).toHaveAttribute("data-controls-visible", "true");
+    expect(await image.getAttribute("src")).toBe(first);
+
+    await dispatchPointer(page, "down", x, y);
+    await waitForImageChange(page, String(first));
+    const held = await image.getAttribute("src");
+    await dispatchPointer(page, "up", x, y);
+    await expect(container).toHaveAttribute("data-paused", "true");
+    expect(await image.getAttribute("src")).toBe(held);
+  });
+
   test("pull up with controls hidden forces a remix advance", async ({ page }) => {
     await gotoHydrated(page, "/slideshow?mode=random&filter=test-simple");
     await waitForSlideshow(page);
@@ -717,12 +807,13 @@ test("the history filmstrip jumps back and only exists with the menu open", asyn
   await revealControls(page);
   await page.locator('button:has-text("Next")').click();
   await waitForImageChange(page, String(first));
+  await openSettings(page);
   const strip = page.locator('[aria-label="Slideshow history"]');
   await expect(strip.getByRole("button")).toHaveCount(2);
   await strip.getByRole("button").first().click();
   await expect(image).toHaveAttribute("src", String(first));
   await expect(strip.getByRole("button").first()).toHaveAttribute("aria-current", "true");
-  await page.getByRole("button", { name: "Hide", exact: true }).click();
+  await page.getByRole("button", { name: "Hide controls", exact: true }).click();
   await expect(strip).toHaveCount(0);
 });
 
@@ -737,6 +828,7 @@ test("presets restore the selection, timing and display, including On this day",
   await waitForSlideshow(page);
   await expect(page.locator(slideshowSlide).first()).toHaveAttribute("src", /DSCF0506-2/);
   await revealControls(page);
+  await openSettings(page);
   await expect(page.getByRole("button", { name: "On this day" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -747,15 +839,14 @@ test("presets restore the selection, timing and display, including On this day",
   await gotoHydrated(page, "/slideshow?mode=weighted&clock=0&delay=240");
   await waitForSlideshow(page);
   await revealControls(page);
+  await openSettings(page);
   await page.getByLabel("Saved presets").selectOption("November");
   await page.getByRole("button", { name: "Load preset" }).click();
   await expect(page).toHaveURL(/anniversary=1/);
   await waitForSlideshow(page);
   await revealControls(page);
-  await expect(page.getByRole("button", { name: "Show clock" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await openSettings(page);
+  await expect(page.getByRole("combobox", { name: "Clock", exact: true })).toHaveValue("digital");
   expect(new URL(page.url()).searchParams.get("delay")).toBe("123");
   expect(new URL(page.url()).searchParams.get("filter")).toBe("test-simple");
   await page.getByLabel("Saved presets").selectOption("November");

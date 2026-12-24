@@ -16,14 +16,11 @@ describe("parseSlideshowSearchParams", () => {
 
   it("returns null for every absent optional param (so callers leave state untouched)", () => {
     const p = parse("");
-    expect(p.clock).toBeNull();
-    expect(p.details).toBeNull();
-    expect(p.map).toBeNull();
+    expect(p.overlay).toEqual({});
     expect(p.cover).toBeNull();
     expect(p.timeAware).toBeNull();
     expect(p.remix).toBeNull();
     expect(p.alignCadence).toBeNull();
-    expect(p.alignment).toBeNull();
     expect(p.delayMs).toBeNull();
     expect(p.shuffleHistory).toBeNull();
     expect(p.filter).toBeNull();
@@ -37,14 +34,14 @@ describe("parseSlideshowSearchParams", () => {
 
   it("parses boolean-like truthy values case-insensitively", () => {
     for (const v of ["1", "true", "yes", "on", "TRUE", "Yes", "ON"]) {
-      expect(parse(`clock=${v}`).clock).toBe(true);
+      expect(parse(`cover=${v}`).cover).toBe(true);
     }
   });
 
   it("treats any other boolean value as false (present but not truthy)", () => {
-    expect(parse("clock=0").clock).toBe(false);
-    expect(parse("clock=nope").clock).toBe(false);
-    expect(parse("clock=").clock).toBe(false);
+    expect(parse("cover=0").cover).toBe(false);
+    expect(parse("cover=nope").cover).toBe(false);
+    expect(parse("cover=").cover).toBe(false);
   });
 
   it("resolves nextMode from an explicit valid mode, else the fallback", () => {
@@ -84,12 +81,6 @@ describe("parseSlideshowSearchParams", () => {
     expect(parse("photo=a/b.jpg&seed=c/d.jpg").initialPhotoPath).toBe("a/b.jpg");
     expect(parse("seed=c/d.jpg").initialPhotoPath).toBe("c/d.jpg");
     expect(parse("").initialPhotoPath).toBeNull();
-  });
-
-  it("only accepts left/center/right alignment", () => {
-    expect(parse("align=left").alignment).toBe("left");
-    expect(parse("align=right").alignment).toBe("right");
-    expect(parse("align=middle").alignment).toBeNull();
   });
 
   it("parses the clip settings, rejecting a volume outside 0..1", () => {
@@ -275,7 +266,7 @@ describe("stripAppliedSlideshowParams", () => {
     const out = new URL(
       stripAppliedSlideshowParams(
         "https://x.test/slideshow?shell=1&mode=similar&filter=japan&delay=60&topic=cat&photo=a%2Fb.jpg&shuffle=50&random=1" +
-          "&clock=1&details=1&map=1&cover=1&time=1&remix=0&align=left&align_cadence=0&clips=1&muted=0&loop=0&volume=0.25#x",
+          "&clock=dial&clock_at=top&details=1&details_at=top-left&map=1&map_at=bottom&map_style=line&cover=1&time=1&remix=0&align=left&align_cadence=0&clips=1&muted=0&loop=0&volume=0.25#x",
       ),
     );
     expect([...out.searchParams.keys()]).toEqual([

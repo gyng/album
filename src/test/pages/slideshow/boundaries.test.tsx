@@ -634,6 +634,9 @@ describe("slideshow page boundaries", () => {
       jest.advanceTimersByTime(7 * 86400000);
     });
     expect(reloadCurrentPage).toHaveBeenCalled();
+    // The document that comes back must know it was not opened by anyone.
+    expect(window.sessionStorage.getItem("slideshow-automatic-reload")).not.toBeNull();
+    window.sessionStorage.clear();
 
     Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
     act(() => {

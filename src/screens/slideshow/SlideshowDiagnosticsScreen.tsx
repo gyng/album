@@ -216,7 +216,9 @@ export const SlideshowDiagnosticsScreen = () => {
       </header>
 
       <Card as="section" className={styles.section} role="group" aria-label="Slideshow overlay">
-        <Heading level={2}>Overlay</Heading>
+        <Heading level={2} as="h2">
+          Overlay
+        </Heading>
         <div className={[styles.row, styles.setting].filter(Boolean).join(" ")}>
           <div className={styles.settingText}>
             <strong>Status pill</strong>
@@ -241,7 +243,9 @@ export const SlideshowDiagnosticsScreen = () => {
       </Card>
 
       <Card as="section" className={styles.section} role="group" aria-label="Screen wake lock">
-        <Heading level={2}>Screen</Heading>
+        <Heading level={2} as="h2">
+          Screen
+        </Heading>
         <dl className={styles.rows}>
           <div className={styles.row}>
             <dt>State</dt>
@@ -276,7 +280,9 @@ export const SlideshowDiagnosticsScreen = () => {
       </Card>
 
       <Card as="section" className={styles.section} role="group" aria-label="Code and network">
-        <Heading level={2}>Code and network</Heading>
+        <Heading level={2} as="h2">
+          Code and network
+        </Heading>
         <dl className={styles.rows}>
           <div className={styles.row}>
             <dt>Code</dt>
@@ -311,7 +317,9 @@ export const SlideshowDiagnosticsScreen = () => {
 
       <OfflineStatus />
       <Card as="section" className={styles.section} role="group" aria-label="Event history">
-        <Heading level={2}>Event history</Heading>
+        <Heading level={2} as="h2">
+          Event history
+        </Heading>
         {log.length > 0 ? (
           <ol className={styles.events}>
             {[...log].reverse().map((entry, index) => (
@@ -320,7 +328,7 @@ export const SlideshowDiagnosticsScreen = () => {
                 className={styles.event}
                 data-category={entry.category}
               >
-                <span className={styles.eventLabel}>{describeShellEvent(entry)}</span>
+                <span>{describeShellEvent(entry)}</span>
                 <div className={styles.eventTime}>
                   <SlideshowEventTime entry={entry} now={now} />
                 </div>

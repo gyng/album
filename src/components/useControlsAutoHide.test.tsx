@@ -4,6 +4,7 @@
 
 import { useLayoutEffect } from "react";
 import { act, renderHook } from "@testing-library/react";
+import { markAutomaticReload } from "../util/slideshowBoot";
 import { useControlsAutoHide } from "./useControlsAutoHide";
 
 const mockMatchMedia = (matches: boolean) => {
@@ -25,7 +26,7 @@ const mockMatchMedia = (matches: boolean) => {
 
 function renderControls() {
   const toolbar = document.createElement("div");
-  return renderHook(() => {
+  const view = renderHook(() => {
     const controls = useControlsAutoHide();
     const { toolbarRef } = controls;
     useLayoutEffect(() => {
@@ -38,6 +39,7 @@ function renderControls() {
       },
     };
   });
+  return { ...view, toolbar };
 }
 
 describe("useControlsAutoHide", () => {
@@ -60,6 +62,83 @@ describe("useControlsAutoHide", () => {
 
     act(() => result.current.extendControlsHideDeadline());
     expect(result.current.controlsHideProgress).toBe(1);
+  });
+
+  describe("after a reload nobody asked for", () => {
+    afterEach(() => {
+      window.history.replaceState(null, "", "/");
+      window.sessionStorage.clear();
+    });
+
+    it("stays hidden when the shell swapped the runtime, and says nothing about it", () => {
+      window.history.replaceState(null, "", "/slideshow?shell=1&shellVersion=next");
+      const { result } = renderControls();
+      expect(result.current.controlsVisible).toBe(false);
+      expect(result.current.showControlsHint).toBe(false);
+    });
+
+    it("stays hidden once after the page reloaded itself, and opens on the next launch", () => {
+      markAutomaticReload();
+      const reloaded = renderControls();
+      expect(reloaded.result.current.controlsVisible).toBe(false);
+      reloaded.unmount();
+      expect(renderControls().result.current.controlsVisible).toBe(true);
+    });
+
+    it("can still be opened, and then hides without a word: whoever opened it knows the way", () => {
+      window.history.replaceState(null, "", "/slideshow?shell=1&shellVersion=next");
+      const { result } = renderControls();
+      act(() => result.current.showControlsForDesktop());
+      expect(result.current.controlsVisible).toBe(true);
+      act(() => {
+        jest.advanceTimersByTime(3100);
+      });
+      expect(result.current.controlsVisible).toBe(false);
+      expect(result.current.showControlsHint).toBe(false);
+    });
+  });
+
+  it("says where the menu went until somebody has brought it back", () => {
+    window.localStorage.clear();
+    const first = renderControls();
+    act(() => {
+      jest.advanceTimersByTime(3100);
+    });
+    expect(first.result.current.showControlsHint).toBe(true);
+    act(() => first.result.current.showControlsForDesktop());
+    act(() => {
+      jest.advanceTimersByTime(3100);
+    });
+    expect(first.result.current.controlsVisible).toBe(false);
+    expect(first.result.current.showControlsHint).toBe(false);
+    first.unmount();
+
+    const later = renderControls();
+    act(() => {
+      jest.advanceTimersByTime(3100);
+    });
+    expect(later.result.current.controlsVisible).toBe(false);
+    expect(later.result.current.showControlsHint).toBe(false);
+    window.localStorage.clear();
+  });
+
+  it("finishes a fade-out the browser never started", () => {
+    const { result, toolbar } = renderControls();
+    const finish = jest.fn();
+    toolbar.getAnimations = () => [
+      {
+        transitionProperty: "opacity",
+        pending: true,
+        currentTime: null,
+        effect: { getComputedTiming: () => ({ endTime: 250 }) },
+        finish,
+      } as unknown as Animation,
+    ];
+    act(() => result.current.dismissControls());
+    act(() => {
+      jest.advanceTimersByTime(1100);
+    });
+    expect(finish).toHaveBeenCalled();
   });
 
   it("reflects a coarse pointer from matchMedia", () => {
@@ -257,9 +336,37 @@ describe("useControlsAutoHide", () => {
     expect(result.current.controlsVisible).toBe(false);
   });
 
+  it("starts a mouse's countdown over, but never one that is being held", () => {
+    const { result } = renderControls();
+    act(() => {
+      jest.advanceTimersByTime(2500);
+    });
+    act(() => result.current.extendControlsHideDeadline());
+    act(() => {
+      jest.advanceTimersByTime(2500);
+    });
+    expect(result.current.controlsVisible).toBe(true);
+    act(() => {
+      jest.advanceTimersByTime(600);
+    });
+    expect(result.current.controlsVisible).toBe(false);
+
+    act(() => result.current.showControlsForDesktop());
+    act(() => result.current.setIsPointerOverToolbar(true));
+    act(() => result.current.extendControlsHideDeadline());
+    act(() => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(result.current.controlsVisible).toBe(true);
+  });
+
   it("cancels the countdown after an explicit hide and on unmount", () => {
     const { result, unmount } = renderControls();
     act(() => result.current.hideDesktopControls());
+    // One look at whether the fade ran, then nothing.
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
     expect(jest.getTimerCount()).toBe(0);
     expect(result.current.controlsHideProgress).toBe(0);
     act(() => result.current.setControlsVisible(true));

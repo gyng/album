@@ -1,13 +1,36 @@
+import {
+  DEFAULT_BINDINGS,
+  isOnlyWayToControls,
+  type Touch,
+  type TouchAction,
+  type TouchBindings,
+  TOUCHES,
+} from "../../util/slideshowBindings";
+import { OverlayArranger } from "./OverlayArranger";
 import { useDisplayTime } from "./useDisplayTime";
+import { isRealMouseMove } from "../../util/slideshowBoot";
 import { Icon } from "../ui/Icon";
 import { mergeCssModuleStyles } from "../../util/mergeCssModuleStyles";
 import React from "react";
+import { flushSync } from "react-dom";
 import { AppLink as Link } from "../platform";
 import sharedStyles from "./SlideshowShared.module.css";
 import localStyles from "./SlideshowToolbar.module.css";
 import commonStyles from "../../styles/common.module.css";
-import { buttonStyles, Input } from "../ui";
-import { SlideshowMode, DetailsAlignment } from "../../util/slideshowUrl";
+import { Button, Input } from "../ui";
+import { SlideshowMode } from "../../util/slideshowUrl";
+import type {
+  ClockFont,
+  ClockFormat,
+  ClockKind,
+  ClockNotches,
+  DetailsKind,
+  MapLook,
+  MapShape,
+  OverlayPosition,
+  SlideshowOverlaySettings,
+  TextFont,
+} from "../../util/slideshowOverlay";
 import { PoolStats, formatNewestPhotoDate } from "../../util/slideshowQueue";
 import { getRelativeTimeString } from "../../util/time";
 import { isModifiedClick, SLIDESHOW_DIAGNOSTICS_HREF } from "../../util/slideshowShell";
@@ -17,62 +40,57 @@ const styles = mergeCssModuleStyles(
   sharedStyles,
   localStyles,
   [
-    "brandCopy",
-    "brandLink",
-    "brandLogo",
-    "brandSubtitle",
-    "brandTitle",
-    "controlButtons",
-    "controlCopy",
-    "controlGroup",
-    "controlHeader",
+    "action",
+    "advanceRing",
+    "advanceTrack",
+    "choice",
     "controlLogo",
     "controlMeta",
-    "controlTitle",
-    "countdown",
     "countdownTime",
+    "dock",
+    "dockPlace",
+    "group",
+    "aside",
+    "groupTitle",
+    "hideButton",
     "hideProgress",
     "hideProgressRing",
-    "moreSettings",
-    "moreSettingsOpen",
-    "moreToggle",
-    "playbackButtons",
-    "playbackCluster",
-    "playbackCopy",
-    "playbackDivider",
+    "label",
+    "modes",
+    "note",
+    "pause",
     "playbackGroup",
-    "playbackHeader",
-    "playbackHideGroup",
-    "playbackLogo",
-    "playbackModifier",
-    "playbackSubtitle",
-    "playbackTitle",
     "poolStats",
     "poolStatsCheck",
     "poolStatsCount",
     "poolStatsLink",
     "poolStatsNewest",
     "poolStatsSpan",
-    "secondarySessionControl",
-    "sessionActionCopy",
-    "sessionActionIcon",
-    "sessionAwakeButton",
-    "sessionAwakeButtonActive",
-    "sessionAwakeIndicator",
+    "press",
+    "row",
+    "rows",
+    "sessionActions",
     "sessionDock",
-    "sessionProgress",
+    "settings",
+    "settingsHead",
+    "settingsOpen",
+    "settingsTitle",
+    "switch",
+    "timing",
+    "timingNext",
+    "timingOpen",
+    "timingToggle",
+    "timings",
     "toolbar",
-    "toolbarCloseButton",
-    "toolbarCloseGrip",
-    "topicForm",
-    "topicInput",
-    "topicSeedButton",
     "topicChip",
     "topicChipLabel",
     "topicDismiss",
     "topicError",
-    "volumeControl",
-    "volumeLabel",
+    "topicForm",
+    "topicInput",
+    "topicSeedButton",
+    "transport",
+    "spoken",
     "volumeSlider",
     "volumeValue",
   ],
@@ -152,14 +170,11 @@ export type SlideshowToolbarProps = {
   toolbarRef: React.RefObject<HTMLDivElement | null>;
 
   // Display
-  showClock: boolean;
-  onToggleClock: () => void;
-  showDetails: boolean;
-  onToggleDetails: () => void;
-  showMap: boolean;
-  onToggleMap: () => void;
-  detailsAlignment: DetailsAlignment;
-  onCycleAlignment: () => void;
+  overlay: SlideshowOverlaySettings;
+  /** Given where there are fingers to bind. */
+  bindings?: TouchBindings;
+  onChangeBindings?: (bindings: TouchBindings) => void;
+  onChangeOverlay: (change: Partial<SlideshowOverlaySettings>) => void;
 
   // View
   showCover: boolean;
@@ -206,11 +221,86 @@ export type SlideshowToolbarProps = {
 // Stable id linking the topic input to its error message via aria-describedby.
 const TOPIC_ERROR_ID = "slideshow-topic-error";
 
-// Ties the phone-only disclosure button to the region it collapses.
-const MORE_SETTINGS_ID = "slideshow-more-settings";
+// Tie each button to the region it opens.
+const SETTINGS_ID = "slideshow-settings";
+const TIMING_ID = "slideshow-timing";
+
+const MAP_SHAPE_LABEL: Record<MapShape, string> = {
+  off: "Off",
+  round: "Round",
+  fade: "Faded edge",
+  square: "Square",
+};
+const MAP_LOOK_LABEL: Record<MapLook, string> = {
+  glass: "Smoked glass",
+  line: "Lines",
+  water: "Lines and water",
+  region: "Land and sea",
+};
+const CLOCK_LABEL: Record<ClockKind, string> = {
+  off: "Off",
+  dial: "Around the map",
+  digital: "Digital",
+  analog: "Analogue",
+  taken: "Now and then",
+};
+const DETAILS_LABEL: Record<DetailsKind, string> = {
+  off: "Off",
+  place: "Place",
+  date: "Date",
+  full: "Place and date",
+};
+const TEXT_FONT_LABEL: Record<TextFont, string> = {
+  site: "As the site",
+  system: "This device's",
+  geist: "Geist",
+  serif: "Geist Serif",
+  pixel: "Geist Pixel",
+};
+const CLOCK_FONT_LABEL: Record<ClockFont, string> = {
+  site: "As the site",
+  system: "This device's",
+  geist: "Geist",
+  serif: "Geist Serif",
+  "serif-square": "Geist Serif, squares",
+  "serif-triangle": "Geist Serif, triangles",
+  "serif-heart": "Geist Serif, hearts",
+  pixel: "Geist Pixel",
+  "pixel-circle": "Geist Pixel, circles",
+  "pixel-grid": "Geist Pixel, grid",
+  "pixel-triangle": "Geist Pixel, triangles",
+  "pixel-line": "Geist Pixel, lines",
+};
+const CLOCK_NOTCHES_LABEL: Record<ClockNotches, string> = {
+  all: "Every minute",
+  hours: "Hours",
+  quarters: "Quarters",
+  none: "None",
+};
+const CLOCK_FORMAT_LABEL: Record<ClockFormat, string> = {
+  colon: "18:42",
+  space: "18 42",
+  none: "1842",
+  dot: "18.42",
+  "12h": "6:42 pm",
+};
+const POSITION_LABEL: Record<OverlayPosition, string> = {
+  "top-left": "Top left",
+  top: "Top",
+  "top-right": "Top right",
+  "bottom-left": "Bottom left",
+  bottom: "Bottom",
+  "bottom-right": "Bottom right",
+};
 
 const SHORT_TIMINGS = [10000, 30000, 60000, 900000, 3600000];
 const LONG_TIMINGS = [10800000, 43200000, 86400000];
+
+const formatDelay = (delayMs: number): string => {
+  if (delayMs % 3600000 === 0) return `${delayMs / 3600000} hr`;
+  if (delayMs % 60000 === 0) return `${delayMs / 60000} min`;
+  return `${Math.round(delayMs / 1000)} sec`;
+};
 
 // "14 hr ago" → "14 hr": the surrounding label already says what the span is
 // measuring, and the toolbar has no room for the redundant suffix.
@@ -295,11 +385,168 @@ function Countdown({
   return <span className={styles.countdownTime}>{formatCountdown(remaining / 1000)}</span>;
 }
 
+/** How far through its time the photograph is, drawn round the pause button. */
+function AdvanceRing({
+  controlsVisible,
+  nextAdvanceAt,
+  pausedRemainingMs,
+  timeDelay,
+}: Pick<
+  SlideshowToolbarProps,
+  "controlsVisible" | "nextAdvanceAt" | "pausedRemainingMs" | "timeDelay"
+>) {
+  const now = useDisplayTime(controlsVisible && nextAdvanceAt != null ? "second" : null);
+  const remaining =
+    pausedRemainingMs ?? (nextAdvanceAt != null && now !== null ? nextAdvanceAt - now : timeDelay);
+  const elapsed = Math.max(0, Math.min(1, 1 - remaining / timeDelay));
+  return (
+    <svg className={styles.advanceRing} viewBox="0 0 100 100" aria-hidden="true">
+      <circle className={styles.advanceTrack} cx="50" cy="50" r="47" />
+      <circle cx="50" cy="50" r="47" pathLength={1} strokeDashoffset={1 - elapsed} />
+    </svg>
+  );
+}
+
+/** A setting that is on or off, as a row with a switch at its end. */
+function SwitchRow({
+  on,
+  children,
+  ...button
+}: {
+  on: boolean;
+  children: React.ReactNode;
+  onClick: () => void;
+  title?: string;
+  disabled?: boolean;
+  "aria-label"?: string;
+}) {
+  return (
+    <button type="button" className={styles.row} aria-pressed={on} {...button}>
+      {children}
+      <span className={styles.switch} aria-hidden="true" />
+    </button>
+  );
+}
+
+function ChoiceRow<T extends string>({
+  name,
+  value,
+  labels,
+  fixed = false,
+  onChange,
+}: {
+  name: string;
+  value: T;
+  labels: Record<T, string>;
+  /** Shows its value and the others, and keeps to its value. */
+  fixed?: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <label className={styles.row}>
+      {name}
+      <select
+        className={styles.choice}
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+      >
+        {(Object.keys(labels) as T[]).map((option) => (
+          <option key={option} value={option} disabled={fixed && option !== value}>
+            {labels[option]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const TOUCH_LABEL: Record<Touch, string> = {
+  tap: "Tap",
+  tapLeft: "Tap on the left",
+  hold: "Press and hold",
+  swipeLeft: "Swipe left",
+  swipeRight: "Swipe right",
+  swipeUp: "Swipe up",
+  swipeDown: "Swipe down",
+};
+const TOUCH_ACTION_LABEL: Record<TouchAction, string> = {
+  next: "Next",
+  previous: "Previous",
+  controls: "Controls",
+  pause: "Pause or play",
+  remix: "Remix now",
+  none: "Nothing",
+};
+const HOLD_ACTION_LABEL = { ...TOUCH_ACTION_LABEL, pause: "Pause while held" };
+
+function TouchSettings({
+  bindings,
+  onChange,
+}: {
+  bindings: TouchBindings;
+  onChange: (bindings: TouchBindings) => void;
+}) {
+  const changed = TOUCHES.some((touch) => bindings[touch] !== DEFAULT_BINDINGS[touch]);
+  return (
+    <section className={styles.group} role="group" aria-label="Touch">
+      <h3 className={styles.groupTitle}>Touch</h3>
+      <div className={styles.rows}>
+        {TOUCHES.map((touch) => (
+          <ChoiceRow
+            key={touch}
+            name={TOUCH_LABEL[touch]}
+            value={bindings[touch]}
+            labels={touch === "hold" ? HOLD_ACTION_LABEL : TOUCH_ACTION_LABEL}
+            fixed={isOnlyWayToControls(bindings, touch)}
+            onChange={(action) => onChange({ ...bindings, [touch]: action })}
+          />
+        ))}
+        {changed ? (
+          <button type="button" className={styles.row} onClick={() => onChange(DEFAULT_BINDINGS)}>
+            Reset
+          </button>
+        ) : null}
+      </div>
+      <p className={styles.aside}>One of these always opens the controls.</p>
+    </section>
+  );
+}
+
 export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: SlideshowToolbarProps) {
   const diagnosticsHref = props.diagnosticsHref ?? SLIDESHOW_DIAGNOSTICS_HREF;
+  const { overlay, onChangeOverlay } = props;
+  // On the map, the clock is wherever the map is.
+  const clockHasPlace =
+    overlay.clock !== "off" && !(overlay.clock === "dial" && overlay.map !== "off");
   const linkNoun = props.isClipSlide ? "clip" : "photo";
-  // Only consulted by the phone layout; wider ones render the region regardless.
-  const [moreSettingsOpen, setMoreSettingsOpen] = React.useState(false);
+  // Each opening of the controls starts from the short panel. Reset on the way
+  // in, not out, so the settings do not collapse while the panel is fading.
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [timingOpen, setTimingOpen] = React.useState(false);
+  const [wasVisible, setWasVisible] = React.useState(props.controlsVisible);
+  if (wasVisible !== props.controlsVisible) {
+    setWasVisible(props.controlsVisible);
+    if (props.controlsVisible) {
+      setSettingsOpen(false);
+      setTimingOpen(false);
+    }
+  }
+
+  // The sheet covers the button that opened it, so focus goes in and comes back.
+  const settingsButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const closeSettingsRef = React.useRef<HTMLButtonElement | null>(null);
+  const timingButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const openSettings = () => {
+    flushSync(() => {
+      setSettingsOpen(true);
+      setTimingOpen(false);
+    });
+    closeSettingsRef.current?.focus({ preventScroll: true });
+  };
+  const closeSettings = () => {
+    flushSync(() => setSettingsOpen(false));
+    settingsButtonRef.current?.focus({ preventScroll: true });
+  };
 
   // Long-press the Context icon to inspect the current image — local to the
   // toolbar, so the timer/fired refs live here.
@@ -342,10 +589,7 @@ export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: Slid
   const visibleTimings =
     props.showLongTimings || activeIsLong ? [...SHORT_TIMINGS, ...LONG_TIMINGS] : SHORT_TIMINGS;
 
-  // Swipe-to-dismiss on the sticky close handle. The toolbar is taller than a
-  // phone viewport, so a "swipe up anywhere to close" gesture can't coexist
-  // with scrolling the panel body — the handle owns the dismiss instead (the
-  // standard sheet-grabber pattern). Dragging it up drives the existing
+  // Swipe-to-dismiss on the Hide button. Dragging it up drives the existing
   // retract preview (--touch-toolbar-hide-preview-progress) and commits past a
   // threshold; a plain tap still closes via onClick.
   const { toolbarRef } = props;
@@ -405,31 +649,48 @@ export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: Slid
   };
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape bubbles here from the controls inside
     <div
       ref={toolbarRef}
       className={styles.toolbar}
+      data-dark-glass
+      data-settings-open={String(settingsOpen)}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || (!settingsOpen && !timingOpen)) return;
+        event.stopPropagation();
+        if (timingOpen) {
+          setTimingOpen(false);
+          timingButtonRef.current?.focus({ preventScroll: true });
+        } else {
+          closeSettings();
+        }
+      }}
       onFocusCapture={(event) => {
         props.onFocusCapture();
         if (isKeyboardFocus(event.target)) props.onKeyboardFocusChange?.(true);
       }}
       onBlur={(event) => {
-        props.onPointerOverToolbar(false);
         const next = event.relatedTarget;
         if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+          props.onPointerOverToolbar(false);
           props.onKeyboardFocusChange?.(false);
         }
       }}
-      onMouseEnter={() => props.onPointerOverToolbar(true)}
-      onMouseLeave={() => props.onPointerOverToolbar(false)}
+      // Not on enter: a toolbar that appears beneath a resting cursor is entered
+      // without anyone moving, and would then never count down. Nor for a touch,
+      // which has no leave to undo it.
+      onPointerMove={(event) => {
+        if (event.pointerType === "mouse" && isRealMouseMove(event)) {
+          props.onPointerOverToolbar(true);
+        }
+      }}
+      onPointerLeave={() => props.onPointerOverToolbar(false)}
     >
-      {/* The two actions used to begin an iPad viewing session stay together
-          at the top of the touch sheet. The first button also remains the
-          swipe-up grabber, while the second makes wake-lock status visible
-          without requiring a hunt through the View section. */}
       <div className={styles.sessionDock} role="group" aria-label="Slideshow session">
+        {/* The pull-up handle as well as a button: see the drag handlers. */}
         <button
           type="button"
-          className={styles.toolbarCloseButton}
+          className={styles.hideButton}
           onPointerDown={handleCloseHandlePointerDown}
           onPointerMove={handleCloseHandlePointerMove}
           onPointerUp={handleCloseHandlePointerUp}
@@ -443,403 +704,266 @@ export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: Slid
           }}
           aria-label="Hide controls"
         >
-          <span className={styles.toolbarCloseGrip} aria-hidden="true" />
-          <span className={styles.sessionActionIcon} aria-hidden="true">
-            ↓
-          </span>
-          <span className={styles.sessionActionCopy}>
-            <strong>Hide controls</strong>
-            <span>Return to photos</span>
-          </span>
-          <span className={styles.sessionProgress} aria-hidden="true">
+          <span className={styles.hideProgress} aria-hidden="true">
             <span className={styles.hideProgressRing} />
+            <Icon kind="close" />
           </span>
+          <span className={styles.label}>Hide</span>
         </button>
 
-        <button
-          type="button"
-          className={[
-            styles.sessionAwakeButton,
-            props.isWakeLockActive ? styles.sessionAwakeButtonActive : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          disabled={!props.isWakeLockSupported}
-          aria-disabled={!props.isWakeLockSupported}
-          aria-pressed={props.isWakeLockActive}
-          aria-label={props.isWakeLockActive ? "Screen stays awake" : "Keep screen awake"}
-          onClick={props.onTryWakeLock}
-        >
-          <span className={styles.sessionAwakeIndicator} aria-hidden="true" />
-          <span className={styles.sessionActionCopy}>
-            <strong>
+        <div className={styles.sessionActions}>
+          <button
+            type="button"
+            className={styles.press}
+            disabled={!props.isWakeLockSupported}
+            aria-pressed={props.isWakeLockActive}
+            onClick={props.onTryWakeLock}
+          >
+            <Icon kind="sunrise" />
+            <span className={styles.label}>
               {props.isWakeLockActive
-                ? "Screen stays awake"
+                ? "Staying awake"
                 : props.isWakeLockSupported
-                  ? "Keep screen awake"
+                  ? "Stay awake"
                   : "Awake unavailable"}
-            </strong>
-            <span>
-              {props.isWakeLockActive
-                ? "Active for this session"
-                : props.isWakeLockSupported
-                  ? "Recommended on iPad"
-                  : "Not supported here"}
             </span>
-          </span>
-        </button>
+          </button>
+
+          <button
+            ref={settingsButtonRef}
+            type="button"
+            className={styles.press}
+            aria-expanded={settingsOpen}
+            aria-controls={SETTINGS_ID}
+            onClick={settingsOpen ? closeSettings : openSettings}
+          >
+            <Icon kind="settings" />
+            <span className={styles.label}>Settings</span>
+          </button>
+
+          {/* The only way back to the gallery on touch. It is among controls
+            that open on a deliberate pull, so a kiosk cannot be sent home by
+            one stray tap. */}
+          <Link
+            href="/"
+            className={styles.press}
+            onClick={(event) => {
+              if (isModifiedClick(event)) return;
+              event.preventDefault();
+              props.onExit();
+            }}
+          >
+            <Icon kind="image" />
+            <span className={styles.label}>{SITE_NAME}</span>
+          </Link>
+        </div>
       </div>
 
-      {/* Home link / escape hatch back to the gallery. On desktop it's the
-          top-left nav element; on touch it lives inside this toolbar, which
-          only appears after a deliberate pull gesture — so an iPad still has a
-          way home without it being a one-tap accident on a kiosk. */}
-      <Link
-        className={styles.brandLink}
-        href="/"
-        onClick={(event) => {
-          if (isModifiedClick(event)) return;
-          event.preventDefault();
-          props.onExit();
-        }}
-      >
-        <span className={styles.brandLogo} aria-hidden="true">
-          <Icon kind="image" />
-        </span>
-        <span className={styles.brandCopy}>
-          <span className={styles.brandTitle}>{SITE_NAME}</span>
-          <span className={styles.brandSubtitle}>Slideshow</span>
-        </span>
-      </Link>
+      <div className={styles.dockPlace}>
+        {props.noAnniversaries ? (
+          <p className={styles.note}>No anniversaries today · showing full selection</p>
+        ) : null}
 
-      {/* The provenance block: where the photos came from, how old the data is,
-          and how long this session and its code have been running. It is also
-          the way in to the full diagnostics report — the session's state is
-          what this panel is already about, so it needs no control of its own.
-          The data check keeps its own small button because a link cannot carry
-          a second action. */}
-      <div className={styles.poolStats}>
-        <Link
-          className={styles.poolStatsLink}
-          href={diagnosticsHref}
-          aria-label={`Diagnostics · ${props.poolStats.count.toLocaleString("en-GB")} photos`}
-          onClick={(event) => {
-            if (isModifiedClick(event)) return;
-            event.preventDefault();
-            props.onNavigate(diagnosticsHref);
-          }}
+        <div
+          id={TIMING_ID}
+          className={[styles.timing, timingOpen ? styles.timingOpen : ""].filter(Boolean).join(" ")}
+          role="group"
+          aria-label="Timing controls"
         >
-          {props.noAnniversaries && (
-            <span className={styles.poolStatsNewest}>
-              No anniversaries today · showing full selection
-            </span>
-          )}
-          <span className={styles.poolStatsCount}>
-            {props.poolStats.count.toLocaleString("en-GB")} photos
-          </span>
-          {props.poolStats.newestDate ? (
-            <span className={styles.poolStatsNewest}>
-              newest {formatNewestPhotoDate(props.poolStats.newestDate)}
-            </span>
-          ) : null}
-          <span className={styles.poolStatsNewest}>
-            {props.isCheckingDataVersion
-              ? "checking data"
-              : (props.dataVersionLabel ?? "data unknown")}
-          </span>
-          {/* Both spans count, and the card is as wide as its longest line, so
-              each tick used to resize the card and move the refresh button. The
-              floor goes on the values themselves — a floor on the card does not
-              bind, since its natural width already exceeds any sensible one. */}
-          <SessionAge
-            visible={props.controlsVisible}
-            sessionStartedAt={props.sessionStartedAt}
-            codeBuiltAt={props.codeBuiltAt}
-          />
-        </Link>
-
-        <button
-          type="button"
-          className={styles.poolStatsCheck}
-          aria-label="Check for the latest photo data"
-          title={props.dataVersionTitle ?? "Check for the latest photo data"}
-          onClick={props.onCheckDataVersion}
-        >
-          <span aria-hidden="true">↻</span>
-        </button>
-      </div>
-
-      {props.filmstrip}
-      <div className={styles.playbackGroup} role="group" aria-label="Playback mode">
-        <div className={styles.playbackHeader}>
-          <span className={styles.playbackLogo} aria-hidden="true">
-            ⟲
-          </span>
-          <span className={styles.playbackCopy}>
-            <span className={styles.playbackTitle}>Playback</span>
-            <span className={styles.playbackSubtitle}>{props.playbackSubtitle}</span>
-          </span>
-        </div>
-
-        {/* Three clusters — modes, modifiers, transport. They are `display:
-            contents` on a wide toolbar, so this reads as one row there; on a
-            tablet each cluster becomes its own equal-width row, which is what
-            keeps the controls from wrapping raggedly mid-cluster. */}
-        <div className={styles.playbackButtons}>
-          <div className={styles.playbackCluster}>
-            <button
-              type="button"
-              className={[
-                props.slideshowMode === "random" ? buttonStyles.active : "",
-                buttonStyles.base,
-              ].join(" ")}
-              aria-pressed={props.slideshowMode === "random"}
-              onClick={() => props.onSelectMode("random")}
-            >
-              <Icon kind="shuffle" /> Shuffle
-            </button>
-
-            <button
-              type="button"
-              className={[
-                props.slideshowMode === "weighted" ? buttonStyles.active : "",
-                buttonStyles.base,
-              ].join(" ")}
-              aria-pressed={props.slideshowMode === "weighted"}
-              onClick={() => props.onSelectMode("weighted")}
-            >
-              <Icon kind="clock" /> Recent
-            </button>
-
-            <button
-              type="button"
-              className={[
-                props.slideshowMode === "similar" ? buttonStyles.active : "",
-                buttonStyles.base,
-              ].join(" ")}
-              aria-pressed={props.slideshowMode === "similar"}
-              onClick={() => props.onSelectMode("similar")}
-            >
-              <Icon kind="compass" /> Similar
-            </button>
-          </div>
-
-          <span className={styles.playbackDivider} aria-hidden="true" />
-
-          <div className={styles.playbackCluster}>
-            <button
-              type="button"
-              className={[
-                props.timeAware ? buttonStyles.active : "",
-                styles.playbackModifier,
-                buttonStyles.base,
-              ].join(" ")}
-              aria-pressed={props.timeAware}
-              title="Bias the shuffle toward photos taken near the current hour and month"
-              onClick={props.onToggleTimeAware}
-            >
-              <Icon kind="sunrise" /> Time-of-day
-            </button>
-            {props.onToggleAnniversary && (
-              <button
-                type="button"
-                aria-pressed={props.anniversary}
-                className={[
-                  props.anniversary ? buttonStyles.active : "",
-                  styles.playbackModifier,
-                  buttonStyles.base,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                onClick={props.onToggleAnniversary}
-              >
-                On this day
-              </button>
-            )}
-
-            <button
-              type="button"
-              className={[
-                props.remixEnabled ? buttonStyles.active : "",
-                styles.playbackModifier,
-                buttonStyles.base,
-              ].join(" ")}
-              aria-pressed={props.remixEnabled}
-              title="Occasionally show two or three photos side by side at random"
-              onClick={props.onToggleRemix}
-            >
-              ◫ Remix
-            </button>
-          </div>
-
-          <span className={styles.playbackDivider} aria-hidden="true" />
-
-          <div className={styles.playbackCluster}>
-            <button
-              type="button"
-              className={buttonStyles.base}
-              title="Make the next slide a remix"
-              onClick={props.onRemixNow}
-            >
-              ◫ Remix now
-            </button>
-
-            <button
-              type="button"
-              className={[props.isPaused ? buttonStyles.active : "", buttonStyles.base].join(" ")}
-              aria-pressed={props.isPaused}
-              onClick={props.onTogglePaused}
-            >
-              {props.isPaused ? "▶ Resume" : "⏸ Pause"}
-            </button>
-
-            <button
-              type="button"
-              className={buttonStyles.base}
-              disabled={!props.canGoPrevious}
-              aria-disabled={!props.canGoPrevious}
-              onClick={props.onPrevious}
-            >
-              Previous
-            </button>
-
-            <button type="button" className={buttonStyles.base} onClick={props.onNext}>
-              Next
-            </button>
-
-            <span className={[styles.playbackHideGroup, styles.secondarySessionControl].join(" ")}>
-              <button type="button" className={buttonStyles.base} onClick={props.onHide}>
-                Hide
-              </button>
-
-              <div className={styles.hideProgress} aria-hidden="true">
-                <div className={styles.hideProgressRing} />
-              </div>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div className={styles.controlGroup} role="group" aria-label="Timing controls">
-        <div className={styles.controlHeader}>
-          <span className={styles.controlLogo} aria-hidden="true">
-            ⏱
-          </span>
-          <span className={styles.controlCopy}>
-            <span className={styles.controlTitle}>Timing</span>
-          </span>
-        </div>
-
-        <div className={styles.controlButtons}>
-          {visibleTimings.map((delay) => {
-            const delayMin = delay / 1000 / 60;
-            const delaySec = delay / 1000;
-            return (
-              <button
-                type="button"
-                key={delay}
-                className={[
-                  buttonStyles.base,
-                  delay === props.timeDelay ? buttonStyles.active : "",
-                ].join(" ")}
-                aria-pressed={delay === props.timeDelay}
-                onClick={() => props.onSelectDelay(delay)}
-              >
-                {delayMin >= 60
-                  ? `${delayMin / 60}h`
-                  : delayMin < 1
-                    ? `${delaySec}s`
-                    : `${delayMin}m`}
-              </button>
-            );
-          })}
-          {!activeIsLong ? (
-            <button
-              type="button"
-              className={[buttonStyles.base, props.showLongTimings ? buttonStyles.active : ""].join(
-                " ",
-              )}
-              aria-pressed={props.showLongTimings}
-              aria-label={
-                props.showLongTimings
-                  ? "Hide longer cadences"
-                  : "Show longer cadences (3h, 12h, 24h)"
-              }
-              title={
-                props.showLongTimings
-                  ? "Hide longer cadences"
-                  : "Show longer cadences (3h, 12h, 24h)"
-              }
-              onClick={props.onToggleLongTimings}
-            >
-              {props.showLongTimings ? "Less" : "More…"}
-            </button>
-          ) : null}
-        </div>
-
-        <div className={styles.controlMeta}>
-          <div className={[commonStyles.toast, styles.countdown].join(" ")}>
-            <span aria-hidden="true">
-              <Icon kind="repeat" />
-            </span>
-            {/* The digits get the fixed width, not the whole pill: a floor on the
-                pill does nothing, because the emoji and the padding already make
-                it wider than any floor worth setting. */}
+          <p className={styles.timingNext}>
+            Next in{" "}
             <Countdown
               controlsVisible={props.controlsVisible}
               nextAdvanceAt={props.nextAdvanceAt}
               pausedRemainingMs={props.pausedRemainingMs}
             />
+          </p>
+          <div className={styles.timings}>
+            {visibleTimings.map((delay) => {
+              const delayMin = delay / 1000 / 60;
+              const delaySec = delay / 1000;
+              return (
+                <button
+                  type="button"
+                  className={styles.press}
+                  key={delay}
+                  aria-pressed={delay === props.timeDelay}
+                  onClick={() => {
+                    props.onSelectDelay(delay);
+                    setTimingOpen(false);
+                    timingButtonRef.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  {delayMin >= 60
+                    ? `${delayMin / 60}h`
+                    : delayMin < 1
+                      ? `${delaySec}s`
+                      : `${delayMin}m`}
+                </button>
+              );
+            })}
+            {!activeIsLong ? (
+              <button
+                type="button"
+                className={styles.press}
+                aria-expanded={props.showLongTimings}
+                aria-label={
+                  props.showLongTimings
+                    ? "Hide longer cadences"
+                    : "Show longer cadences (3h, 12h, 24h)"
+                }
+                onClick={props.onToggleLongTimings}
+              >
+                {props.showLongTimings ? "Less" : "More…"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className={styles.dock}>
+          <div className={styles.playbackGroup} role="group" aria-label="Playback mode">
+            <div className={styles.modes}>
+              <button
+                type="button"
+                className={styles.press}
+                aria-pressed={props.slideshowMode === "random"}
+                onClick={() => props.onSelectMode("random")}
+              >
+                <Icon kind="shuffle" /> Shuffle
+              </button>
+              <button
+                type="button"
+                className={styles.press}
+                aria-pressed={props.slideshowMode === "weighted"}
+                onClick={() => props.onSelectMode("weighted")}
+              >
+                <Icon kind="clock" /> Recent
+              </button>
+              <button
+                type="button"
+                className={styles.press}
+                aria-pressed={props.slideshowMode === "similar"}
+                onClick={() => props.onSelectMode("similar")}
+              >
+                <Icon kind="compass" /> Similar
+              </button>
+            </div>
+            <div className={styles.transport}>
+              <button
+                type="button"
+                className={styles.press}
+                title="Previous"
+                disabled={!props.canGoPrevious}
+                aria-disabled={!props.canGoPrevious}
+                onClick={props.onPrevious}
+              >
+                <Icon kind="previous" />
+                <span className={styles.spoken}>Previous</span>
+              </button>
+              <button
+                type="button"
+                className={[styles.press, styles.pause].join(" ")}
+                title={props.isPaused ? "Resume" : "Pause"}
+                aria-pressed={props.isPaused}
+                onClick={props.onTogglePaused}
+              >
+                <AdvanceRing
+                  controlsVisible={props.controlsVisible}
+                  nextAdvanceAt={props.nextAdvanceAt}
+                  pausedRemainingMs={props.pausedRemainingMs}
+                  timeDelay={props.timeDelay}
+                />
+                <Icon kind={props.isPaused ? "play" : "pause"} />
+                <span className={styles.spoken}>{props.isPaused ? "Resume" : "Pause"}</span>
+              </button>
+              <button type="button" className={styles.press} title="Next" onClick={props.onNext}>
+                <Icon kind="next" />
+                <span className={styles.spoken}>Next</span>
+              </button>
+            </div>
           </div>
           <button
-            className={[props.alignCadence ? buttonStyles.active : "", buttonStyles.base].join(" ")}
+            ref={timingButtonRef}
             type="button"
-            aria-pressed={props.alignCadence}
-            title="When on, advances snap to wall-clock boundaries (e.g. :00 / :15 / :30 / :45 for a 15-minute cadence) instead of drifting from the moment you opened the app"
-            onClick={props.onToggleAlign}
+            className={[styles.press, styles.timingToggle].join(" ")}
+            aria-expanded={timingOpen}
+            aria-controls={TIMING_ID}
+            onClick={() => setTimingOpen((open) => !open)}
           >
-            {props.alignCadence ? "Aligned" : "Align"}
+            <Icon kind="repeat" /> Every {formatDelay(props.timeDelay)}
           </button>
         </div>
       </div>
 
-      {/* A phone cannot show twenty-five controls at once: the sheet runs to
-          about a screen and a half. The four groups below are the ones a
-          running frame rarely needs, so on a phone they collapse behind this
-          one control and the essentials — session, pool, playback, timing —
-          fit a single screen. Wider layouts ignore both the button and the
-          collapse entirely (see the phone media query).  */}
-      <button
-        type="button"
-        className={styles.moreToggle}
-        aria-expanded={moreSettingsOpen}
-        aria-controls={MORE_SETTINGS_ID}
-        onClick={() => setMoreSettingsOpen((open) => !open)}
-      >
-        {moreSettingsOpen ? "Fewer settings" : "More settings"}
-      </button>
-
       <div
-        id={MORE_SETTINGS_ID}
-        className={[styles.moreSettings, moreSettingsOpen ? styles.moreSettingsOpen : ""]
+        id={SETTINGS_ID}
+        className={[styles.settings, settingsOpen ? styles.settingsOpen : ""]
           .filter(Boolean)
           .join(" ")}
       >
-        <div className={styles.controlGroup} role="group" aria-label="View controls">
-          <div className={styles.controlHeader}>
-            <span className={styles.controlLogo} aria-hidden="true">
-              <Icon kind="expand" />
-            </span>
-            <span className={styles.controlCopy}>
-              <span className={styles.controlTitle}>View</span>
-            </span>
-          </div>
+        <header className={styles.settingsHead}>
+          <h2 className={styles.settingsTitle}>Settings</h2>
+          <button
+            ref={closeSettingsRef}
+            type="button"
+            className={styles.press}
+            aria-label="Close settings"
+            onClick={closeSettings}
+          >
+            <Icon kind="close" />
+          </button>
+        </header>
+        {settingsOpen && props.filmstrip ? (
+          <section className={styles.group}>
+            <h3 className={styles.groupTitle}>Shown so far</h3>
+            {props.filmstrip}
+          </section>
+        ) : null}
+        <section className={styles.group} role="group" aria-label="Playback options">
+          <h3 className={styles.groupTitle}>Playback</h3>
+          <div className={styles.rows}>
+            <SwitchRow
+              on={props.timeAware}
+              title="Bias the shuffle toward photos taken near the current hour and month"
+              onClick={props.onToggleTimeAware}
+            >
+              Time-of-day
+            </SwitchRow>
+            {props.onToggleAnniversary && (
+              <SwitchRow on={Boolean(props.anniversary)} onClick={props.onToggleAnniversary}>
+                On this day
+              </SwitchRow>
+            )}
 
-          <div className={styles.controlButtons}>
+            <SwitchRow
+              on={props.remixEnabled}
+              title="Occasionally show two or three photos side by side at random"
+              onClick={props.onToggleRemix}
+            >
+              Remix
+            </SwitchRow>
             <button
               type="button"
-              className={[props.showCover ? buttonStyles.active : "", buttonStyles.base].join(" ")}
-              aria-pressed={props.showCover}
+              className={styles.row}
+              title="Make the next slide a remix"
+              onClick={props.onRemixNow}
+            >
+              Remix now
+            </button>
+            <SwitchRow
+              on={props.alignCadence}
+              title="Advance on the clock (:00, :15, :30, :45 for 15 minutes) instead of counting from when the slideshow opened"
+              onClick={props.onToggleAlign}
+            >
+              Align to the clock
+            </SwitchRow>
+          </div>
+        </section>
+        <section className={styles.group} role="group" aria-label="Display controls">
+          <h3 className={styles.groupTitle}>Display</h3>
+          <div className={styles.rows}>
+            <SwitchRow
+              on={props.showCover}
               title={
                 props.showCover
                   ? "Photos fill the screen (cropping). Tap to switch to fit."
@@ -847,53 +971,205 @@ export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: Slid
               }
               onClick={props.onToggleCover}
             >
-              <Icon kind="expand" /> Fill screen
-            </button>
+              Fill screen
+            </SwitchRow>
 
             {!props.isFullscreenActive ? (
               <button
                 type="button"
-                className={buttonStyles.base}
+                className={styles.row}
                 disabled={!props.isFullscreenSupported}
                 aria-disabled={!props.isFullscreenSupported}
                 onClick={props.onToggleFullscreen}
               >
-                ⇱ Fullscreen
+                Fullscreen
               </button>
             ) : null}
-
-            <button
-              type="button"
-              className={[
-                props.isWakeLockActive ? buttonStyles.active : "",
-                styles.secondarySessionControl,
-                buttonStyles.base,
-              ].join(" ")}
-              disabled={!props.isWakeLockSupported}
-              aria-disabled={!props.isWakeLockSupported}
-              aria-pressed={props.isWakeLockActive}
-              title={
-                props.isWakeLockSupported
-                  ? "Try to acquire a wake lock for this slideshow session"
-                  : "Screen wake lock is not available in this browser"
+          </div>
+        </section>
+        <section className={styles.group} role="group" aria-label="On the photo">
+          <h3 className={styles.groupTitle}>On the photo</h3>
+          <OverlayArranger overlay={overlay} names={POSITION_LABEL} onChange={onChangeOverlay} />
+          <div className={styles.rows}>
+            <ChoiceRow
+              name="Map"
+              value={overlay.map}
+              labels={MAP_SHAPE_LABEL}
+              onChange={(map) => onChangeOverlay({ map })}
+            />
+            {overlay.map !== "off" ? (
+              <>
+                <ChoiceRow
+                  name="Map style"
+                  value={overlay.mapStyle}
+                  labels={MAP_LOOK_LABEL}
+                  onChange={(mapStyle) => onChangeOverlay({ mapStyle })}
+                />
+                <ChoiceRow
+                  name="Map position"
+                  value={overlay.mapPosition}
+                  labels={POSITION_LABEL}
+                  onChange={(mapPosition) => onChangeOverlay({ mapPosition })}
+                />
+              </>
+            ) : null}
+          </div>
+          <div className={styles.rows}>
+            <ChoiceRow
+              name="Clock"
+              value={overlay.clock}
+              labels={CLOCK_LABEL}
+              onChange={(clock) =>
+                onChangeOverlay({
+                  clock,
+                  // A clock around the map brings the map with it.
+                  ...(clock === "dial" && overlay.map === "off" ? { map: "round" } : {}),
+                })
               }
-              onClick={props.onTryWakeLock}
+            />
+            {clockHasPlace ? (
+              <ChoiceRow
+                name="Clock position"
+                value={overlay.clockPosition}
+                labels={POSITION_LABEL}
+                onChange={(clockPosition) => onChangeOverlay({ clockPosition })}
+              />
+            ) : null}
+            {overlay.clock === "digital" || overlay.clock === "taken" ? (
+              <ChoiceRow
+                name="Clock font"
+                value={overlay.clockFont}
+                labels={CLOCK_FONT_LABEL}
+                onChange={(clockFont) => onChangeOverlay({ clockFont })}
+              />
+            ) : null}
+            {overlay.clock === "digital" || overlay.clock === "taken" ? (
+              <ChoiceRow
+                name="Clock format"
+                value={overlay.clockFormat}
+                labels={CLOCK_FORMAT_LABEL}
+                onChange={(clockFormat) => onChangeOverlay({ clockFormat })}
+              />
+            ) : null}
+            {overlay.clock === "dial" || overlay.clock === "analog" ? (
+              <ChoiceRow
+                name="Notches"
+                value={overlay.clockNotches}
+                labels={CLOCK_NOTCHES_LABEL}
+                onChange={(clockNotches) => onChangeOverlay({ clockNotches })}
+              />
+            ) : null}
+            {overlay.clock !== "off" ? (
+              <SwitchRow
+                on={overlay.clockSeconds === "on"}
+                onClick={() =>
+                  onChangeOverlay({ clockSeconds: overlay.clockSeconds === "on" ? "off" : "on" })
+                }
+              >
+                Seconds
+              </SwitchRow>
+            ) : null}
+          </div>
+          <div className={styles.rows}>
+            <ChoiceRow
+              name="Details"
+              value={overlay.details}
+              labels={DETAILS_LABEL}
+              onChange={(details) => onChangeOverlay({ details })}
+            />
+            {overlay.details !== "off" ? (
+              <ChoiceRow
+                name="Details position"
+                value={overlay.detailsPosition}
+                labels={POSITION_LABEL}
+                onChange={(detailsPosition) => onChangeOverlay({ detailsPosition })}
+              />
+            ) : null}
+          </div>
+          {overlay.details !== "off" || overlay.clock !== "off" ? (
+            <div className={styles.rows}>
+              <ChoiceRow
+                name="Text font"
+                value={overlay.textFont}
+                labels={TEXT_FONT_LABEL}
+                onChange={(textFont) => onChangeOverlay({ textFont })}
+              />
+            </div>
+          ) : null}
+        </section>
+        <section className={styles.group} role="group" aria-label="Clips">
+          <h3 className={styles.groupTitle}>Clips</h3>
+          <div className={styles.rows}>
+            <SwitchRow
+              on={props.playClips}
+              title="Play a video clip in place of its still frame"
+              onClick={props.onTogglePlayClips}
             >
-              {props.isWakeLockActive ? "Screen stays awake" : "Keep screen awake"}
-            </button>
-          </div>
-        </div>
+              Play clips
+            </SwitchRow>
 
-        <div className={styles.controlGroup} role="group" aria-label="Topic">
-          <div className={styles.controlHeader}>
-            <span className={styles.controlLogo} aria-hidden="true">
-              <Icon kind="search" />
-            </span>
-            <span className={styles.controlCopy}>
-              <span className={styles.controlTitle}>Topic</span>
-            </span>
-          </div>
+            <SwitchRow
+              on={props.clipMuted}
+              title={
+                props.clipMuted
+                  ? "Clips play silently. Press to play them with sound."
+                  : "Clips play with sound. Press to play them silently."
+              }
+              disabled={!props.playClips}
+              onClick={props.onToggleClipMuted}
+            >
+              Mute
+            </SwitchRow>
 
+            <SwitchRow
+              on={props.clipLoop}
+              title={
+                props.clipLoop
+                  ? "Clips repeat for as long as their slide lasts"
+                  : "Clips play once, then rest on their still frame"
+              }
+              disabled={!props.playClips}
+              onClick={props.onToggleClipLoop}
+            >
+              Loop
+            </SwitchRow>
+          </div>
+          {/* iOS ignores a page-set volume, so the slider would change nothing. */}
+          {props.volumeAdjustable === false ? null : (
+            <div className={styles.rows}>
+              {/* There is no slider component in the repo, and a native range
+                  input brings its own keyboard and screen-reader behaviour for
+                  free. The value is a percentage because that is what a person
+                  sets; the page turns it back into 0..1. */}
+              <label className={styles.row}>
+                Volume
+                <input
+                  className={styles.volumeSlider}
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round(props.clipVolume * 100)}
+                  aria-label="Clip volume"
+                  disabled={!props.playClips}
+                  onChange={(event) => {
+                    const volume = Number(event.target.value) / 100;
+                    props.onChangeClipVolume(volume);
+                    // Clips start muted, so turning the volume up is the way to
+                    // hear one; a slider that waited for Mute first looked dead.
+                    if (props.clipMuted && volume > 0) props.onToggleClipMuted();
+                  }}
+                />
+                <span className={styles.volumeValue}>{Math.round(props.clipVolume * 100)}%</span>
+              </label>
+            </div>
+          )}
+        </section>
+        {props.bindings && props.onChangeBindings ? (
+          <TouchSettings bindings={props.bindings} onChange={props.onChangeBindings} />
+        ) : null}
+        <section className={styles.group} role="group" aria-label="Topic">
+          <h3 className={styles.groupTitle}>Topic</h3>
           <div className={styles.controlMeta}>
             {props.topic ? (
               <span className={styles.topicChip}>
@@ -936,13 +1212,13 @@ export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: Slid
                   aria-busy={props.topicBusy}
                   {...(props.topicError ? { "aria-describedby": TOPIC_ERROR_ID } : {})}
                 />
-                <button
+                <Button
                   type="submit"
-                  className={[buttonStyles.base, styles.topicSeedButton].join(" ")}
+                  className={styles.topicSeedButton}
                   disabled={props.topicBusy || topicDraft.trim().length === 0}
                 >
                   {props.topicBusy ? (props.topicBusyLabel ?? "Seeding…") : "Seed"}
-                </button>
+                </Button>
               </form>
             )}
             {props.topicError ? (
@@ -951,174 +1227,15 @@ export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: Slid
               </span>
             ) : null}
           </div>
-        </div>
-
-        <div className={styles.controlGroup} role="group" aria-label="Display controls">
-          <div className={styles.controlHeader}>
-            <span className={styles.controlLogo} aria-hidden="true">
-              <Icon kind="sparkles" />
-            </span>
-            <span className={styles.controlCopy}>
-              <span className={styles.controlTitle}>Display</span>
-            </span>
-          </div>
-
-          <div className={styles.controlButtons}>
-            <button
-              type="button"
-              className={[props.showClock ? buttonStyles.active : "", buttonStyles.base].join(" ")}
-              aria-pressed={props.showClock}
-              aria-label="Show clock"
-              title="Show clock"
-              onClick={props.onToggleClock}
-            >
-              <span aria-hidden="true">
-                <Icon kind="clock" />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={[props.showDetails ? buttonStyles.active : "", buttonStyles.base].join(
-                " ",
-              )}
-              aria-pressed={props.showDetails}
-              onClick={props.onToggleDetails}
-            >
-              Details
-            </button>
-
-            <button
-              type="button"
-              className={[props.showMap ? buttonStyles.active : "", buttonStyles.base].join(" ")}
-              aria-pressed={props.showMap}
-              onClick={props.onToggleMap}
-            >
-              Map
-            </button>
-
-            <button
-              type="button"
-              className={[
-                props.detailsAlignment !== "center" ? buttonStyles.active : "",
-                buttonStyles.base,
-              ].join(" ")}
-              onClick={props.onCycleAlignment}
-              aria-label="Cycle details alignment"
-            >
-              <Icon kind="pin" />{" "}
-              {props.detailsAlignment.charAt(0).toUpperCase() + props.detailsAlignment.slice(1)}
-            </button>
-          </div>
-        </div>
-
-        <div className={styles.controlGroup} role="group" aria-label="Clips">
-          <div className={styles.controlHeader}>
-            <span className={styles.controlLogo} aria-hidden="true">
-              <Icon kind="image" />
-            </span>
-            <span className={styles.controlCopy}>
-              <span className={styles.controlTitle}>Clips</span>
-            </span>
-          </div>
-
-          <div className={styles.controlButtons}>
-            <button
-              type="button"
-              className={[
-                props.playClips ? buttonStyles.active : "",
-                styles.playbackModifier,
-                buttonStyles.base,
-              ].join(" ")}
-              aria-pressed={props.playClips}
-              title="Play a video clip in place of its still frame"
-              onClick={props.onTogglePlayClips}
-            >
-              Play clips
-            </button>
-
-            <button
-              type="button"
-              className={[
-                props.clipMuted ? buttonStyles.active : "",
-                styles.playbackModifier,
-                buttonStyles.base,
-              ].join(" ")}
-              aria-pressed={props.clipMuted}
-              disabled={!props.playClips}
-              title={
-                props.clipMuted
-                  ? "Clips play silently. Press to play them with sound."
-                  : "Clips play with sound. Press to play them silently."
-              }
-              onClick={props.onToggleClipMuted}
-            >
-              Mute
-            </button>
-
-            <button
-              type="button"
-              className={[
-                props.clipLoop ? buttonStyles.active : "",
-                styles.playbackModifier,
-                buttonStyles.base,
-              ].join(" ")}
-              aria-pressed={props.clipLoop}
-              disabled={!props.playClips}
-              title={
-                props.clipLoop
-                  ? "Clips repeat for as long as their slide lasts"
-                  : "Clips play once, then rest on their still frame"
-              }
-              onClick={props.onToggleClipLoop}
-            >
-              Loop
-            </button>
-          </div>
-
-          {/* Where the browser ignores a page-set volume (iOS keeps it for the
-              hardware buttons) the slider would move and change nothing. */}
-          {props.volumeAdjustable === false ? null : (
-            <div className={styles.controlMeta}>
-              {/* There is no slider component in the repo, and a native range
-                  input brings its own keyboard and screen-reader behaviour for
-                  free. The value is a percentage because that is what a person
-                  sets; the page turns it back into 0..1. */}
-              <label className={styles.volumeControl}>
-                <span className={styles.volumeLabel}>Volume</span>
-                <input
-                  className={styles.volumeSlider}
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round(props.clipVolume * 100)}
-                  aria-label="Clip volume"
-                  disabled={!props.playClips}
-                  onChange={(event) => {
-                    const volume = Number(event.target.value) / 100;
-                    props.onChangeClipVolume(volume);
-                    // Clips start muted, so turning the volume up is the way to
-                    // hear one; a slider that waited for Mute first looked dead.
-                    if (props.clipMuted && volume > 0) props.onToggleClipMuted();
-                  }}
-                />
-                <span className={styles.volumeValue}>{Math.round(props.clipVolume * 100)}%</span>
-              </label>
-            </div>
-          )}
-        </div>
-
-        {props.presets && (
-          <div className={styles.controlGroup} role="group" aria-label="Slideshow presets">
-            <div className={styles.controlHeader}>
-              <span className={styles.controlTitle}>Presets</span>
-            </div>
+        </section>
+        {props.presets ? (
+          <section className={styles.group} role="group" aria-label="Slideshow presets">
+            <h3 className={styles.groupTitle}>Presets</h3>
             {props.presets}
-          </div>
-        )}
-        <div className={styles.controlGroup} role="group" aria-label="Current photo context">
-          <div className={styles.controlHeader}>
+          </section>
+        ) : null}
+        <section className={styles.group} role="group" aria-label="Current photo context">
+          <h3 className={styles.groupTitle}>
             <span
               className={styles.controlLogo}
               role="button"
@@ -1150,12 +1267,9 @@ export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: Slid
               }}
             >
               <Icon kind="paperclip" />
-            </span>
-            <span className={styles.controlCopy}>
-              <span className={styles.controlTitle}>Context</span>
-            </span>
-          </div>
-
+            </span>{" "}
+            This photo
+          </h3>
           <div className={styles.controlMeta}>
             {props.filter ? (
               <div className={commonStyles.toast}>
@@ -1185,20 +1299,67 @@ export const SlideshowToolbar = React.memo(function SlideshowToolbar(props: Slid
               {props.playbackContextLabel} in <i>{props.albumName}</i>
             </Link>
 
-            <button className={buttonStyles.base} type="button" onClick={props.onCopyLink}>
-              {props.copiedPhotoLink ? `copied ${linkNoun} link` : `copy ${linkNoun} link`}
-            </button>
+            <Button className={styles.action} onClick={props.onCopyLink}>
+              {props.copiedPhotoLink ? `Copied ${linkNoun} link` : `Copy ${linkNoun} link`}
+            </Button>
 
-            <button
-              className={buttonStyles.base}
-              type="button"
+            <Button
+              className={styles.action}
               title="Send the current photo to a system app via the share sheet"
               onClick={props.onShare}
             >
-              ⤴ Share
+              Share
+            </Button>
+          </div>
+        </section>
+        <section className={styles.group} role="group" aria-label="Archive">
+          <h3 className={styles.groupTitle}>Archive</h3>
+          <div className={styles.poolStats}>
+            <Link
+              className={styles.poolStatsLink}
+              href={diagnosticsHref}
+              aria-label={`Diagnostics · ${props.poolStats.count.toLocaleString("en-GB")} photos`}
+              onClick={(event) => {
+                if (isModifiedClick(event)) return;
+                event.preventDefault();
+                props.onNavigate(diagnosticsHref);
+              }}
+            >
+              <span className={styles.poolStatsCount}>
+                {props.poolStats.count.toLocaleString("en-GB")} photos
+              </span>
+              {props.poolStats.newestDate ? (
+                <span className={styles.poolStatsNewest}>
+                  newest {formatNewestPhotoDate(props.poolStats.newestDate)}
+                </span>
+              ) : null}
+              <span className={styles.poolStatsNewest}>
+                {props.isCheckingDataVersion
+                  ? "checking data"
+                  : (props.dataVersionLabel ?? "data unknown")}
+              </span>
+              {/* Both spans count, and the card is as wide as its longest line, so
+              each tick used to resize the card and move the refresh button. The
+              floor goes on the values themselves — a floor on the card does not
+              bind, since its natural width already exceeds any sensible one. */}
+              <SessionAge
+                visible={props.controlsVisible}
+                sessionStartedAt={props.sessionStartedAt}
+                codeBuiltAt={props.codeBuiltAt}
+              />
+            </Link>
+
+            <button
+              type="button"
+              className={styles.poolStatsCheck}
+              aria-label="Check for the latest photo data"
+              title={props.dataVersionTitle ?? "Check for the latest photo data"}
+              onClick={props.onCheckDataVersion}
+            >
+              <span aria-hidden="true">↻</span>
             </button>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

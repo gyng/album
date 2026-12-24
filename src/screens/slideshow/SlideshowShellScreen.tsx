@@ -904,7 +904,9 @@ export const SlideshowShellScreen = () => {
           // `autoplay` lets the runtime play a clip with sound where the
           // platform permits it; its slides start muted regardless, because a
           // kiosk has no gesture to unlock audio with.
-          allow="fullscreen autoplay"
+          // Semicolons matter: a space reads "autoplay" as an origin allowed to go
+          // fullscreen, which left this frame unable to.
+          allow="fullscreen; autoplay"
           allowFullScreen
         />
       ) : null}

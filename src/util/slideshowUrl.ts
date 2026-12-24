@@ -1,6 +1,10 @@
-export type SlideshowMode = "random" | "weighted" | "similar";
+import {
+  OVERLAY_PARAMS,
+  parseOverlayParams,
+  type SlideshowOverlaySettings,
+} from "./slideshowOverlay";
 
-export type DetailsAlignment = "left" | "center" | "right";
+export type SlideshowMode = "random" | "weighted" | "similar";
 
 // Parsed view of the slideshow's URL config. Every optional setting is
 // `value | null`, where null means "param absent — leave the current state
@@ -17,14 +21,12 @@ export type ParsedSlideshowParams = {
   nextMode: SlideshowMode;
   initialPhotoPath: string | null;
   randomSimilar: boolean;
-  clock: boolean | null;
-  details: boolean | null;
-  map: boolean | null;
+  /** What the address says about the map, clock and details; the rest is absent. */
+  overlay: Partial<SlideshowOverlaySettings>;
   cover: boolean | null;
   timeAware: boolean | null;
   remix: boolean | null;
   alignCadence: boolean | null;
-  alignment: DetailsAlignment | null;
   delayMs: number | null;
   shuffleHistory: number | null;
   // Play a clip's video in place of its poster frame. null when absent.
@@ -98,12 +100,6 @@ export const parseSlideshowSearchParams = (
 
   const initialPhotoPath = params.get("photo") ?? params.get("seed");
 
-  const alignmentParam = params.get("align");
-  const alignment: DetailsAlignment | null =
-    alignmentParam === "left" || alignmentParam === "center" || alignmentParam === "right"
-      ? alignmentParam
-      : null;
-
   const delaySeconds = parseNum(params.get("delay"));
   const delayMs = delaySeconds !== null && delaySeconds > 0 ? delaySeconds * 1000 : null;
 
@@ -118,14 +114,11 @@ export const parseSlideshowSearchParams = (
     nextMode,
     initialPhotoPath,
     randomSimilar: nextMode === "similar" && isTruthy(params.get("random")),
-    clock: parseBool(params.get("clock")),
-    details: parseBool(params.get("details")),
-    map: parseBool(params.get("map")),
+    overlay: parseOverlayParams(params),
     cover: parseBool(params.get("cover")),
     timeAware: parseBool(params.get("time")),
     remix: parseBool(params.get("remix")),
     alignCadence: parseBool(params.get("align_cadence")),
-    alignment,
     delayMs,
     shuffleHistory,
     clips: parseBool(params.get("clips")),
@@ -142,19 +135,16 @@ export const parseSlideshowSearchParams = (
 // rest — filter, mode, delay, topic, photo/seed, shuffle, random — is state
 // the URL itself holds, and stays.
 const ONE_SHOT_PARAMS = [
-  "clock",
-  "details",
-  "map",
+  ...OVERLAY_PARAMS,
   "cover",
   "time",
   "remix",
-  "align",
   "align_cadence",
   "clips",
   "muted",
   "loop",
   "volume",
-] as const;
+];
 
 export const hasOneShotSlideshowParams = (search: string): boolean => {
   const params = new URLSearchParams(search);

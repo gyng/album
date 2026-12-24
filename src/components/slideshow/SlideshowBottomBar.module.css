@@ -1,211 +1,259 @@
-/* Styles owned by SlideshowBottomBar. Shared layout remains in slideshow.module.css. */
-
-/* Fixed-position grid spanning the full viewport width. Three rows:
-     map     (with mix-blend-mode in its own context)
-     descN   (1, 2 or 3 columns per data-count)
-     clock   (contains badge + time/date)
-   data-count drives both the column template and the named areas.
-
-   All horizontal placement (centre / left / right) is done with grid
-   alignment (justify-items, justify-self) — no transforms, no manual
-   left/right, no hardcoded centring offsets. */
-
+/* What stands on the photograph. A column the height of the screen with an edge
+   at each end; an edge has a place on the left, in the middle and on the right,
+   and whatever is sent to one place stacks there. */
 .bottomBarStack {
   position: fixed;
-  inset: auto 0 calc(env(safe-area-inset-bottom, 0) + 5dvh) 0;
+  inset: 0 var(--bottom-bar-inset-end, 0px)
+    var(--bottom-bar-inset, calc(env(safe-area-inset-bottom, 0px) + 5dvh)) 0;
   z-index: var(--z-caption);
-  display: grid;
-  /* Every grid item is horizontally centred in its track by default;
-     justify-self on a specific item can override per data-align below. */
-  justify-items: center;
-  /* align-items: end pins every grid item to the bottom of its row so
-     description cells with shorter content don't float up to the top of
-     a stretched cell (which made the centre cell look higher than its
-     neighbours when the row had to stretch to the tallest sibling). */
-  align-items: end;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   pointer-events: none;
   text-align: center;
   text-shadow:
-    0 var(--size-1) var(--size-3) color-mix(in oklch, var(--c-black) 55%, transparent),
-    var(--size-1) var(--size-2) var(--size-2) color-mix(in oklch, var(--c-black) 45%, transparent),
-    var(--size-2) var(--size-4) var(--size-4) color-mix(in oklch, var(--c-black) 33.3%, transparent),
-    var(--size-3) var(--size-6) var(--size-6) color-mix(in oklch, var(--c-black) 33.3%, transparent);
+    0 var(--size-1) var(--size-3) color-mix(in oklab, var(--c-black) 55%, transparent),
+    var(--size-1) var(--size-2) var(--size-2) color-mix(in oklab, var(--c-black) 45%, transparent),
+    var(--size-2) var(--size-4) var(--size-4) color-mix(in oklab, var(--c-black) 33.3%, transparent),
+    var(--size-3) var(--size-6) var(--size-6) color-mix(in oklab, var(--c-black) 33.3%, transparent);
   color: var(--c-white);
 }
 
-/* Subtle bottom scrim so white captions stay legible over predominantly
-   bright photos (e.g. a near-white bokeh frame). Pinned to the viewport
-   bottom rather than the stack's own box, since the stack's height varies
-   with content (and is full-height in 4-up). Sits within the stack's
-   stacking context (z-index 200), so it darkens the photo beneath the
-   captions without ever covering them. */
+/* Clear of the clip's sound button, which has the corner. */
+.bottomBarStack[data-top="true"] {
+  padding-block-start: var(
+    --top-bar-inset,
+    calc(env(safe-area-inset-top, 0px) + max(5dvh, var(--space-9)))
+  );
+}
 
-.bottomBarStack::before {
-  content: "";
+/* A light shade behind whatever is at an edge, or white is lost on a bright
+   photograph. Pinned to the screen: the column stands clear of its ends. */
+.bottomBarStack::before,
+.bottomBarStack::after {
   position: fixed;
-  inset: auto 0 0 0;
+  inset-inline: 0;
   block-size: 28dvh;
   z-index: var(--z-behind);
   pointer-events: none;
   background: linear-gradient(
-    to top,
-    color-mix(in oklch, var(--c-black) 42%, transparent),
-    color-mix(in oklch, var(--c-black) 18%, transparent) 45%,
+    var(--towards),
+    color-mix(in oklab, var(--c-black) 42%, transparent),
+    color-mix(in oklab, var(--c-black) 18%, transparent) 45%,
     transparent
   );
 }
 
-.bottomBarStack[data-count="1"] {
-  grid-template-columns: 1fr;
-  grid-template-areas:
-    "map"
-    "desc0"
-    "clock";
-}
-
-.bottomBarStack[data-count="2"] {
-  grid-template-columns: 1fr 1fr;
-  grid-template-areas:
-    "map   map"
-    "desc0 desc1"
-    "clock clock";
-}
-
-.bottomBarStack[data-count="3"] {
-  grid-template-columns: 1fr 1fr 1fr;
-  grid-template-areas:
-    "map   map   map"
-    "desc0 desc1 desc2"
-    "clock clock clock";
-}
-
-/* 4-up: the photo grid above is 2 columns × 2 rows (each photo fills a
-   viewport quadrant). Unlike 1/2/3-up — where the photos are a single row and
-   a bottom strip naturally sits under every column — here the top two photos
-   occupy the top half, so a bottom strip would pile all four labels at the
-   bottom (top-pane captions ending up in the bottom pane). Span the FULL
-   height instead and pin each description row to the bottom of its photo row:
-   desc0/desc1 to the bottom of the top photos, desc2/desc3 to the bottom of
-   the bottom photos. The two 1fr rows mirror the 50/50 photo split; map +
-   clock chrome sit in auto rows at the very bottom. align-items:end (set on
-   the container) pins each cell to the bottom of its row. */
-
-.bottomBarStack[data-count="4"] {
-  inset: 0 0 calc(env(safe-area-inset-bottom, 0) + 5dvh) 0;
-  grid-template-columns: 1fr 1fr;
-  /* Two equal rows mirror the 2×2 photo split; align-items:end (on the
-     container) pins desc0/desc1 to the bottom of the top photo row and
-     desc2/desc3 to the bottom of the bottom photo row. */
-  grid-template-rows: 1fr 1fr;
-  grid-template-areas:
-    "desc0 desc1"
-    "desc2 desc3";
-}
-
-/* The slide chrome (map + clock + remix badge) is slide-level, not per-pane.
-   In the single-row layouts it stacks above/below the descriptions, but for
-   4-up it would otherwise claim grid rows (the map reserves height even when
-   toggled off), pulling the bottom captions up off the bottom photo row. Lift
-   it out of the grid flow and pin it to the bottom centre instead — the
-   per-column descriptions (offset to each half) clear the centred badge. */
-
-:where(.bottomBarStack[data-count="4"]) .slideMap,
-:where(.bottomBarStack[data-count="4"]) .slideClock {
-  position: absolute;
-  inset-inline: 0;
+.bottomBarStack[data-bottom="true"]::before {
+  --towards: to top;
+  content: "";
   inset-block-end: 0;
 }
 
-/* Single-image detailsAlignment toggle — slides every grid item to the
-   start or end of its (single) column. No transforms involved: pure
-   grid alignment via justify-items on the container. Multi-photo remix
-   ignores data-align because per-column centring already gives each
-   description its own column. */
-
-.bottomBarStack[data-count="1"][data-align="left"] {
-  justify-items: start;
+.bottomBarStack[data-top="true"]::after {
+  --towards: to bottom;
+  content: "";
+  inset-block-start: 0;
 }
 
-.bottomBarStack[data-count="1"][data-align="right"] {
-  justify-items: end;
+/* Without a clock or map under them, four panes keep their captions at the
+   bottom of the photographs and the badge fits between. */
+.bottomBarStack[data-count="4"] > .edge[data-bare="true"] {
+  position: absolute;
+  inset: auto 0 0;
 }
 
-/* No inner flex layout here — the grid cell already fixes width, and a
-   plain block context lets `.detailsRow { margin: ... auto }` and
-   `text-align: center` (inherited) do the horizontal centring. */
+.slots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  padding-inline: calc(env(safe-area-inset-left, 0px) + var(--space-5))
+    calc(env(safe-area-inset-right, 0px) + var(--space-5));
+}
+
+.edge:first-child > .slots {
+  align-items: start;
+}
+
+.slot {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.slot[data-at$="left"] {
+  grid-column: 1;
+  align-items: start;
+  text-align: start;
+}
+
+.slot[data-at$="right"] {
+  grid-column: 3;
+  align-items: end;
+  text-align: end;
+}
+
+/* One caption to a photograph, in columns that match the photographs above. */
+.captions {
+  display: grid;
+  grid-template-columns: repeat(var(--panes), minmax(0, 1fr));
+  align-items: end;
+}
+
+.captions[data-count="2"],
+.captions[data-count="4"] {
+  --panes: 2;
+}
+
+.captions[data-count="3"] {
+  --panes: 3;
+}
+
+.captions[data-count="4"] {
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+
+.captions[data-at^="top"] {
+  align-items: start;
+}
+
+.captions[data-at$="left"] {
+  text-align: start;
+}
+
+.captions[data-at$="right"] {
+  text-align: end;
+}
 
 .descriptionCell {
   min-inline-size: 0;
-  max-inline-size: 100%;
-  padding: 0 var(--m-s);
-  box-sizing: border-box;
-  inline-size: 100%;
+  padding: 0 var(--space-2);
 }
 
-/* mix-blend-mode requires its own stacking context to blend with the
-   layers below — without `isolation: isolate` the blend either has no
-   effect or bleeds beyond the intended subject. */
-
-.slideMap {
-  isolation: isolate;
-  pointer-events: none;
-  inline-size: 100%;
+.captions:is([data-at$="left"], [data-at$="right"]) .descriptionCell {
+  padding-inline: var(--space-5);
 }
 
-.slideClock {
-  pointer-events: none;
-  inline-size: 100%;
-}
-
-/* The remix strategy badge inside .slideClock sits directly below the
-   description row above it; the default .detailsRow vertical margin
-   (var(--m-s) top + bottom) opens a gap that breaks the visual line-
-   height rhythm with the description rows. Tighten the top margin so
-   the badge feels like a continuation of the description block. */
-
-:where(.slideClock) .detailsAffinity {
+/* The badge continues the captions above it. */
+.badge .detailsRow {
   margin-block-start: 0;
-}
-
-.displaySetting {
-  opacity: 0;
-  transform: translateY(var(--m-s));
-  transition:
-    opacity var(--t-medium) var(--ease-out),
-    transform var(--t-medium) var(--ease-out);
-  will-change: opacity, transform;
-  pointer-events: none;
-}
-
-.displaySettingActive {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.clock {
-  isolation: isolate;
+  margin-inline: auto;
 }
 
 .date {
   font-size: var(--fs-m);
 }
 
-.time {
-  font-size: var(--fs-xl);
+/* `--elsh` picks the cut: the shape of a pixel, or of the serif's dots. */
+/* San Francisco on Apple's devices and Segoe on Windows: neither may be served. */
+.bottomBarStack[data-text-font="system"],
+.bottomBarStack[data-clock-font="system"] .time {
+  font-family: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif;
 }
 
-.details {
-  margin-block-start: var(--m-m);
+.bottomBarStack[data-clock-font="system"] .time {
+  font-weight: 300;
+}
+
+.bottomBarStack[data-text-font="geist"] {
+  font-family: "Geist Variable", sans-serif;
+}
+
+.bottomBarStack[data-text-font="serif"] {
+  font-family: "Geist Serif", serif;
+}
+
+.bottomBarStack[data-text-font="pixel"] {
+  font-family: "Geist Pixel Variable", monospace;
+}
+
+.bottomBarStack[data-clock-font="site"] .time {
+  font-family: var(--font-sans);
+}
+
+.bottomBarStack[data-clock-font="geist"] .time {
+  font-family: "Geist Variable", sans-serif;
+  font-weight: 300;
+}
+
+.bottomBarStack[data-clock-font^="serif"] .time {
+  font-family: "Geist Serif", serif;
+  font-variation-settings: "ELSH" var(--elsh, 0);
+}
+
+.bottomBarStack[data-clock-font^="pixel"] .time {
+  font-family: "Geist Pixel Variable", monospace;
+  font-variation-settings: "ELSH" var(--elsh, 0);
+}
+
+.bottomBarStack[data-clock-font="serif-square"] {
+  --elsh: 25;
+}
+
+.bottomBarStack[data-clock-font="serif-triangle"] {
+  --elsh: 50;
+}
+
+.bottomBarStack[data-clock-font="serif-heart"] {
+  --elsh: 100;
+}
+
+.bottomBarStack[data-clock-font="pixel-circle"] {
+  --elsh: 20;
+}
+
+.bottomBarStack[data-clock-font="pixel-grid"] {
+  --elsh: 40;
+}
+
+.bottomBarStack[data-clock-font="pixel-triangle"] {
+  --elsh: 60;
+}
+
+.bottomBarStack[data-clock-font="pixel-line"] {
+  --elsh: 80;
+}
+
+.time {
+  font-size: var(--fs-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+/* As wide as the widest pixel digit. */
+.cell {
+  display: inline-block;
+  inline-size: 0.684em;
+  text-align: center;
+}
+
+.half {
+  font-size: 0.4em;
+}
+
+/* The time now, and the time it was there. */
+.pair {
+  display: flex;
+  align-items: last baseline;
+  gap: var(--space-5);
+}
+
+.takenTime {
+  font-size: calc(var(--fs-xl) * 0.6);
+  opacity: 0.85;
 }
 
 .detailsRow {
-  /* Auto left/right margins horizontally centre the row inside its parent
-     even when the parent is wider than max-width (which happens in remix
-     column mode — each column can be wider than the var(--content-width-compact) cap). */
-  margin: var(--m-s) auto;
+  margin: var(--space-2) 0;
   font-size: var(--fs-s);
   max-inline-size: min(80dvw, var(--content-width-compact));
-  text-align: center;
+}
+
+.descriptionCell .detailsRow {
+  max-inline-size: 100%;
 }
 
 /* Subtle annotation row — used for "this photo matched because…" style
@@ -228,35 +276,92 @@
   block-size: 0.85em;
   vertical-align: -0.1em;
   border-radius: var(--radius-pill);
-  border: var(--size-1) solid color-mix(in oklch, var(--c-white) 50%, transparent);
-  box-shadow: 0 0 0 var(--size-1) color-mix(in oklch, var(--c-black) 40%, transparent);
+  border: var(--size-1) solid color-mix(in oklab, var(--c-white) 50%, transparent);
+  box-shadow: 0 0 0 var(--size-1) color-mix(in oklab, var(--c-black) 40%, transparent);
 }
 
+.slideMap {
+  --map-size: min(var(--size-200), 44dvw);
+  inline-size: var(--map-size);
+  block-size: var(--map-size);
+}
+
+/* A map painted on a canvas has no edge but the one it is given here. */
 .mapContainer {
-  mix-blend-mode: screen;
-
-  border-radius: var(--radius-pill);
+  block-size: 100%;
   overflow: clip;
-  margin: var(--m-l) 0;
-  aspect-ratio: 1 / 1;
 }
 
-/* The basemap here is `trace`: white linework on pure black, so screen
-   blending alone drops the ground and leaves the lines on the photograph. It
-   used to be a light provider style inverted to fake that, which stopped
-   working the moment the style changed — inverting a near-white map turns its
-   white roads black, and black screens to nothing. The marker is DOM rather
-   than canvas, so it keeps its own red either way. */
-
-.slideMap .mapContainer {
-  inline-size: var(--size-200);
-  max-inline-size: 80dvw;
-  margin-inline: auto;
+.mapContainer[data-shape="round"] {
+  border-radius: var(--radius-pill);
 }
 
-.mapContainer > * {
-  box-shadow:
-    var(--size-1) var(--size-2) var(--size-2) color-mix(in oklch, var(--c-black) 33.3%, transparent),
-    var(--size-2) var(--size-4) var(--size-4) color-mix(in oklch, var(--c-black) 33.3%, transparent),
-    var(--size-3) var(--size-6) var(--size-6) color-mix(in oklch, var(--c-black) 33.3%, transparent);
+.mapContainer[data-shape="square"] {
+  border-radius: var(--radius-panel);
+}
+
+.mapContainer[data-shape="fade"] {
+  mask-image: radial-gradient(circle closest-side, #000 62%, transparent);
+}
+
+.dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: calc(min(var(--size-200), 44dvw) * 1.16);
+  aspect-ratio: 1;
+  margin: 0 auto var(--space-2);
+}
+
+.slot[data-at$="left"] .dial {
+  margin-inline-start: 0;
+}
+
+.slot[data-at$="right"] .dial {
+  margin-inline-end: 0;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  filter: drop-shadow(
+    0 var(--size-1) var(--size-3) color-mix(in oklab, var(--c-black) 60%, transparent)
+  );
+}
+
+.faceShade {
+  fill: color-mix(in oklab, var(--c-black) 42%, transparent);
+}
+
+.tick {
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.6;
+}
+
+.tick[data-hour="true"] {
+  stroke-width: 2.2;
+  opacity: 1;
+}
+
+.hand,
+.handEdge {
+  --hand-width: 3.6;
+  stroke: currentColor;
+  stroke-width: var(--hand-width);
+  stroke-linecap: round;
+}
+
+[data-hand="hour"] > :is(.hand, .handEdge) {
+  --hand-width: 5.8;
+}
+
+.handEdge {
+  stroke: color-mix(in oklab, var(--c-black) 78%, transparent);
+  stroke-width: calc(var(--hand-width) + 4);
+}
+
+[data-hand="second"] > :is(.hand, .handEdge) {
+  --hand-width: 1.6;
 }

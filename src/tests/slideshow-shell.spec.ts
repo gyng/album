@@ -125,6 +125,39 @@ test.describe("touch slideshow controls", () => {
   });
 });
 
+test("an automatic code swap leaves the menu shut under a parked cursor", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "needs a mouse");
+  await gotoHydrated(page, updateTestUrl);
+  const frame = page.locator('iframe[title="Slideshow"]');
+  await expect(frame).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+  // Permission for the toolbar's fullscreen button travels on the frame.
+  const runtime = await (await frame.elementHandle())!.contentFrame();
+  expect(await runtime!.evaluate(() => document.fullscreenEnabled)).toBe(true);
+  await page.mouse.move(600, 90);
+  await page.mouse.move(640, 60);
+
+  await page.route("**/version.json", (route) =>
+    route.fulfill({ json: { buildVersion: "future-build" } }),
+  );
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(frame).toHaveAttribute("data-runtime-generation", "1");
+  await expect(frame).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+  const controls = page
+    .frameLocator('iframe[title="Slideshow"]')
+    .locator("[data-controls-visible][data-paused]");
+  // The browser tells the new frame about the cursor a moment after it appears.
+  await page.waitForTimeout(500);
+  await expect(controls).toHaveAttribute("data-controls-visible", "false");
+
+  // Moving it is still how the menu opens.
+  await page.mouse.move(660, 50);
+  await page.mouse.move(680, 40);
+  await expect(controls).toHaveAttribute("data-controls-visible", "true");
+});
+
 test("a runtime that stops reporting health recovers without releasing the parent lock", async ({
   page,
 }) => {
@@ -185,10 +218,7 @@ test("a runtime that stops reporting health recovers without releasing the paren
   ).toBe(0);
 });
 
-test("the slideshow shell swaps code without releasing its wake lock", async ({
-  page,
-  isMobile,
-}) => {
+test("the slideshow shell swaps code without releasing its wake lock", async ({ page }) => {
   test.setTimeout(45_000);
   // The corner status pill is opt-in — a kiosk shows photos, not a build hash —
   // and this test drives the panel behind it, so it asks for the pill the same
@@ -239,7 +269,7 @@ test("the slideshow shell swaps code without releasing its wake lock", async ({
         () => (window as Window & { __wakeLockRequestCount?: number }).__wakeLockRequestCount ?? 0,
       ),
   ).toBe(0);
-  await expect(runtime.getByRole("button", { name: "Screen stays awake" })).toBeVisible();
+  await expect(runtime.getByRole("button", { name: "Staying awake" })).toBeVisible();
 
   // Serve a new build identity at the script boundary, retaining the real
   // runtime's decode/reveal acknowledgement and its genuine message source.
@@ -271,9 +301,11 @@ test("the slideshow shell swaps code without releasing its wake lock", async ({
   await expect(image).toHaveAttribute("src", String(photoBeforeUpdate));
   await expect(page.locator('iframe[title="Slideshow"]')).toHaveAttribute("data-ready", "true");
   await expect(diagnostics).toHaveAttribute("data-code-status", "current");
-  if (isMobile) {
-    await expectMenuCountingDown(runtime.locator('button[aria-label="Hide controls"]'));
-  }
+  // Nobody touched anything, so the replacement does not open the menu.
+  await expect(runtime.locator("[data-controls-visible][data-paused]")).toHaveAttribute(
+    "data-controls-visible",
+    "false",
+  );
   expect(
     await page.evaluate(
       () => (window as Window & { __wakeLockReleaseCount?: number }).__wakeLockReleaseCount,
@@ -406,7 +438,7 @@ test("slideshow exit controls leave the outer shell", async ({ page }) => {
   await gotoHydrated(page, "/slideshow/shell?mode=random&delay=86400");
   const runtime = page.frameLocator('iframe[title="Slideshow"]');
   await expect(runtime.locator(slideshowSlide).first()).toBeVisible({ timeout: 15_000 });
-  await runtime.getByRole("link", { name: /Snapshots Slideshow/ }).click();
+  await runtime.getByRole("link", { name: "Snapshots", exact: true }).click();
 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('iframe[title="Slideshow"]')).toHaveCount(0);
@@ -430,6 +462,7 @@ test("slideshow context links leave the outer shell", async ({ page }) => {
   await expect(runtime.locator(slideshowSlide).first()).toBeVisible({ timeout: 15_000 });
 
   const arrived = page.waitForURL(/\/album\/test-simple#/, { waitUntil: "domcontentloaded" });
+  await runtime.getByRole("button", { name: "Settings", exact: true }).click();
   await runtime.getByRole("link", { name: / in / }).last().click();
   await arrived;
   await expect(page.locator('iframe[title="Slideshow"]')).toHaveCount(0);

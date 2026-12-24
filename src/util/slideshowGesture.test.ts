@@ -1,5 +1,7 @@
+import { DEFAULT_BINDINGS } from "./slideshowBindings";
 import {
   DEFAULT_GESTURE_THRESHOLDS,
+  dragTurnsSlide,
   resolveDragOffset,
   resolvePointerMove,
   resolvePointerUpAction,
@@ -332,5 +334,65 @@ describe("DEFAULT_GESTURE_THRESHOLDS", () => {
       pullCommitPx: 72,
       pullHintPx: 24,
     });
+  });
+});
+
+describe("rebound touches", () => {
+  const bindings = {
+    ...DEFAULT_BINDINGS,
+    tap: "pause",
+    tapLeft: "none",
+    swipeLeft: "previous",
+    swipeRight: "controls",
+    swipeUp: "next",
+    swipeDown: "none",
+  } as const;
+  const release = (
+    deltaX: number,
+    deltaY: number,
+    over: { visible?: boolean; at?: number; mouse?: boolean } = {},
+  ) =>
+    resolvePointerUpAction({
+      deltaX,
+      deltaY,
+      isTouchLike: !over.mouse,
+      controlsWereVisible: over.visible ?? false,
+      tap: {
+        clientX: over.at ?? 90,
+        getBounds: () => ({ left: 0, width: 100 }),
+        canGoPrevious: true,
+      },
+      bindings,
+    });
+
+  it("does what each is bound to", () => {
+    expect(release(0, 0).action).toBe("toggle-pause");
+    expect(release(0, 0, { at: 5 })).toEqual({ action: "none", suppressClick: true });
+    expect(release(-60, 0).action).toBe("previous");
+    expect(release(60, 0).action).toBe("show-controls");
+    expect(release(60, 0, { visible: true }).action).toBe("hide-controls");
+    expect(release(0, -60).action).toBe("next");
+    expect(release(0, 60).action).toBe("none");
+  });
+
+  it("still puts the controls away upwards, and leaves the mouse alone", () => {
+    expect(release(0, -60, { visible: true }).action).toBe("hide-controls");
+    expect(release(-60, 0, { mouse: true }).action).toBe("next");
+  });
+
+  it("hints at what the release would do, and at nothing when that is nothing", () => {
+    const hint = (deltaX: number, deltaY: number, controlsWereVisible = false) => {
+      const result = resolvePointerMove({ deltaX, deltaY, controlsWereVisible, bindings });
+      return result.kind === "update" ? [result.hint, result.armed] : null;
+    };
+    expect(hint(-60, 0)).toEqual(["previous", true]);
+    expect(hint(60, 0)).toEqual(["controls", true]);
+    expect(hint(60, 0, true)).toEqual(["hide", true]);
+    expect(hint(0, 60)).toEqual([null, false]);
+  });
+
+  it("carries the photograph only where the slide turns", () => {
+    expect(dragTurnsSlide(-20, bindings)).toBe(true);
+    expect(dragTurnsSlide(20, bindings)).toBe(false);
   });
 });

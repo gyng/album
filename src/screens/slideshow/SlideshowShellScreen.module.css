@@ -5,6 +5,9 @@
 }
 
 .shell {
+  /* Below the row the slideshow's own corner controls stand in: this frame is
+     over that one, and would take their presses. */
+  --below-corners: calc(env(safe-area-inset-top, 0px) + var(--size-56) + var(--space-6));
   position: fixed;
   inset: 0;
   inline-size: 100dvw;
@@ -70,15 +73,14 @@
   place-items: center;
   inline-size: 100%;
   block-size: 100%;
-  color: color-mix(in oklch, var(--c-white) 70%, transparent);
+  color: color-mix(in oklab, var(--c-white) 70%, transparent);
   font-size: var(--fs-sm);
 }
 
 .wakeGate {
   position: fixed;
-  inset-block-end: calc(env(safe-area-inset-bottom, 0) + var(--m-xl));
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
+  inset-block-start: var(--below-corners);
+  inset-inline-start: calc(env(safe-area-inset-left, 0px) + var(--space-4));
   z-index: var(--z-fullscreen-toast);
   display: flex;
   align-items: center;
@@ -90,11 +92,12 @@
   padding: var(--m-s) var(--m-l);
   border: solid var(--size-1) var(--c-border-on-dark);
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-overlay-dark) 88%, transparent);
+  background: var(--glass-surface-dark);
   color: var(--c-white);
   font: inherit;
   font-size: var(--fs-sm);
-  text-shadow: 0 var(--size-1) var(--m) var(--c-black);
+  backdrop-filter: blur(var(--glass-blur-control));
+  box-shadow: 0 var(--size-8) var(--size-22) color-mix(in oklab, var(--c-black) 28%, transparent);
 }
 
 .wakeGateDot,
@@ -109,8 +112,8 @@
 
 .diagnostics {
   position: fixed;
-  inset-block-start: calc(env(safe-area-inset-top, 0) + var(--m-s));
-  inset-inline-end: calc(env(safe-area-inset-right, 0) + var(--m-s));
+  inset-block-start: var(--below-corners);
+  inset-inline-end: calc(env(safe-area-inset-right, 0px) + var(--space-4));
   z-index: var(--z-fullscreen-control);
   display: flex;
   flex-direction: column;
@@ -128,11 +131,11 @@
   padding: var(--m) var(--m-s);
   border: solid var(--size-1) var(--c-border-on-dark);
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-overlay-dark) 78%, transparent);
+  background: color-mix(in oklab, var(--c-overlay-dark) 78%, transparent);
   color: inherit;
   font: inherit;
   backdrop-filter: blur(var(--glass-blur-control));
-  box-shadow: 0 var(--m) var(--m-m) color-mix(in oklch, var(--c-black) 28%, transparent);
+  box-shadow: 0 var(--m) var(--m-m) color-mix(in oklab, var(--c-black) 28%, transparent);
 }
 
 .networkLabel {
@@ -164,9 +167,9 @@
   padding: var(--m-m);
   border: solid var(--size-1) var(--c-border-on-dark);
   border-radius: var(--radius-panel);
-  background: color-mix(in oklch, var(--c-overlay-dark) 92%, transparent);
+  background: color-mix(in oklab, var(--c-overlay-dark) 92%, transparent);
   backdrop-filter: blur(var(--glass-blur-panel));
-  box-shadow: 0 var(--m-s) var(--m-xl) color-mix(in oklch, var(--c-black) 40%, transparent);
+  box-shadow: 0 var(--m-s) var(--m-xl) color-mix(in oklab, var(--c-black) 40%, transparent);
 }
 
 .diagnosticRow {
@@ -178,7 +181,7 @@
 
 .diagnosticRow span,
 .versionRow {
-  color: color-mix(in oklch, var(--c-white) 58%, transparent);
+  color: color-mix(in oklab, var(--c-white) 58%, transparent);
 }
 
 .diagnosticRow strong {
@@ -198,7 +201,7 @@
 
 .wakeHistory summary {
   cursor: pointer;
-  color: color-mix(in oklch, var(--c-white) 58%, transparent);
+  color: color-mix(in oklab, var(--c-white) 58%, transparent);
   font-size: var(--fs-s);
 }
 
@@ -218,7 +221,7 @@
 }
 
 .wakeHistoryItem time {
-  color: color-mix(in oklch, var(--c-white) 58%, transparent);
+  color: color-mix(in oklab, var(--c-white) 58%, transparent);
   white-space: nowrap;
 }
 
@@ -234,7 +237,7 @@
   padding: var(--m) var(--m-s);
   border: solid var(--size-1) var(--c-border-on-dark);
   border-radius: var(--radius-control);
-  background: color-mix(in oklch, var(--c-white) 8%, transparent);
+  background: color-mix(in oklab, var(--c-white) 8%, transparent);
   color: inherit;
   font: inherit;
   font-size: var(--fs-s);
@@ -255,7 +258,7 @@
   padding: var(--m) var(--m-s);
   border: solid var(--size-1) var(--c-border-on-dark);
   border-radius: var(--radius-control);
-  background: color-mix(in oklch, var(--c-white) 8%, transparent);
+  background: color-mix(in oklab, var(--c-white) 8%, transparent);
   color: inherit;
   font-size: var(--fs-s);
   text-decoration: none;
@@ -279,7 +282,7 @@
 
   .diagnosticsToggle:hover,
   .diagnosticActions button:hover {
-    background: color-mix(in oklch, var(--c-white) 14%, var(--c-overlay-dark));
+    background: color-mix(in oklab, var(--c-white) 14%, var(--c-overlay-dark));
   }
 }
 
@@ -290,4 +293,10 @@
       background-color var(--t-fast) var(--ease-out),
       box-shadow var(--t-fast) var(--ease-out);
   }
+}
+
+/* Nothing here scrolls, so the site's reserved scrollbar gutter would only
+   leave a page-coloured strip beside the photograph. */
+:global(html):has(.shell) {
+  scrollbar-gutter: auto;
 }

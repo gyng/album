@@ -143,6 +143,24 @@ describe("slideshow page", () => {
     expect(await screen.findByText(/Couldn't load the photo database/i)).toBeTruthy();
   });
 
+  // An unattended frame has nobody to reload it after the Wi-Fi drops.
+  it("tries a failed database again: on request, in time, and when the network returns", () => {
+    mockUseDatabase.mockReturnValue([null, 0, null, new Error("offline"), mockRefreshDatabase]);
+    render(<SlideshowPage />);
+    mockRefreshDatabase.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mockRefreshDatabase).toHaveBeenCalledTimes(1);
+
+    fireEvent(window, new Event("online"));
+    expect(mockRefreshDatabase).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(mockRefreshDatabase).toHaveBeenCalledTimes(3);
+  });
+
   it("requests a screen wake lock while the slideshow is mounted", async () => {
     const wakeLockSentinel = Object.assign(new EventTarget(), {
       release: jest.fn().mockResolvedValue(undefined),
@@ -364,12 +382,18 @@ describe("slideshow page", () => {
     expect(screen.getByRole("button", { name: /shuffle/i }).getAttribute("aria-pressed")).toBe(
       "true",
     );
-    for (const name of [/show clock/i, /^details$/i, /^map$/i, /fill screen/i]) {
-      expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
-    }
-    expect(screen.getByRole("button", { name: "Cycle details alignment" })).toHaveTextContent(
-      "Right",
+    expect(screen.getByRole("button", { name: /fill screen/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
+    for (const [name, value] of [
+      ["Clock", "dial"],
+      ["Map", "round"],
+      ["Details", "full"],
+      ["Details position", "bottom-right"],
+    ] as const) {
+      expect(screen.getByRole("combobox", { name })).toHaveValue(value);
+    }
     expect(screen.getByRole("button", { name: "1m" }).getAttribute("aria-pressed")).toBe("true");
     expect(mockFetchSlideshowPhotos).toHaveBeenLastCalledWith({
       database,
@@ -427,7 +451,7 @@ describe("slideshow page", () => {
       await Promise.resolve();
     });
 
-    screen.getByRole("button", { name: "copy photo link" }).click();
+    screen.getByRole("button", { name: "Copy photo link" }).click();
 
     await act(async () => {
       await Promise.resolve();

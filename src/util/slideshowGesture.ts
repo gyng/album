@@ -1,3 +1,4 @@
+import { DEFAULT_BINDINGS, type TouchAction, type TouchBindings } from "./slideshowBindings";
 import { getSlideshowTouchTapAction } from "./slideshowTouch";
 
 // Pure decision cores for the slideshow's pointer-gesture machine. The
@@ -5,7 +6,8 @@ import { getSlideshowTouchTapAction } from "./slideshowTouch";
 // synthetic-click suppression ref) stays in the page; these encode the
 // branching so the densest part of the gesture logic is unit-tested.
 
-export type GestureHint = "next" | "previous" | "controls" | "remix";
+/** What a release would do. `hide` is the controls going away again. */
+export type GestureHint = Exclude<TouchAction, "none"> | "hide";
 export type HorizontalDirection = "next" | "previous";
 export type VerticalDirection = "down" | "up";
 
@@ -82,6 +84,20 @@ const IDLE: PointerMoveResolution = {
   armed: false,
 };
 
+const hintFor = (
+  action: TouchAction,
+  { controlsWereVisible }: { controlsWereVisible: boolean },
+): GestureHint | null =>
+  action === "none" ? null : action === "controls" && controlsWereVisible ? "hide" : action;
+
+/** What a sideways drag does. Only turning the slide carries the photograph along. */
+export const swipeAction = (deltaX: number, bindings: TouchBindings): TouchAction =>
+  deltaX < 0 ? bindings.swipeLeft : bindings.swipeRight;
+export const dragTurnsSlide = (deltaX: number, bindings: TouchBindings): boolean => {
+  const action = swipeAction(deltaX, bindings);
+  return action === "next" || action === "previous";
+};
+
 export const resolvePointerMove = (
   input: {
     deltaX: number;
@@ -89,9 +105,11 @@ export const resolvePointerMove = (
     committedHorizontal?: HorizontalDirection;
     committedVertical?: VerticalDirection;
     controlsWereVisible: boolean;
+    bindings?: TouchBindings;
   },
   thresholds: GestureThresholds = DEFAULT_GESTURE_THRESHOLDS,
 ): PointerMoveResolution => {
+  const bindings = input.bindings ?? DEFAULT_BINDINGS;
   const horizontalDistance = Math.abs(input.deltaX);
   const verticalDistance = Math.abs(input.deltaY);
 
@@ -118,6 +136,10 @@ export const resolvePointerMove = (
       return IDLE;
     }
 
+    const hint =
+      direction === "up" && input.controlsWereVisible
+        ? "hide"
+        : hintFor(direction === "down" ? bindings.swipeDown : bindings.swipeUp, input);
     const pullProgress = progressFromDistance(
       verticalDistance,
       thresholds.pullHintPx,
@@ -126,14 +148,14 @@ export const resolvePointerMove = (
     return {
       kind: "update",
       committedVertical: input.committedVertical ?? direction,
-      hint: direction === "down" ? "controls" : "remix",
+      hint,
       pullProgress,
       swipeProgress: 0,
       // A vertical release commits at swipeCommitPx (see resolvePointerUpAction),
       // so the armed cue/haptic must fire at that same distance — not at the
       // larger pullCommitPx the pull visual fills to, which left 48–72px pulls
       // committing while the indicator still read "un-armed".
-      armed: verticalDistance >= thresholds.swipeCommitPx,
+      armed: hint !== null && verticalDistance >= thresholds.swipeCommitPx,
     };
   }
 
@@ -149,6 +171,10 @@ export const resolvePointerMove = (
     }
 
     const committedHorizontal = input.committedHorizontal ?? direction;
+    const hint = hintFor(
+      committedHorizontal === "next" ? bindings.swipeLeft : bindings.swipeRight,
+      input,
+    );
     const swipeProgress = progressFromDistance(
       horizontalDistance,
       thresholds.swipeHintPx,
@@ -157,10 +183,10 @@ export const resolvePointerMove = (
     return {
       kind: "update",
       committedHorizontal,
-      hint: committedHorizontal,
+      hint,
       pullProgress: 0,
       swipeProgress,
-      armed: swipeProgress >= 1,
+      armed: hint !== null && swipeProgress >= 1,
     };
   }
 
@@ -173,7 +199,17 @@ export type GestureAction =
   | "show-controls"
   | "hide-controls"
   | "remix"
+  | "toggle-pause"
   | "none";
+
+const actionFor = (action: TouchAction, controlsWereVisible: boolean): GestureAction =>
+  action === "controls"
+    ? controlsWereVisible
+      ? "hide-controls"
+      : "show-controls"
+    : action === "pause"
+      ? "toggle-pause"
+      : action;
 
 // What the release handler should do, plus whether the synthetic click the
 // browser fires after a touch pointerup must be swallowed. The cancel branches
@@ -196,9 +232,12 @@ export const resolvePointerUpAction = (
       getBounds: () => { left: number; width: number };
       canGoPrevious: boolean;
     };
+    bindings?: TouchBindings;
   },
   thresholds: GestureThresholds = DEFAULT_GESTURE_THRESHOLDS,
 ): { action: GestureAction; suppressClick: boolean } => {
+  const bindings = input.bindings ?? DEFAULT_BINDINGS;
+  const bound = (action: TouchAction) => actionFor(action, input.controlsWereVisible);
   if (input.held) {
     return { action: "none", suppressClick: true };
   }
@@ -228,7 +267,8 @@ export const resolvePointerUpAction = (
       return { action: "none", suppressClick: false };
     }
     return {
-      action: input.committedHorizontal ?? finalDirection,
+      // A mouse drags the slides whatever the fingers do.
+      action: input.isTouchLike ? bound(swipeAction(input.deltaX, bindings)) : finalDirection,
       suppressClick: true,
     };
   }
@@ -242,16 +282,16 @@ export const resolvePointerUpAction = (
     const effective = input.committedVertical ?? finalDirection;
     if (effective === "down") {
       if (!input.controlsWereVisible) {
-        return { action: "show-controls", suppressClick: true };
+        return { action: bound(bindings.swipeDown), suppressClick: true };
       }
       return { action: "none", suppressClick: false };
     }
 
-    // Upward pull: hide visible controls, otherwise force a remix.
+    // Upward pull: hide visible controls, whatever else it is bound to.
     if (input.controlsWereVisible) {
       return { action: "hide-controls", suppressClick: true };
     }
-    return { action: "remix", suppressClick: true };
+    return { action: bound(bindings.swipeUp), suppressClick: true };
   }
 
   if (input.isTouchLike) {
@@ -259,13 +299,16 @@ export const resolvePointerUpAction = (
     // for any touch release that reached here so a jitter or cancelled gesture
     // can't fall through to the image's onClick and silently advance.
     if (horizontalDistance < TAP_MAX_DRIFT_PX && verticalDistance < TAP_MAX_DRIFT_PX) {
-      const tapAction = getSlideshowTouchTapAction({
-        clientX: input.tap.clientX,
-        bounds: input.tap.getBounds(),
-        canGoPrevious: input.tap.canGoPrevious,
-      });
+      const onLeft =
+        getSlideshowTouchTapAction({
+          clientX: input.tap.clientX,
+          bounds: input.tap.getBounds(),
+          canGoPrevious: true,
+        }) === "previous";
+      const tapped = onLeft ? bindings.tapLeft : bindings.tap;
       return {
-        action: tapAction === "previous" ? "previous" : "next",
+        // Nothing behind the first photograph: a tap goes on instead.
+        action: tapped === "previous" && !input.tap.canGoPrevious ? "next" : bound(tapped),
         suppressClick: true,
       };
     }

@@ -1,373 +1,555 @@
 /* Styles owned by SlideshowToolbar. Shared layout remains in slideshow.module.css. */
 
+/* A sheet of nothing over the photograph, holding what is on it: two pills in
+   the corners, the player along the bottom, and the settings at the side. Only
+   those take a press; between them the photograph is still the photograph. */
 .toolbar {
   --c-font: var(--c-on-dark);
-  --c-surface: var(--glass-surface-dark);
-  --c-surface-hover: var(--c-overlay-dark-hover);
+  --c-bg: var(--c-black);
+  --c-bg-contrast-light: color-mix(in oklab, var(--c-white) 72%, transparent);
+  --c-surface: color-mix(in oklab, var(--c-white) 10%, transparent);
+  --c-surface-hover: color-mix(in oklab, var(--c-white) 18%, transparent);
   --c-border: var(--c-border-on-dark);
-  --c-border-hover: color-mix(in oklch, var(--c-white) 55%, transparent);
-  --c-selected: color-mix(in oklch, var(--c-accent) 24%, var(--c-overlay-dark));
+  --c-border-hover: color-mix(in oklab, var(--c-white) 55%, transparent);
+  --c-selected: color-mix(in oklab, var(--c-accent) 24%, var(--c-overlay-dark));
   --c-selected-border: var(--c-accent);
+  --glass: color-mix(in oklab, var(--c-slideshow-panel-start) 82%, transparent);
+  --edge-start: calc(env(safe-area-inset-top, 0px) + var(--space-4));
+  --edge-end: calc(env(safe-area-inset-bottom, 0px) + var(--space-4));
+  --edge-left: calc(env(safe-area-inset-left, 0px) + var(--space-4));
+  --edge-right: calc(env(safe-area-inset-right, 0px) + var(--space-4));
   position: fixed;
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  padding-block-start: calc(env(safe-area-inset-top, 0) + var(--m-l));
-  padding-block-end: calc(env(safe-area-inset-bottom, 0) + var(--m-l));
-  padding-inline-start: calc(env(safe-area-inset-left, 0) + clamp(var(--m-l), 4dvw, var(--m-xl)));
-  padding-inline-end: calc(env(safe-area-inset-right, 0) + clamp(var(--m-l), 4dvw, var(--m-xl)));
-  inline-size: 100%;
-  max-block-size: 100dvh;
-  /* The slideshow toolbar is a multi-section overlay that needs to wrap onto
-     multiple rows — it does NOT share the always-single-line scroll behavior
-     of the global .topBar. Layout is defined inline here rather than borrowing
-     .topBar from common.module.css. */
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--m-m);
-  font-size: var(--fs-sm);
-  opacity: 0;
-  transform: translateY(calc(var(--size-18) * -1)) scale(0.985);
-  transform-origin: top center;
-  transition:
-    opacity var(--t-medium) var(--ease-out),
-    transform var(--t-deliberate) var(--ease-spring),
-    background-color var(--t-base) var(--ease-out),
-    box-shadow var(--t-base) var(--ease-out);
-  background-color: transparent;
+  inset: 0;
   z-index: var(--z-fullscreen-toolbar);
   isolation: isolate;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  will-change: opacity, transform;
-}
-
-/* The drawer floats straight over the photo, so its controls had nothing to read
-   against on a bright image. The scrim and the blur both live here rather than
-   on .toolbar because backdrop-filter does not follow a gradient: it applies at
-   full strength across the whole box and stops dead at the bottom edge, leaving
-   a hard line across the photo. Masking this layer fades the blur out with the
-   scrim, while the controls above stay crisp. Fixed dark glass, so the contents
-   stay on-dark in every theme. */
-.toolbar::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
+  color: var(--c-font);
+  font-size: var(--fs-sm);
+  opacity: 0;
   pointer-events: none;
-  background-image: linear-gradient(
-    to bottom,
-    color-mix(in oklch, var(--c-overlay-dark) 92%, transparent) 0%,
-    color-mix(in oklch, var(--c-overlay-dark) 78%, transparent) 55%,
-    transparent 100%
-  );
-  backdrop-filter: blur(var(--glass-blur-subtle));
-  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+  transition: opacity var(--t-medium) var(--ease-out);
 }
 
-/* Fine pointers dismiss the toolbar by leaving the top edge or the "Hide"
-   button, so the sticky close is touch-only (see the coarse-pointer rule). */
+.hideButton,
+.sessionActions,
+.dock,
+.timing,
+.note,
+.settings {
+  border: var(--line-hairline) solid var(--glass-border);
+  background: var(--glass);
+  box-shadow: 0 var(--size-8) var(--size-22) color-mix(in oklab, var(--c-black) 30%, transparent);
+  color: var(--c-white);
+  backdrop-filter: blur(var(--glass-blur-sheet));
+  pointer-events: var(--controls-press, none);
+}
 
-.toolbarCloseButton {
-  display: none;
+/* One press: no box of its own until it is on, or under a finger. */
+.press,
+.hideButton {
+  composes: base from "../ui/Control.module.css";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: var(--size-56);
+  padding: 0 var(--space-4);
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--c-white);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.press:hover:not(:disabled) {
+  background: var(--c-surface-hover);
+}
+
+.press[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--c-white) 92%, transparent);
+  color: var(--c-black);
+}
+
+.press[aria-expanded="true"] {
+  background: var(--c-surface-hover);
+}
+
+.press:focus-visible,
+.hideButton:focus-visible,
+.row:focus-visible {
+  outline: var(--line-strong) solid var(--c-white);
+  outline-offset: calc(var(--size-2) * -1);
+}
+
+.spoken {
+  position: absolute;
+  inline-size: var(--size-1);
+  block-size: var(--size-1);
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Corners */
+
+.sessionDock {
+  position: absolute;
+  inset: var(--edge-start) var(--session-inset-right, var(--edge-right)) auto var(--edge-left);
+  display: flex;
+  justify-content: space-between;
+  transform: translateY(calc(var(--size-28) * -1 * var(--controls-away, 1)));
+  transition: transform var(--t-deliberate) var(--ease-spring);
+}
+
+.hideButton {
+  border-color: var(--glass-border);
+  background: var(--glass);
   touch-action: none;
 }
 
-.sessionDock {
-  display: none;
+.hideButton:hover {
+  background: var(--c-slideshow-panel-end);
 }
 
-.brandLink {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m-m);
-  padding: var(--m-m) var(--m-l);
-  border-radius: calc(var(--m-s) * 1.5);
-  text-decoration: none;
-  background: linear-gradient(135deg, var(--c-slideshow-brand-start), var(--c-slideshow-brand-end));
-  color: var(--c-white);
-  box-shadow:
-    0 var(--size-12) var(--size-32) color-mix(in oklch, var(--c-black) 25%, transparent),
-    inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 12%, transparent);
-}
-
-.brandLogo {
+.hideProgress {
   display: grid;
   place-items: center;
-  inline-size: var(--size-48);
-  block-size: var(--size-48);
+  flex: none;
+  inline-size: var(--size-28);
+  block-size: var(--size-28);
+  font-size: var(--fs-s);
+}
+
+.hideProgress > * {
+  grid-area: 1 / 1;
+}
+
+.hideProgressRing {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-white) 14%, transparent);
+  background: conic-gradient(
+    var(--c-white) calc(var(--hide-progress, 1) * 1turn),
+    color-mix(in oklab, var(--c-white) 20%, transparent) 0
+  );
+  mask-image: radial-gradient(circle closest-side, transparent 80%, #000 83%);
+}
+
+.sessionActions {
+  display: flex;
+  border-radius: var(--radius-pill);
+}
+
+/* The player */
+
+.dockPlace {
+  position: absolute;
+  inset: auto var(--edge-right) var(--edge-end) var(--edge-left);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  container-type: inline-size;
+  transform: translateY(calc(var(--size-28) * var(--controls-away, 1)));
+  transition: transform var(--t-deliberate) var(--ease-spring);
+}
+
+.dock {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: min(100%, 65rem);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--size-44);
+}
+
+/* Its two halves take their places in the dock's own columns. */
+.playbackGroup {
+  display: contents;
+}
+
+.modes {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  justify-self: start;
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+}
+
+.modes > .press {
+  min-block-size: var(--size-48);
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.transport > .press {
+  position: relative;
+  inline-size: var(--size-56);
+  padding: 0;
   font-size: var(--fs-l);
 }
 
-.brandCopy {
+.transport > .pause {
+  inline-size: 4.5rem;
+  block-size: 4.5rem;
+}
+
+/* The icon says it is paused; a filled disc would hide the ring. */
+.transport > .pause[aria-pressed="true"] {
+  background: var(--c-surface-hover);
+  color: var(--c-white);
+}
+
+.advanceRing {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--c-accent);
+  stroke-width: 5;
+  stroke-dasharray: 1;
+  rotate: -90deg;
+}
+
+.advanceRing circle {
+  transition: stroke-dashoffset 1s linear;
+}
+
+.advanceRing .advanceTrack {
+  stroke: color-mix(in oklab, var(--c-white) 20%, transparent);
+  stroke-dasharray: none;
+}
+
+.timingToggle {
+  justify-self: end;
+  background: var(--c-surface);
+}
+
+.note {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+}
+
+.timing {
+  display: none;
+  justify-self: end;
+  padding: var(--space-2);
+  border-radius: var(--radius-sheet);
+}
+
+.timingOpen {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.timingNext {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.timings {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* The floor is on the digits, so a tick cannot resize the panel. 7ch covers the
+   longest reading ("24h 00m") in any theme's font. */
+.countdownTime {
+  display: inline-block;
+  min-inline-size: 7ch;
+  font-variant-numeric: tabular-nums;
+}
+
+/* By the room it has, which the settings take some of, not by the screen. */
+@container (max-width: 700px) {
+  .dock {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    inline-size: min(100%, 27rem);
+    padding: var(--space-3);
+    border-radius: var(--size-32);
+  }
+
+  .transport {
+    order: -1;
+    justify-content: space-between;
+    inline-size: 100%;
+  }
+
+  .modes {
+    justify-self: stretch;
+  }
+
+  .timingToggle {
+    justify-self: center;
+    min-block-size: var(--size-48);
+  }
+
+  .timing {
+    justify-self: center;
+  }
+}
+
+/* The settings */
+
+.settings {
+  position: absolute;
+  inset: var(--sheet-inset-top, var(--edge-start)) var(--edge-right) var(--edge-end) auto;
+  z-index: var(--z-float);
+  display: none;
+  align-content: start;
+  gap: var(--space-5);
+  inline-size: 23rem;
+  padding: 0 var(--space-4) var(--space-5);
+  border-radius: var(--size-28);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.settingsOpen {
+  display: grid;
+}
+
+/* The rows pass beneath it, so it is not to be seen through. */
+.settingsHead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--z-raised);
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.1;
+  align-items: center;
+  justify-content: space-between;
+  margin-inline: calc(var(--space-4) * -1);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+  background: var(--c-slideshow-panel-start);
 }
 
-.brandTitle {
-  font-size: var(--fs-sm);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.brandSubtitle {
+.settingsHead > .press {
+  inline-size: var(--size-56);
+  padding: 0;
   font-size: var(--fs-m);
-  font-weight: 600;
+}
+
+.settingsTitle {
+  margin: 0;
+  font-size: var(--fs-m);
+}
+
+.group {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+/* The filmstrip draws nothing until there is somewhere to go back to. */
+.group:not(:has(> .groupTitle + *)) {
+  display: none;
+}
+
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline: var(--space-1);
+  color: var(--c-bg-contrast-light);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: var(--lh-heading);
+}
+
+.aside {
+  margin: 0;
+  padding-inline: var(--space-1);
+  color: var(--c-bg-contrast-light);
+  font-size: var(--fs-s);
+}
+
+.rows {
+  display: grid;
+  border-radius: var(--radius-sheet);
+  background: var(--c-surface);
+  overflow: clip;
+}
+
+.row {
+  composes: base from "../ui/Control.module.css";
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-block-size: var(--size-48);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--c-white);
+  text-align: start;
+  cursor: pointer;
+}
+
+.row + .row {
+  border-block-start: var(--line-hairline) solid var(--c-surface);
+}
+
+.row:hover:not(:disabled) {
+  background: var(--c-surface);
+}
+
+.row:disabled {
+  cursor: not-allowed;
+}
+
+/* The whole row opens the menu, so the menu is laid over the row. */
+label.row {
+  position: relative;
+}
+
+.choice {
+  position: absolute;
+  inset: 0;
+  appearance: none;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--c-bg-contrast-light);
+  color-scheme: dark;
+  font: inherit;
+  text-align: end;
+  text-align-last: end;
+  cursor: pointer;
+}
+
+.choice:focus-visible {
+  outline: var(--line-strong) solid var(--c-white);
+  outline-offset: calc(var(--size-2) * -1);
+}
+
+.choice option {
+  background: var(--c-black);
+  color: var(--c-white);
+}
+
+.switch {
+  flex: none;
+  inline-size: var(--size-48);
+  block-size: var(--size-28);
+  padding: var(--size-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--c-white) 24%, transparent);
+  transition: background-color var(--t-base) var(--ease-out);
+}
+
+.switch::before {
+  content: "";
+  display: block;
+  block-size: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-pill);
+  background: var(--c-white);
+  transition: transform var(--t-base) var(--ease-out);
+}
+
+.row[aria-pressed="true"] .switch {
+  background: color-mix(in oklab, var(--c-accent) 72%, var(--c-black));
+}
+
+.row[aria-pressed="true"] .switch::before {
+  transform: translateX(calc(var(--size-48) - var(--size-28)));
+}
+
+/* Forced colours drop both fills, and with them which way it is thrown. */
+@media (forced-colors: active) {
+  .switch {
+    border: var(--line-hairline) solid ButtonText;
+  }
+
+  .switch::before {
+    background: ButtonText;
+  }
+}
+
+.action {
+  min-block-size: var(--tap-target);
+}
+
+.controlLogo {
+  display: inline-grid;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.controlMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.controlMeta > a,
+.controlMeta > div {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--tap-target);
 }
 
 .poolStats {
-  display: inline-flex;
+  display: flex;
   align-items: stretch;
-  gap: var(--m-s);
-  border: 0;
-  padding: calc(var(--m-s) * 0.75) var(--m-m);
-  border-radius: calc(var(--m-s) * 1.5);
-  background: var(--glass-bg);
-  color: color-mix(in oklch, var(--c-white) 78%, transparent);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-  cursor: pointer;
-  box-shadow:
-    0 var(--size-18) var(--size-40) color-mix(in oklch, var(--c-black) 25%, transparent),
-    inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 8%, transparent);
-  backdrop-filter: blur(var(--glass-blur-panel));
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
-/* The block is now a container: the stats are a link to the diagnostics report
-   and the refresh is its own control, so the hover/focus affordance belongs to
-   each target rather than to the surrounding panel. */
 .poolStatsLink {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--size-2);
+  display: grid;
+  gap: var(--space-1);
   min-block-size: var(--tap-target);
-  justify-content: center;
   color: inherit;
   text-decoration: none;
-  /* Figures line up column-wise, so the dates and counts in here do not jitter
-     as they change. What holds the *width* still is the floor on the counting
-     values themselves — see `.poolStatsSpan`. */
   font-variant-numeric: tabular-nums;
 }
 
 .poolStatsCheck {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
+  flex: none;
   inline-size: var(--tap-target);
-  border: solid var(--size-1) var(--glass-border);
-  border-radius: var(--m-s);
-  background: color-mix(in oklch, var(--c-white) 6%, transparent);
+  min-block-size: var(--tap-target);
+  border: var(--line-hairline) solid var(--glass-border);
+  border-radius: var(--radius-control);
+  background: transparent;
   color: inherit;
-  font: inherit;
   font-size: var(--fs-m);
+  cursor: pointer;
 }
 
-.poolStatsLink:hover,
+.poolStatsCheck:hover {
+  background: color-mix(in oklab, var(--c-white) 18%, transparent);
+}
+
+.poolStatsLink:hover .poolStatsCount {
+  text-decoration: underline;
+}
+
 .poolStatsLink:focus-visible,
-.poolStatsCheck:hover,
 .poolStatsCheck:focus-visible {
-  background: color-mix(in oklch, var(--c-white) 18%, transparent);
-  outline: var(--size-1) solid color-mix(in oklch, var(--c-white) 30%, transparent);
+  outline: var(--line-strong) solid var(--c-white);
+  outline-offset: var(--size-2);
 }
 
 .poolStatsCount {
   font-size: var(--fs-sm);
   font-weight: 600;
-  color: var(--c-white);
 }
 
 .poolStatsNewest {
+  color: color-mix(in oklab, var(--c-white) 72%, transparent);
   font-size: var(--fs-s);
-  color: color-mix(in oklch, var(--c-white) 60%, transparent);
-}
-
-/* The phone-only disclosure. Everywhere else the button does not exist and the
-   wrapper is transparent, so the groups inside lay out exactly as siblings of
-   the toolbar's own flex row. */
-.moreToggle {
-  display: none;
-}
-
-.moreSettings {
-  display: contents;
-}
-
-.playbackGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m-m);
-  padding: var(--m-s);
-  border-radius: calc(var(--m-s) * 1.5);
-  background: var(--glass-bg);
-  box-shadow:
-    0 var(--size-18) var(--size-40) color-mix(in oklch, var(--c-black) 25%, transparent),
-    inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 8%, transparent);
-  backdrop-filter: blur(var(--glass-blur-panel));
-}
-
-.playbackHeader {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m-s);
-  min-inline-size: var(--size-180);
-  padding: 0 var(--m-s);
-}
-
-.playbackLogo {
-  display: grid;
-  place-items: center;
-  inline-size: var(--size-36);
-  block-size: var(--size-36);
-  border-radius: var(--radius-pill);
-  background: var(--c-slideshow-playback-bg);
-  color: var(--c-slideshow-playback);
-}
-
-.playbackCopy {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  color: var(--c-white);
-  line-height: 1.1;
-}
-
-.playbackTitle {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-
-.playbackSubtitle {
-  font-size: var(--fs-s);
-  color: color-mix(in oklch, var(--c-white) 72%, transparent);
-}
-
-.playbackButtons {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--m-s);
-}
-
-/* Each cluster is an unbreakable unit, so the row can only wrap BETWEEN
-   clusters. On a wide toolbar the gap matches the parent's, which keeps the
-   single-row appearance identical to an unclustered row; the moment it has to
-   wrap — iPad landscape is 1180–1194px, well above the narrow breakpoint — it
-   breaks at a meaning boundary rather than mid-cluster. */
-.playbackCluster {
-  display: flex;
-  align-items: center;
-  gap: var(--m-s);
-  flex-wrap: nowrap;
-}
-
-.playbackDivider {
-  inline-size: var(--size-1);
-  block-size: var(--size-28);
-  flex: 0 0 var(--size-1);
-  margin: 0 calc(var(--m-s) * 0.75);
-  background: var(--glass-border);
-  border-radius: var(--size-1);
-}
-
-/* Modifier buttons live between mode toggles and one-shot actions. They are
-   independent booleans (composable with any mode and with each other) rather
-   than exclusive choices. A dashed border while inactive signals "this
-   combines with the mode" rather than "this replaces it"; once active they
-   use the same filled treatment as every other pressed control so the active
-   state reads identically across the toolbar. */
-
-.playbackModifier:not([aria-pressed="true"]) {
-  border-style: dashed;
-}
-
-.controlGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m-s);
-  padding: var(--m-s);
-  border-radius: calc(var(--m-s) * 1.5);
-  background: var(--glass-bg);
-  box-shadow:
-    0 var(--size-18) var(--size-40) color-mix(in oklch, var(--c-black) 25%, transparent),
-    inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 8%, transparent);
-  backdrop-filter: blur(var(--glass-blur-panel));
-}
-
-.controlHeader {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m-s);
-  /* A previous minimum width reserved excess space regardless of label
-     width, which left a large gap between the title and the first button. */
-  padding: 0 calc(var(--m-s) * 0.5);
-}
-
-.controlLogo {
-  display: grid;
-  place-items: center;
-  inline-size: var(--size-36);
-  block-size: var(--size-36);
-  border-radius: var(--radius-pill);
-  background: var(--c-slideshow-control-bg);
-  color: var(--c-slideshow-control);
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.controlCopy {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  color: var(--c-white);
-  line-height: 1.1;
-}
-
-.controlTitle {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-
-.controlButtons,
-/* The cadence countdown, which shares a row with a button it used to shove
-   sideways once a second. The width is pinned on the *digits* rather than on the
-   pill: a floor on the pill does nothing, since the emoji and the padding
-   already exceed any sensible one. `7ch` covers the longest the countdown ever
-   reads ("24h 00m", "10m 45s") and, being the advance of a figure in whatever
-   font the theme is using, it holds under the mono themes too. */
-.countdown {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m-xs);
-}
-
-.countdownTime {
-  min-inline-size: 7ch;
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-
-.controlMeta {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--m-s);
-}
-
-.playbackButtons :global(button),
-.controlButtons :global(button),
-.controlMeta :global(a),
-.controlMeta :global(button),
-.controlMeta :global(div) {
-  min-block-size: var(--size-44);
 }
 
 /* Topic seeding: a compact text field + submit, replaced by a dismissible chip
@@ -392,7 +574,7 @@
 }
 
 .topicForm .topicInput {
-  flex: 1 1 var(--size-180);
+  flex: 1 1 var(--size-120);
   min-inline-size: 0;
 }
 
@@ -409,12 +591,12 @@
   padding: var(--m-s) var(--m-m);
   border: solid var(--size-1) var(--glass-border);
   border-radius: var(--radius-control);
-  background: color-mix(in oklch, var(--c-black) 24%, transparent);
+  background: color-mix(in oklab, var(--c-black) 24%, transparent);
   color: var(--c-white);
 }
 
 .topicInput::placeholder {
-  color: color-mix(in oklch, var(--c-white) 52%, transparent);
+  color: color-mix(in oklab, var(--c-white) 52%, transparent);
 }
 
 .topicInput:focus-visible {
@@ -438,9 +620,9 @@
   align-items: center;
   gap: var(--m-s);
   min-block-size: var(--size-44);
-  padding: var(--m-s) var(--m-s) var(--m-s) var(--m-m);
+  padding-inline-start: var(--space-3);
   border-radius: var(--radius-pill);
-  background: var(--c-slideshow-active-bg, color-mix(in oklch, var(--c-white) 18%, transparent));
+  background: var(--c-slideshow-active-bg, color-mix(in oklab, var(--c-white) 18%, transparent));
   border: solid var(--size-1) var(--c-slideshow-active-border, var(--glass-border));
   color: var(--c-white);
 }
@@ -456,11 +638,11 @@
 .topicDismiss {
   display: grid;
   place-items: center;
-  inline-size: var(--size-28);
-  block-size: var(--size-28);
+  inline-size: var(--tap-target);
+  block-size: var(--tap-target);
   border: 0;
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-white) 16%, transparent);
+  background: color-mix(in oklab, var(--c-white) 16%, transparent);
   color: var(--c-white);
   font: inherit;
   cursor: pointer;
@@ -468,35 +650,20 @@
 
 .topicDismiss:hover,
 .topicDismiss:focus-visible {
-  background: color-mix(in oklch, var(--c-white) 30%, transparent);
+  background: color-mix(in oklab, var(--c-white) 30%, transparent);
   outline: none;
 }
 
 .topicError {
   font-size: var(--fs-s);
-  color: color-mix(in oklch, var(--c-white) 82%, transparent);
+  color: color-mix(in oklab, var(--c-white) 82%, transparent);
 }
 
-/* Clip volume. A native range input carries its own keyboard and screen-reader
-   behaviour, so the only work here is to sit it on the toolbar's dark glass and
-   keep the readout from moving. */
-.volumeControl {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m-s);
-  min-block-size: var(--size-44);
-  padding: 0 var(--m-s);
-  color: var(--c-white);
-  font-size: var(--fs-sm);
-}
-
-.volumeLabel {
-  color: color-mix(in oklch, var(--c-white) 72%, transparent);
-}
-
+/* A native range brings its own keyboard and screen-reader behaviour. */
 .volumeSlider {
-  inline-size: var(--size-180);
-  max-inline-size: 100%;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: var(--tap-target);
   margin: 0;
   accent-color: var(--c-accent);
   cursor: pointer;
@@ -507,318 +674,12 @@
   outline-offset: var(--size-2);
 }
 
-/* "100%" and "5%" are different widths; without a floor the row's end moves a
-   little on every step of the drag. */
+/* "100%" and "5%" are different widths; without a floor the slider's end moves
+   on every step of the drag. */
 .volumeValue {
   min-inline-size: 4ch;
   text-align: end;
   font-variant-numeric: tabular-nums;
-  color: color-mix(in oklch, var(--c-white) 82%, transparent);
-}
-
-.hideProgress {
-  display: inline-grid;
-  place-items: center;
-  inline-size: var(--size-28);
-  block-size: var(--size-28);
-  margin-inline-start: calc(var(--m-s) * 0.5);
-  opacity: 1;
-  transform: translateY(var(--size-0-5));
-}
-
-/* Pairs the Hide button with the auto-hide ring as a single visual unit. */
-
-.playbackHideGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--m-s) * 0.5);
-  margin-inline-start: auto;
-}
-
-.hideProgressRing {
-  inline-size: 100%;
-  block-size: 100%;
-  border-radius: var(--radius-pill);
-  background: conic-gradient(
-    var(--c-white) calc(var(--hide-progress, 1) * 1turn),
-    color-mix(in oklch, var(--c-white) 20%, transparent) 0
-  );
-  mask-image: radial-gradient(circle closest-side, transparent 72%, #000 75%);
-}
-
-@media (hover: none), (pointer: coarse) {
-  .toolbar {
-    pointer-events: auto;
-  }
-
-  .sessionDock {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: var(--z-float);
-    order: -1;
-    inline-size: min(100%, var(--content-width-medium));
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--m-s);
-    padding: var(--m-s);
-    border: solid var(--size-1) var(--glass-border);
-    border-radius: var(--m-l);
-    background: linear-gradient(
-      135deg,
-      var(--c-slideshow-panel-start),
-      var(--c-slideshow-panel-end)
-    );
-    backdrop-filter: blur(var(--glass-blur-sheet));
-    box-shadow:
-      0 var(--m-l) var(--m-xl) color-mix(in oklch, var(--c-black) 34%, transparent),
-      inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 10%, transparent);
-  }
-
-  /* Pinned session actions replace the buried Hide and Wake Lock controls on
-     coarse pointers. The Hide half remains the sheet grabber. */
-  .toolbarCloseButton {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--m-s);
-    min-block-size: var(--m-2xl);
-    padding: var(--m-s) var(--m-m);
-    border: 0;
-    border-radius: var(--radius-control);
-    background: color-mix(in oklch, var(--c-white) 8%, transparent);
-    color: var(--c-white);
-    font: inherit;
-    text-align: start;
-    cursor: grab;
-  }
-
-  .toolbarCloseGrip {
-    position: absolute;
-    inset-block-start: var(--m);
-    inset-inline-start: 50%;
-    inline-size: var(--m-l);
-    block-size: var(--size-2);
-    transform: translateX(-50%);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklch, var(--c-white) 38%, transparent);
-  }
-
-  .sessionAwakeButton {
-    display: flex;
-    align-items: center;
-    gap: var(--m-s);
-    min-block-size: var(--m-2xl);
-    padding: var(--m-s) var(--m-m);
-    border: solid var(--size-1) var(--c-slideshow-awake-border);
-    border-radius: var(--radius-control);
-    background: var(--c-slideshow-awake-bg);
-    color: var(--c-white);
-    font: inherit;
-    text-align: start;
-  }
-
-  .sessionAwakeButtonActive {
-    border-color: var(--c-slideshow-active-border);
-    background: var(--c-slideshow-active-bg);
-  }
-
-  .sessionAwakeButton:disabled {
-    opacity: 0.5;
-  }
-
-  .sessionActionIcon,
-  .sessionAwakeIndicator {
-    flex: 0 0 auto;
-    display: grid;
-    place-items: center;
-    inline-size: var(--m-l);
-    block-size: var(--m-l);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklch, var(--c-white) 10%, transparent);
-  }
-
-  .sessionAwakeIndicator {
-    inline-size: var(--m-m);
-    block-size: var(--m-m);
-    background: var(--c-slideshow-awake);
-    box-shadow: 0 0 var(--m-m) var(--c-slideshow-awake-glow);
-  }
-
-  .sessionAwakeButtonActive .sessionAwakeIndicator {
-    background: var(--c-slideshow-active);
-    box-shadow: 0 0 var(--m-m) var(--c-slideshow-active-glow);
-  }
-
-  .sessionActionCopy {
-    min-inline-size: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--m);
-    line-height: 1.05;
-  }
-
-  .sessionActionCopy strong {
-    font-size: var(--fs-sm);
-    font-weight: 650;
-  }
-
-  .sessionActionCopy span {
-    color: color-mix(in oklch, var(--c-white) 62%, transparent);
-    font-size: var(--fs-s);
-  }
-
-  .sessionProgress {
-    flex: 0 0 auto;
-    display: grid;
-    place-items: center;
-    inline-size: var(--size-32);
-    block-size: var(--size-32);
-    margin-inline-start: auto;
-  }
-
-  .toolbarCloseButton:active {
-    background: var(--glass-bg);
-    cursor: grabbing;
-  }
-
-  .toolbarCloseButton:focus-visible {
-    outline: solid var(--size-2) var(--c-font);
-    outline-offset: var(--size-2);
-  }
-
-  .sessionAwakeButton:focus-visible {
-    outline: solid var(--size-2) var(--c-white);
-    outline-offset: var(--size-2);
-  }
-
-  .secondarySessionControl {
-    display: none;
-  }
-}
-
-@media (max-width: 1024px) {
-  .toolbar {
-    padding: calc(env(safe-area-inset-top, 0) + var(--m-l)) var(--m-l)
-      calc(env(safe-area-inset-bottom, 0) + var(--m-l))
-      calc(env(safe-area-inset-left, 0) + var(--m-l));
-  }
-
-  .brandLink,
-  .playbackGroup,
-  .controlGroup {
-    inline-size: min(100%, var(--content-width-medium));
-  }
-
-  .playbackGroup,
-  .controlGroup {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  /* Put each group's title BESIDE its controls rather than above them. Six
-     groups × a full title row is ~210px of a tablet sheet and ~16% of a phone's,
-     spent on six words. The narrow column keeps the icon and title legible; the
-     playback subtitle drops here because it restates the pressed buttons
-     directly beneath it. */
-  .playbackGroup,
-  .controlGroup {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
-    column-gap: var(--m-s);
-    row-gap: var(--m-s);
-  }
-
-  .playbackHeader,
-  .controlHeader {
-    inline-size: auto;
-    min-inline-size: 0;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--size-2);
-    padding: 0;
-  }
-
-  .playbackCopy,
-  .controlCopy {
-    align-items: center;
-    text-align: center;
-  }
-
-  .playbackSubtitle {
-    display: none;
-  }
-
-  .playbackButtons,
-  .controlButtons,
-  .controlMeta {
-    inline-size: 100%;
-  }
-
-  /* The home banner and the stats are both compact blocks; side by side they
-     cost one row instead of two. */
-  .brandLink,
-  .poolStats {
-    inline-size: auto;
-    flex: 1 1 auto;
-  }
-
-  /* Nine playback controls cannot fit one tablet-width row, and left to
-     flex-wrap they break mid-cluster — a lone "Next" under the modifiers, with
-     the dividers stranded at line ends. Stack the three clusters instead, each
-     an equal-width row of its own members, so the wrap lands where the meaning
-     already divides. */
-  .playbackButtons {
-    flex-direction: column;
-    align-items: stretch;
-    flex-wrap: nowrap;
-  }
-
-  .playbackCluster {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: var(--m-s);
-  }
-
-  .playbackCluster :global(button) {
-    inline-size: 100%;
-  }
-
-  .playbackDivider {
-    display: none;
-  }
-}
-
-/* Phones only. Twenty-five controls at a 44px tap target is ~1100px of sheet
-   against an 844px viewport, so the four groups a running frame rarely needs
-   collapse behind one control; what remains — session, pool, playback, timing
-   — fits a single screen. */
-@media (max-width: 599px) {
-  .moreToggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--m-s);
-    inline-size: min(100%, var(--content-width-medium));
-    min-block-size: var(--tap-target);
-    padding: var(--m-s) var(--m-m);
-    border: solid var(--size-1) var(--glass-border);
-    border-radius: var(--radius-control);
-    background: var(--glass-bg);
-    color: var(--c-white);
-    font: inherit;
-    font-size: var(--fs-sm);
-    backdrop-filter: blur(var(--glass-blur-panel));
-  }
-
-  .moreSettings {
-    display: none;
-  }
-
-  .moreSettingsOpen {
-    display: contents;
-  }
 }
 
 /* A span of time that keeps counting: "8 sec", "45 sec", "2 min", "3 days".
@@ -829,4 +690,42 @@
   display: inline-block;
   min-inline-size: 7ch;
   font-variant-numeric: tabular-nums;
+}
+
+/* A phone: the words give way to their icons, and the settings come up over the
+   player from below. */
+@media (max-width: 719px) {
+  .label {
+    position: absolute;
+    inline-size: var(--size-1);
+    block-size: var(--size-1);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .hideButton,
+  .sessionActions > .press {
+    inline-size: var(--size-56);
+    padding: 0;
+    font-size: var(--fs-m);
+  }
+
+  .settings {
+    inset: 30dvh 0 0;
+    inline-size: auto;
+    padding-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--space-5));
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+}
+
+/* The sheet lies over the corner it was opened from. */
+@media (min-width: 720px) {
+  .toolbar[data-settings-open="true"] .dockPlace {
+    inset-inline-end: calc(var(--edge-right) + 23rem + var(--space-4));
+  }
+
+  .toolbar[data-settings-open="true"] .sessionActions {
+    visibility: hidden;
+  }
 }

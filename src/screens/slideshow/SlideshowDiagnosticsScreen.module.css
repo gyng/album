@@ -36,7 +36,7 @@
   padding-inline: var(--m-m);
   border: solid var(--line-hairline) var(--c-border);
   border-radius: var(--radius-control);
-  color: inherit;
+  color: var(--control-ink, inherit);
   font-size: var(--fs-sm);
   text-decoration: none;
 }
@@ -68,7 +68,7 @@
 }
 
 .row dt {
-  color: color-mix(in oklch, var(--c-font) 75%, transparent);
+  color: var(--c-bg-contrast-light);
 }
 
 .row dd {
@@ -98,7 +98,7 @@
 }
 
 .hint {
-  color: color-mix(in oklch, var(--c-font) 75%, transparent);
+  color: var(--c-bg-contrast-light);
   font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
 }
@@ -135,7 +135,7 @@
 }
 
 .eventTime {
-  color: color-mix(in oklch, var(--c-font) 75%, transparent);
+  color: var(--c-bg-contrast-light);
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

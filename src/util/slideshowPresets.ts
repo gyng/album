@@ -1,4 +1,4 @@
-import type { DetailsAlignment, SlideshowMode } from "./slideshowUrl";
+import type { SlideshowMode } from "./slideshowUrl";
 
 const STORAGE_KEY = "slideshow-presets-v1";
 export type Preset = { name: string; search: string };
@@ -8,12 +8,8 @@ type Settings = {
   topic?: string;
   delay: number;
   shuffle: number;
-  align: DetailsAlignment;
   volume: number;
-  clock: boolean;
-  details: boolean;
   cover: boolean;
-  map: boolean;
   time: boolean;
   remix: boolean;
   align_cadence: boolean;
@@ -23,7 +19,7 @@ type Settings = {
   anniversary: boolean;
 };
 
-export function presetQuery(settings: Settings) {
+export function presetQuery(settings: Settings & Record<string, string | number | boolean>) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(settings)) {
     if (key === "anniversary" && !value) continue;

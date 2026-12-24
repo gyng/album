@@ -214,60 +214,11 @@ video.image {
   min-block-size: 0;
 }
 
-/* Fixed-position grid spanning the full viewport width. Three rows:
-     map     (with mix-blend-mode in its own context)
-     descN   (1, 2 or 3 columns per data-count)
-     clock   (contains badge + time/date)
-   data-count drives both the column template and the named areas.
-
-   All horizontal placement (centre / left / right) is done with grid
-   alignment (justify-items, justify-self) — no transforms, no manual
-   left/right, no hardcoded centring offsets. */
-
-/* Subtle bottom scrim so white captions stay legible over predominantly
-   bright photos (e.g. a near-white bokeh frame). Pinned to the viewport
-   bottom rather than the stack's own box, since the stack's height varies
-   with content (and is full-height in 4-up). Sits within the stack's
-   stacking context (z-index 200), so it darkens the photo beneath the
-   captions without ever covering them. */
-
-/* 4-up: the photo grid above is 2 columns × 2 rows (each photo fills a
-   viewport quadrant). Unlike 1/2/3-up — where the photos are a single row and
-   a bottom strip naturally sits under every column — here the top two photos
-   occupy the top half, so a bottom strip would pile all four labels at the
-   bottom (top-pane captions ending up in the bottom pane). Span the FULL
-   height instead and pin each description row to the bottom of its photo row:
-   desc0/desc1 to the bottom of the top photos, desc2/desc3 to the bottom of
-   the bottom photos. The two 1fr rows mirror the 50/50 photo split; map +
-   clock chrome sit in auto rows at the very bottom. align-items:end (set on
-   the container) pins each cell to the bottom of its row. */
-
-/* The slide chrome (map + clock + remix badge) is slide-level, not per-pane.
-   In the single-row layouts it stacks above/below the descriptions, but for
-   4-up it would otherwise claim grid rows (the map reserves height even when
-   toggled off), pulling the bottom captions up off the bottom photo row. Lift
-   it out of the grid flow and pin it to the bottom centre instead — the
-   per-column descriptions (offset to each half) clear the centred badge. */
-
-/* Single-image detailsAlignment toggle — slides every grid item to the
-   start or end of its (single) column. No transforms involved: pure
-   grid alignment via justify-items on the container. Multi-photo remix
-   ignores data-align because per-column centring already gives each
-   description its own column. */
-
-/* No inner flex layout here — the grid cell already fixes width, and a
-   plain block context lets `.detailsRow { margin: ... auto }` and
-   `text-align: center` (inherited) do the horizontal centring. */
-
-/* mix-blend-mode requires its own stacking context to blend with the
-   layers below — without `isolation: isolate` the blend either has no
-   effect or bleeds beyond the intended subject. */
-
-/* The remix strategy badge inside .slideClock sits directly below the
-   description row above it; the default .detailsRow vertical margin
-   (var(--m-s) top + bottom) opens a gap that breaks the visual line-
-   height rhythm with the description rows. Tighten the top margin so
-   the badge feels like a continuation of the description block. */
+/* Nothing here scrolls, so the site's reserved scrollbar gutter would only
+   leave a page-coloured strip beside the photograph. */
+:global(html):has(.container) {
+  scrollbar-gutter: auto;
+}
 
 .container {
   isolation: isolate;
@@ -278,15 +229,13 @@ video.image {
      token via color-mix so they stay in lockstep rather than drifting as
      hand-rolled hsl() literals. --glass-border matches the on-dark border. */
   --glass-bg: var(--glass-surface-dark);
-  --glass-bg-soft: color-mix(in oklch, var(--c-overlay-dark) 69%, transparent);
-  --glass-bg-strong: color-mix(in oklch, var(--c-overlay-dark) 80%, var(--c-black) 20%);
+  --glass-bg-soft: color-mix(in oklab, var(--c-overlay-dark) 69%, transparent);
+  --glass-bg-strong: color-mix(in oklab, var(--c-overlay-dark) 80%, var(--c-black) 20%);
   --glass-border: var(--glass-border-dark);
   /* One shared cross-fade duration for every layer in the stack (.image and
      .remixGrid) so an image↔grid advance fades at a single constant rate. */
   --fade-duration: var(--t-medium);
   --drag-settle-duration: calc(var(--t-medium) + var(--t-fast));
-  --touch-toolbar-show-preview-progress: 0;
-  --touch-toolbar-hide-preview-progress: 0;
   position: fixed;
   inset: 0;
   inline-size: 100dvw;
@@ -340,28 +289,38 @@ video.image {
   color: var(--c-accent);
 }
 
+/* Every passing message is the same thing: dark glass, whatever the theme. */
+.errorToast,
+.toolbarHint,
+.touchAffordanceLabel,
+.touchHoldPillLabel,
+.wakeLockNudge {
+  padding: var(--space-2) var(--space-4);
+  border: var(--line-hairline) solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg);
+  color: var(--c-white);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-label);
+  backdrop-filter: blur(var(--glass-blur-control));
+  box-shadow: 0 var(--size-8) var(--size-22) color-mix(in oklab, var(--c-black) 28%, transparent);
+}
+
 /* Transient error surfaced while a slide is on screen (fullscreen/clipboard/
    pool failures). Dark glass so it reads over any photo; above the toolbar and
    fullscreen-exit chrome. Self-dismisses after a few seconds; also dismissible.
    The slideshow chrome is always dark, so on-dark text is intentional here. */
 .errorToast {
   position: fixed;
-  inset-block-start: calc(env(safe-area-inset-top, 0) + var(--m-l));
+  inset-block-start: calc(env(safe-area-inset-top, 0) + var(--space-3));
   inset-inline-start: 50%;
   transform: translateX(-50%);
   z-index: var(--z-fullscreen-toast);
   display: flex;
   align-items: center;
-  gap: var(--m-s);
+  gap: var(--space-2);
+  inline-size: max-content;
   max-inline-size: min(90dvw, var(--overlay-width-wide));
-  padding: var(--m-s) var(--m-m);
-  border-radius: var(--m-s);
-  background-color: var(--c-overlay-dark);
-  border: var(--size-1) solid var(--c-border-on-dark);
-  color: var(--c-white);
-  font-size: var(--fs-sm);
-  backdrop-filter: blur(var(--glass-blur-control));
-  box-shadow: 0 var(--size-8) var(--size-22) color-mix(in oklch, var(--c-black) 28%, transparent);
 }
 
 .errorToastMessage {
@@ -398,47 +357,79 @@ video.image {
   z-index: var(--z-fullscreen);
 }
 
+/* The player lives along this edge, so reaching for it brings it up. */
+.toolbarTrigger[data-edge="bottom"] {
+  inset-block: auto 0;
+  block-size: var(--size-96);
+}
+
 .container[data-controls-visible="true"] .toolbarTrigger {
   pointer-events: none;
 }
 
 .toolbarHint {
   position: fixed;
-  inset-block-start: calc(env(safe-area-inset-top, 0) + var(--m-m));
+  inset-block-start: calc(env(safe-area-inset-top, 0) + var(--space-3));
   inset-inline-start: 50%;
   transform: translateX(-50%);
-  padding: calc(var(--m-s) * 0.75) var(--m-l);
-  border-radius: var(--radius-pill);
-  background: var(--glass-bg-soft);
-  color: color-mix(in oklch, var(--c-white) 82%, transparent);
-  font-size: var(--fs-s);
-  letter-spacing: 0.03em;
-  backdrop-filter: blur(var(--glass-blur-control));
-  box-shadow:
-    0 var(--size-8) var(--size-22) color-mix(in oklch, var(--c-black) 18%, transparent),
-    inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 8%, transparent);
+  white-space: nowrap;
   pointer-events: none;
   z-index: var(--z-fullscreen-underlay);
-  animation: toolbarHintLifecycle var(--t-hint) var(--ease-out) forwards;
+  /* Two, so that with motion reduced it still waits before it goes. */
+  animation:
+    toolbarHintIn var(--t-medium) var(--ease-out) both,
+    toolbarHintOut var(--t-medium) var(--t-hint) var(--ease-out) forwards;
 }
 
+/* The controls come in from their own edges by however much of the way there a
+   pull has brought them. */
 .container[data-controls-visible="true"] .toolbar {
-  opacity: calc(1 - var(--touch-toolbar-hide-preview-progress));
-  transform: translateY(calc(var(--size-28) * -1 * var(--touch-toolbar-hide-preview-progress)))
-    scale(calc(1 - (0.025 * var(--touch-toolbar-hide-preview-progress))));
+  --controls-press: auto;
+  --controls-away: var(--touch-toolbar-hide-preview-progress);
+  opacity: calc(1 - var(--controls-away));
 }
 
 .container[data-controls-visible="false"] .toolbar {
-  opacity: var(--touch-toolbar-show-preview-progress);
-  transform: translateY(
-      calc(var(--size-28) * -1 * (1 - var(--touch-toolbar-show-preview-progress)))
-    )
-    scale(calc(0.975 + (0.025 * var(--touch-toolbar-show-preview-progress))));
-  pointer-events: none;
+  --controls-away: calc(1 - var(--touch-toolbar-show-preview-progress));
+  opacity: calc(1 - var(--controls-away));
 }
 
+/* "Exit full" has the corner. */
 .container[data-fullscreen-active="true"] .toolbar {
-  padding-inline-end: calc(env(safe-area-inset-right, 0) + var(--m-2xl) + var(--m-l));
+  --session-inset-right: calc(env(safe-area-inset-right, 0px) + var(--m-2xl) + var(--space-8));
+  --sheet-inset-top: calc(env(safe-area-inset-top, 0px) + var(--m-2xl));
+}
+
+/* The caption, map and clock stand on the player while it is up. */
+.container[data-controls-visible="true"] {
+  --bottom-bar-inset: calc(env(safe-area-inset-bottom, 0px) + 7.5rem);
+  --top-bar-inset: calc(env(safe-area-inset-top, 0px) + 5.5rem);
+}
+
+@media (max-width: 731px) {
+  .container[data-controls-visible="true"] {
+    --bottom-bar-inset: calc(env(safe-area-inset-bottom, 0px) + 15.5rem);
+  }
+}
+
+/* Beside the settings rather than under them. */
+@media (min-width: 720px) {
+  .container[data-controls-visible="true"]:has([data-settings-open="true"]) {
+    --bottom-bar-inset-end: calc(env(safe-area-inset-right, 0px) + 23rem + var(--space-8));
+  }
+}
+
+/* A phone on its side has no room for them as well. */
+@media (max-height: 500px) {
+  .container[data-controls-visible="true"]:has([data-settings-open="true"]) .bottomBarStack {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 720px) and (max-width: 1115px) {
+  .container[data-controls-visible="true"]:has([data-settings-open="true"]) {
+    --bottom-bar-inset: calc(env(safe-area-inset-bottom, 0px) + 15.5rem);
+  }
 }
 
 .fullscreenExitButton {
@@ -451,13 +442,13 @@ video.image {
   border: var(--size-1) solid var(--glass-border);
   border-radius: var(--radius-pill);
   background: var(--glass-bg-soft);
-  color: color-mix(in oklch, var(--c-white) 92%, transparent);
+  color: color-mix(in oklab, var(--c-white) 92%, transparent);
   font-size: var(--fs-s);
   font-weight: 600;
   line-height: 1;
   box-shadow:
-    0 var(--m-s) var(--m-l) color-mix(in oklch, var(--c-black) 32%, transparent),
-    inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 10%, transparent);
+    0 var(--m-s) var(--m-l) color-mix(in oklab, var(--c-black) 32%, transparent),
+    inset 0 var(--size-1) 0 color-mix(in oklab, var(--c-white) 10%, transparent);
   backdrop-filter: blur(var(--glass-blur-panel));
 }
 
@@ -477,14 +468,13 @@ video.image {
   inset: 0;
   z-index: var(--z-details);
   pointer-events: none;
-  color: color-mix(in oklch, var(--c-white) 72%, transparent);
+  color: color-mix(in oklab, var(--c-white) 72%, transparent);
 }
 
 /* Moving a full-screen photograph beneath live glass costs compositor time,
    even when its controls are fading. Keep the surfaces and gesture cues, but
    leave backdrop sampling out of the horizontal finger-follow path. */
 .container[data-dragging="true"] .toolbar,
-.container[data-dragging="true"] .toolbar::before,
 .container[data-dragging="true"] .toolbar *,
 .container[data-dragging="true"] .touchAffordances * {
   backdrop-filter: none;
@@ -514,30 +504,19 @@ video.image {
   inline-size: var(--m-xl);
   block-size: var(--m-xl);
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-overlay-dark) 58%, transparent);
-  color: color-mix(in oklch, var(--c-white) 92%, transparent);
+  background: color-mix(in oklab, var(--c-overlay-dark) 58%, transparent);
+  color: color-mix(in oklab, var(--c-white) 92%, transparent);
   backdrop-filter: blur(var(--glass-blur-control));
   scale: calc(1 + var(--touch-pull-progress, 0) * 0.1);
   box-shadow: 0 0 0 calc(var(--touch-pull-progress, 0) * var(--size-1-5))
-    color-mix(in oklch, var(--c-white) 50%, transparent);
+    color-mix(in oklab, var(--c-white) 50%, transparent);
   transition:
     background-color var(--t-theme) var(--touch-juice-ease),
     color var(--t-theme) var(--touch-juice-ease);
 }
 
 .touchAffordanceLabel {
-  padding: calc(var(--m-s) * 0.65) var(--m-l);
-  border-radius: var(--radius-pill);
-  border: var(--size-1) solid color-mix(in oklch, var(--c-white) 21%, transparent);
-  background: color-mix(in oklch, var(--c-bg) 97%, var(--c-bg-contrast-dark));
-  color: var(--c-bg-contrast-light);
-  font-size: var(--fs-s);
-  letter-spacing: 0.02em;
   white-space: nowrap;
-  box-shadow:
-    0 var(--size-8) var(--size-20) color-mix(in oklch, var(--c-black) 22%, transparent),
-    inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 8%, transparent);
-  backdrop-filter: blur(var(--glass-blur-control));
 }
 
 .touchPullChevron svg,
@@ -567,19 +546,8 @@ video.image {
 .touchHoldPillLabel {
   display: inline-flex;
   align-items: center;
-  gap: var(--m-s);
-  padding: calc(var(--m-s) * 0.65) var(--m-l);
-  border-radius: var(--radius-pill);
-  border: var(--size-1) solid color-mix(in oklch, var(--c-white) 21%, transparent);
-  background: color-mix(in oklch, var(--c-bg) 97%, var(--c-bg-contrast-dark));
-  color: var(--c-bg-contrast-light);
-  font-size: var(--fs-s);
-  letter-spacing: 0.02em;
+  gap: var(--space-2);
   white-space: nowrap;
-  box-shadow:
-    0 var(--size-8) var(--size-20) color-mix(in oklch, var(--c-black) 22%, transparent),
-    inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 8%, transparent);
-  backdrop-filter: blur(var(--glass-blur-control));
 }
 
 .touchHoldPillLabel svg {
@@ -595,8 +563,8 @@ video.image {
   inline-size: var(--m-2xl);
   block-size: var(--m-2xl);
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-overlay-dark) 39%, transparent);
-  color: color-mix(in oklch, var(--c-white) 58%, transparent);
+  background: color-mix(in oklab, var(--c-overlay-dark) 39%, transparent);
+  color: color-mix(in oklab, var(--c-white) 58%, transparent);
   opacity: 0;
   transform: translateY(-50%);
   transition:
@@ -626,9 +594,9 @@ video.image {
 .touchAffordances[data-touch-hint="next"] .touchSideAffordanceRight {
   opacity: calc(0.82 + (var(--touch-swipe-progress, 0) * 0.18));
   background: var(--glass-bg-soft);
-  color: color-mix(in oklch, var(--c-white) 95%, transparent);
+  color: color-mix(in oklab, var(--c-white) 95%, transparent);
   box-shadow: 0 0 0 calc(var(--touch-swipe-progress, 0) * var(--size-1-5))
-    color-mix(in oklch, var(--c-white) 55%, transparent);
+    color-mix(in oklab, var(--c-white) 55%, transparent);
 }
 
 .touchAffordances[data-touch-hint="previous"] .touchSideAffordanceLeft {
@@ -641,7 +609,8 @@ video.image {
     scale(calc(1 + var(--touch-swipe-progress, 0) * 0.18));
 }
 
-.touchAffordances[data-touch-hint="remix"] .touchBottomAffordance {
+.touchAffordances:is([data-touch-hint="remix"], [data-touch-hint="pause"], [data-touch-hint="hide"])
+  .touchBottomAffordance {
   opacity: calc(0.62 + (var(--touch-pull-progress) * 0.38));
 }
 
@@ -650,11 +619,11 @@ video.image {
    feel "I'm past commit" rather than reading it off a continuous curve. */
 .touchAffordances[data-touch-armed="true"][data-touch-hint="previous"] .touchSideAffordanceLeft,
 .touchAffordances[data-touch-armed="true"][data-touch-hint="next"] .touchSideAffordanceRight {
-  background: color-mix(in oklch, var(--c-white) 96%, transparent);
-  color: color-mix(in oklch, var(--c-white) 6%, var(--c-black));
+  background: color-mix(in oklab, var(--c-white) 96%, transparent);
+  color: color-mix(in oklab, var(--c-white) 6%, var(--c-black));
   box-shadow:
-    0 0 0 var(--size-3) color-mix(in oklch, var(--c-white) 75%, transparent),
-    0 0 0 var(--size-5) color-mix(in oklch, var(--c-black) 35%, transparent);
+    0 0 0 var(--size-3) color-mix(in oklab, var(--c-white) 75%, transparent),
+    0 0 0 var(--size-5) color-mix(in oklab, var(--c-black) 35%, transparent);
 }
 
 /* While a touch is active but no direction is committed yet, the side
@@ -664,75 +633,33 @@ video.image {
    the peek selector outranks the controls-visible hide rule above and the
    chevrons would flash whenever the user touched the image with the toolbar
    open. */
-.touchAffordances[data-touch-active="true"][data-touch-hint="idle"][data-controls-visible="false"]
+.touchAffordances[data-touch-active="true"][data-touch-hint="idle"][data-controls-visible="false"][data-tap-turns="true"]
   .touchSideAffordanceLeft,
-.touchAffordances[data-touch-active="true"][data-touch-hint="idle"][data-controls-visible="false"]
+.touchAffordances[data-touch-active="true"][data-touch-hint="idle"][data-controls-visible="false"][data-tap-turns="true"]
   .touchSideAffordanceRight {
   opacity: 0.32;
 }
 
-.touchAffordances[data-touch-armed="true"][data-touch-hint="remix"] .touchPullChevron {
-  background: color-mix(in oklch, var(--c-white) 96%, transparent);
-  color: color-mix(in oklch, var(--c-white) 6%, var(--c-black));
+.touchAffordances[data-touch-armed="true"] .touchPullChevron {
+  background: color-mix(in oklab, var(--c-white) 96%, transparent);
+  color: color-mix(in oklab, var(--c-white) 6%, var(--c-black));
   box-shadow:
-    0 0 0 var(--size-3) color-mix(in oklch, var(--c-white) 75%, transparent),
-    0 0 0 var(--size-5) color-mix(in oklch, var(--c-black) 35%, transparent);
+    0 0 0 var(--size-3) color-mix(in oklab, var(--c-white) 75%, transparent),
+    0 0 0 var(--size-5) color-mix(in oklab, var(--c-black) 35%, transparent);
 }
 
-.touchAffordances[data-touch-armed="true"][data-touch-hint="remix"] .touchAffordanceLabel {
-  border-color: color-mix(in oklch, var(--c-white) 95%, transparent);
+.touchAffordances[data-touch-armed="true"] .touchAffordanceLabel {
+  border-color: color-mix(in oklab, var(--c-white) 95%, transparent);
   box-shadow:
-    0 var(--size-8) var(--size-20) color-mix(in oklch, var(--c-black) 30%, transparent),
-    0 0 0 var(--size-2) color-mix(in oklch, var(--c-white) 45%, transparent);
+    0 var(--size-8) var(--size-20) color-mix(in oklab, var(--c-black) 30%, transparent),
+    0 0 0 var(--size-2) color-mix(in oklab, var(--c-white) 45%, transparent);
 }
-
-.controlSubtitle {
-  font-size: var(--fs-s);
-  color: color-mix(in oklch, var(--c-white) 72%, transparent);
-}
-
-/* Pairs the Hide button with the auto-hide ring as a single visual unit. */
 
 @media (hover: none), (pointer: coarse) {
   .toolbarTrigger {
     display: none;
   }
-
-  .toolbarHint {
-    display: none;
-  }
-
-  /* Pinned session actions replace the buried Hide and Wake Lock controls on
-     coarse pointers. The Hide half remains the sheet grabber. */
-
-  .container[data-controls-visible="false"] .toolbar {
-    opacity: var(--touch-toolbar-show-preview-progress);
-    transform: translateY(
-        calc(var(--size-28) * -1 * (1 - var(--touch-toolbar-show-preview-progress)))
-      )
-      scale(calc(0.975 + (0.025 * var(--touch-toolbar-show-preview-progress))));
-    pointer-events: none;
-  }
-
-  .container[data-controls-visible="true"] .toolbar {
-    opacity: calc(1 - var(--touch-toolbar-hide-preview-progress));
-    transform: translateY(calc(var(--size-28) * -1 * var(--touch-toolbar-hide-preview-progress)))
-      scale(calc(1 - (0.025 * var(--touch-toolbar-hide-preview-progress))));
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklch, var(--c-black) 68%, transparent),
-      color-mix(in oklch, var(--c-black) 34%, transparent) 38%,
-      transparent 72%
-    );
-  }
 }
-
-/* Deliberate one-off breakpoint (not part of the standard 720/900/480/400
-   set): the toolbar is a wide multi-section overlay — brand + playback +
-   control groups laid out in a row — that needs to stack into a single column
-   well before the 720px mobile breakpoint, otherwise the groups overflow on
-   tablets and small laptops. 1024px is where the three groups stop fitting
-   side by side. */
 
 /* Fade the clock/details panel during an active touch gesture so it
    doesn't visually clash with the centred touch affordances. */
@@ -756,19 +683,9 @@ video.image {
 /* Persistent bottom nudge shown on coarse-pointer devices until a wake lock is acquired */
 .wakeLockNudge {
   position: fixed;
-  inset-block-end: calc(env(safe-area-inset-bottom, 0) + var(--m-m));
+  inset-block-end: calc(env(safe-area-inset-bottom, 0) + var(--space-3));
   inset-inline-start: 50%;
   transform: translateX(-50%);
-  padding: calc(var(--m-s) * 0.75) var(--m-l);
-  border-radius: var(--radius-pill);
-  background: var(--glass-bg-soft);
-  color: color-mix(in oklch, var(--c-white) 82%, transparent);
-  font-size: var(--fs-s);
-  letter-spacing: 0.03em;
-  backdrop-filter: blur(var(--glass-blur-control));
-  box-shadow:
-    0 var(--size-8) var(--size-22) color-mix(in oklch, var(--c-black) 18%, transparent),
-    inset 0 var(--size-1) 0 color-mix(in oklch, var(--c-white) 8%, transparent);
   pointer-events: none;
   white-space: nowrap;
   z-index: var(--z-fullscreen-underlay);
@@ -786,26 +703,16 @@ video.image {
   }
 }
 
-@keyframes toolbarHintLifecycle {
-  0% {
+@keyframes toolbarHintIn {
+  from {
     opacity: 0;
-    transform: translateX(-50%) translateY(calc(var(--m-xs) * -1));
-  }
-  14% {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
-  72% {
-    opacity: 0.92;
-    transform: translateX(-50%) translateY(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(-50%) translateY(calc(var(--m) * -1));
+    transform: translateX(-50%) translateY(calc(var(--space-2) * -1));
   }
 }
 
-.notLoaded {
-  opacity: 0;
-  filter: grayscale(100%);
+@keyframes toolbarHintOut {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
 }

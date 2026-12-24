@@ -6,7 +6,16 @@ import sharedStyles from "./SlideshowShared.module.css";
 import localStyles from "./SlideshowBottomBar.module.css";
 import { MapDeferred } from "../MapDeferred";
 import { RandomPhotoRow } from "../search/api";
-import { DetailsAlignment } from "../../util/slideshowUrl";
+import {
+  type ClockFormat,
+  type ClockNotches,
+  formatClockTime,
+  type MapLook,
+  type OverlayPiece,
+  type OverlayPosition,
+  type SlideshowOverlaySettings,
+} from "../../util/slideshowOverlay";
+import type { MapStyleName } from "../../util/mapStyles";
 import {
   describeRemix,
   getRemixSwatchRgb,
@@ -25,30 +34,39 @@ const styles = mergeCssModuleStyles(
   sharedStyles,
   localStyles,
   [
+    "badge",
     "bottomBarStack",
-    "clock",
+    "captions",
     "date",
     "descriptionCell",
-    "details",
     "detailsAffinity",
     "detailsRow",
-    "displaySetting",
-    "displaySettingActive",
+    "dial",
+    "edge",
+    "face",
+    "faceShade",
+    "hand",
+    "handEdge",
+    "half",
+    "cell",
     "mapContainer",
     "remixSwatch",
-    "slideClock",
     "slideMap",
+    "slot",
+    "slots",
+    "pair",
+    "takenTime",
+    "tick",
     "time",
   ],
   ["bottomBarStack"],
 );
 
-// Stable references for the slide map's style props so the memoised MMap can
+// A stable reference for the slide map's style prop, so the memoised MMap can
 // skip re-rendering when only the coordinates are unchanged.
 const SLIDE_MAP_STYLE = { inlineSize: "100%", blockSize: "100%" } as const;
-const SLIDE_MARKER_STYLE = { color: "var(--c-danger)" } as const;
 
-// Both overlay copies redraw during a drag. Reuse ICU formatters rather than
+// The overlay redraws during a drag. Reuse ICU formatters rather than
 // rebuilding them through Date.toLocale* on every frame, even for hidden chrome.
 const PHOTO_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
@@ -59,12 +77,26 @@ const CLOCK_TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
   minute: "numeric",
   hour12: false,
 });
+const TAKEN_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
 const CLOCK_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",
   year: "numeric",
   month: "long",
   day: "numeric",
 });
+
+const MAP_LOOK_STYLE: Record<MapLook, MapStyleName> = {
+  glass: "trace-glass",
+  line: "trace",
+  water: "trace-water",
+  region: "trace-region",
+};
+/** Land and sea are only a shape from far enough away. */
+const REGION_ZOOM = 6.6;
 
 const REMIX_STRATEGY_LABEL: Record<RemixStrategy, string> = {
   "same-album": "from this album",
@@ -89,33 +121,161 @@ const REMIX_STRATEGY_LABEL: Record<RemixStrategy, string> = {
 // so a stray negative score can't render as "105% distance".
 const clampPercent = (value: number): number => Math.max(0, Math.min(100, Math.round(value * 100)));
 
-// The slide's bottom overlay: per-photo descriptions + slide-level chrome
-// (map, clock, remix badge). Dual-rendered so mix-blend-mode applies to the
-// map only while the text keeps its drop-shadow (see the layer comments below).
+// What stands on the photograph: a description for each one on the slide, and
+// the map, clock and remix badge for the slide as a whole. Each goes to one of
+// six places, and those sent to the same place stack there.
 export type SlideshowBottomBarProps = {
   // Seed photo plus any remix companions, in render order.
   slidePhotos: RandomPhotoRow[];
-  showDetails: boolean;
-  showMap: boolean;
-  showClock: boolean;
+  overlay: SlideshowOverlaySettings;
   timeAware: boolean;
-  detailsAlignment: DetailsAlignment;
   remixStrategy: RemixStrategy | null;
   remixVectorScore: number | null;
 };
 
-function SlideClock({ visible }: { visible: boolean }) {
-  const time = useDisplayTime(visible ? "minute" : null);
+const MINUTES = Array.from({ length: 60 }, (_, minute) => minute);
+const NOTCHES: Record<ClockNotches, number[]> = {
+  all: MINUTES,
+  hours: MINUTES.filter((minute) => minute % 5 === 0),
+  quarters: MINUTES.filter((minute) => minute % 15 === 0),
+  none: [],
+};
+
+const HANDS = [
+  { hand: "hour", from: 106, to: 54 },
+  { hand: "minute", from: 110, to: 26 },
+  { hand: "second", from: 116, to: 18 },
+] as const;
+
+function ClockFace({
+  time,
+  seconds,
+  notches,
+}: {
+  time: number;
+  seconds: boolean;
+  notches: ClockNotches;
+}) {
+  const now = new Date(time);
+  const minutes = now.getMinutes();
+  const turned = {
+    hour: (now.getHours() % 12) * 30 + minutes / 2,
+    minute: minutes * 6,
+    second: now.getSeconds() * 6,
+  };
   return (
-    <div
-      className={[
-        styles.clock,
-        styles.displaySetting,
-        visible ? styles.displaySettingActive : "",
-      ].join(" ")}
+    <svg
+      className={styles.face}
+      viewBox="0 0 200 200"
+      role="img"
+      aria-label={CLOCK_TIME_FORMAT.format(time)}
     >
-      <div className={styles.time}>{time !== null ? CLOCK_TIME_FORMAT.format(time) : null}</div>
-      <div className={styles.date}>{time !== null ? CLOCK_DATE_FORMAT.format(time) : null}</div>
+      {/* Over the map as well: at full strength its roads hide the hands. */}
+      <circle className={styles.faceShade} cx="100" cy="100" r="99" />
+      {NOTCHES[notches].map((minute) => (
+        <line
+          key={minute}
+          className={styles.tick}
+          data-hour={minute % 5 === 0}
+          x1="100"
+          x2="100"
+          y1="3"
+          y2={minute % 5 === 0 ? 11 : 7}
+          transform={`rotate(${minute * 6} 100 100)`}
+        />
+      ))}
+      {HANDS.filter(({ hand }) => seconds || hand !== "second").map(({ hand, from, to }) => (
+        <g key={hand} data-hand={hand} transform={`rotate(${turned[hand]} 100 100)`}>
+          <line className={styles.handEdge} x1="100" x2="100" y1={from} y2={to} />
+          <line className={styles.hand} x1="100" x2="100" y1={from} y2={to} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * Geist Pixel is the one face here without figures of equal width: set plainly,
+ * the time shifts about as it changes. Each digit gets a cell of its own instead.
+ */
+function Figures({
+  time,
+  format,
+  seconds,
+  cells,
+}: {
+  time: Date;
+  format: ClockFormat;
+  seconds: boolean;
+  cells: boolean;
+}) {
+  const { figures, half } = formatClockTime(time, format, seconds);
+  return (
+    <>
+      {cells
+        ? Array.from(figures, (figure, place) => (
+            // oxlint-disable-next-line react/no-array-index-key -- a cell is its place
+            <span key={place} {...(/\d/.test(figure) ? { className: styles.cell } : {})}>
+              {figure}
+            </span>
+          ))
+        : figures}
+      {half ? <span className={styles.half}> {half}</span> : null}
+    </>
+  );
+}
+
+function SlideClock({
+  kind,
+  format,
+  seconds,
+  cells,
+  notches,
+  taken,
+  children,
+}: {
+  kind: "dial" | "digital" | "analog" | "taken";
+  format: ClockFormat;
+  seconds: boolean;
+  cells: boolean;
+  notches: ClockNotches;
+  /** When the photograph was taken, by the clock on the wall there. */
+  taken: Date | null;
+  /** The map, inside a dial. */
+  children?: React.ReactNode;
+}) {
+  const time = useDisplayTime(seconds ? "second" : "minute");
+  if (time === null) return null;
+  const date = <div className={styles.date}>{CLOCK_DATE_FORMAT.format(time)}</div>;
+  if (kind === "dial" || kind === "analog") {
+    return (
+      <div>
+        <div className={styles.dial}>
+          {children}
+          <ClockFace time={time} seconds={seconds} notches={notches} />
+        </div>
+        {date}
+      </div>
+    );
+  }
+  const now = (
+    <div>
+      <div className={styles.time}>
+        <Figures time={new Date(time)} format={format} seconds={seconds} cells={cells} />
+      </div>
+      {date}
+    </div>
+  );
+  if (kind === "digital" || taken === null) return now;
+  return (
+    <div className={styles.pair}>
+      {now}
+      <div>
+        <div className={[styles.time, styles.takenTime].join(" ")}>
+          <Figures time={taken} format={format} seconds={false} cells={cells} />
+        </div>
+        <div className={styles.date}>{TAKEN_DATE_FORMAT.format(taken)}</div>
+      </div>
     </div>
   );
 }
@@ -133,7 +293,10 @@ function relativeLabel(timestamp: number) {
 export const SlideshowBottomBar = React.memo(function SlideshowBottomBar(
   props: SlideshowBottomBarProps,
 ) {
-  const { slidePhotos, remixStrategy } = props;
+  const { slidePhotos, remixStrategy, overlay } = props;
+  const isRemix = slidePhotos.length > 1;
+  const showPlace = overlay.details === "place" || overlay.details === "full";
+  const showDate = overlay.details === "date" || overlay.details === "full";
 
   // Per-photo metadata for the whole slide (seed + any remix companions).
   const slidePhotoMeta = React.useMemo(
@@ -156,7 +319,7 @@ export const SlideshowBottomBar = React.memo(function SlideshowBottomBar(
   );
 
   // Keep relative labels and time affinity current even when the clock is off.
-  const minute = useDisplayTime(props.showDetails ? "minute" : null);
+  const minute = useDisplayTime(showDate ? "minute" : null);
 
   // Per-photo description: geocode + date + (optionally) the time-affinity row.
   // No chrome (map / clock / strategy badge) — those are slide-level, below.
@@ -173,20 +336,11 @@ export const SlideshowBottomBar = React.memo(function SlideshowBottomBar(
       timestamp < minute + 120000;
 
     return (
-      <div
-        className={[
-          styles.details,
-          styles.displaySetting,
-          props.showDetails ? styles.displaySettingActive : "",
-        ].join(" ")}
-      >
-        {photoGeocode ? (
-          <div className={styles.detailsRow}>{photoGeocode}</div>
-        ) : (
-          <div className={styles.detailsRow}>&nbsp;</div>
-        )}
+      <div>
+        {/* A blank line, so captions side by side keep level. */}
+        {showPlace ? <div className={styles.detailsRow}>{photoGeocode || "\u00a0"}</div> : null}
 
-        {photoDate ? (
+        {!showDate ? null : photoDate ? (
           <div className={styles.detailsRow}>
             {timestamp === null ? null : recent ? (
               <RecentAge timestamp={timestamp} />
@@ -199,7 +353,7 @@ export const SlideshowBottomBar = React.memo(function SlideshowBottomBar(
           <div className={styles.detailsRow}>&nbsp;</div>
         )}
 
-        {props.timeAware && photoDate ? (
+        {showDate && props.timeAware && photoDate ? (
           <div className={[styles.detailsRow, styles.detailsAffinity].join(" ")}>
             <Icon kind="sunrise" /> {Math.round(getTimeAffinityScore(photoDate) * 100)}% match
           </div>
@@ -208,42 +362,34 @@ export const SlideshowBottomBar = React.memo(function SlideshowBottomBar(
     );
   };
 
-  // Keep the layout slot in both copies. Mount WebGL only in the blend layer
-  // while the map is enabled, so turning it off releases the canvas.
   const slideMap = React.useMemo(() => {
-    if (allCoords.length === 0) return null;
+    if (allCoords.length === 0 || overlay.map === "off") return null;
     return (
-      <div
-        className={[
-          styles.mapContainer,
-          styles.displaySetting,
-          props.showMap ? styles.displaySettingActive : "",
-        ].join(" ")}
-      >
-        {props.showMap ? (
+      <div className={styles.slideMap}>
+        <div
+          className={styles.mapContainer}
+          data-shape={overlay.clock === "dial" && overlay.map === "square" ? "round" : overlay.map}
+        >
           <MapDeferred
             coordinates={allCoords.length === 1 ? allCoords[0]! : allCoords}
             attribution={false}
             details={false}
             style={SLIDE_MAP_STYLE}
-            mapStyle="trace"
+            mapStyle={MAP_LOOK_STYLE[overlay.mapStyle]}
             projection="vertical-perspective"
-            markerStyle={SLIDE_MARKER_STYLE}
+            markers={false}
+            {...(overlay.mapStyle === "region" ? { zoom: REGION_ZOOM } : {})}
           />
-        ) : null}
+        </div>
       </div>
     );
-  }, [allCoords, props.showMap]);
+  }, [allCoords, overlay.map, overlay.mapStyle, overlay.clock]);
 
-  // Clock zone, optionally with the remix strategy badge above the time/date.
-  const renderSlideClock = () => {
-    const isRemix = slidePhotos.length > 1;
-    const remixDescriptor =
-      isRemix && remixStrategy ? describeRemix(remixStrategy, slidePhotos) : null;
-    const remixSwatch =
-      isRemix && remixStrategy ? getRemixSwatchRgb(remixStrategy, slidePhotos) : null;
+  const renderBadge = () => {
+    if (!isRemix || !remixStrategy) return null;
+    const remixDescriptor = describeRemix(remixStrategy, slidePhotos);
+    const remixSwatch = getRemixSwatchRgb(remixStrategy, slidePhotos);
     const vectorScoreLabel =
-      isRemix &&
       (remixStrategy === "similar" || remixStrategy === "juxtapose") &&
       props.remixVectorScore !== null
         ? remixStrategy === "similar"
@@ -253,85 +399,130 @@ export const SlideshowBottomBar = React.memo(function SlideshowBottomBar(
             `${clampPercent(1 - props.remixVectorScore)}% distance`
         : null;
     return (
-      <>
-        {isRemix && remixStrategy ? (
-          <div className={[styles.detailsRow, styles.detailsAffinity].join(" ")}>
-            ◫ Remix · {slidePhotos.length} photos {REMIX_STRATEGY_LABEL[remixStrategy]}
-            {remixSwatch ? (
-              <>
-                {" "}
-                <span
-                  data-colour-swatch
-                  className={styles.remixSwatch}
-                  aria-hidden="true"
-                  style={{
-                    backgroundColor: `rgb(${remixSwatch[0]}, ${remixSwatch[1]}, ${remixSwatch[2]})`,
-                  }}
-                />
-              </>
-            ) : null}
-            {remixDescriptor ? ` · ${remixDescriptor}` : ""}
-            {vectorScoreLabel ? ` · ${vectorScoreLabel}` : ""}
-          </div>
-        ) : null}
-
-        <SlideClock visible={props.showClock} />
-      </>
+      <div className={styles.badge}>
+        <div className={[styles.detailsRow, styles.detailsAffinity].join(" ")}>
+          ◫ Remix · {slidePhotos.length} photos {REMIX_STRATEGY_LABEL[remixStrategy]}
+          {remixSwatch ? (
+            <>
+              {" "}
+              <span
+                data-colour-swatch
+                className={styles.remixSwatch}
+                aria-hidden="true"
+                style={{
+                  backgroundColor: `rgb(${remixSwatch[0]}, ${remixSwatch[1]}, ${remixSwatch[2]})`,
+                }}
+              />
+            </>
+          ) : null}
+          {remixDescriptor ? ` · ${remixDescriptor}` : ""}
+          {vectorScoreLabel ? ` · ${vectorScoreLabel}` : ""}
+        </div>
+      </div>
     );
   };
 
-  // Compute each caption and remix descriptor once for the two layout copies.
-  const descriptions = slidePhotoMeta.map(renderPhotoDescription);
-  const clock = renderSlideClock();
+  // Several photographs caption their own panes; one captions the slide.
+  const descriptions = overlay.details === "off" ? [] : slidePhotoMeta.map(renderPhotoDescription);
+  const taken = isRemix ? null : (slidePhotoMeta[0]?.date ?? null);
+  const clock = {
+    format: overlay.clockFormat,
+    seconds: overlay.clockSeconds === "on",
+    notches: overlay.clockNotches,
+    cells: overlay.clockFont.startsWith("pixel"),
+  };
+  const dialOnMap = overlay.clock === "dial" && overlay.map !== "off";
+  const pieces: { key: OverlayPiece; at: OverlayPosition; node: React.ReactNode }[] = [];
+  if (dialOnMap) {
+    pieces.push({
+      key: "map",
+      at: overlay.mapPosition,
+      node: (
+        <SlideClock kind="dial" taken={taken} {...clock}>
+          {slideMap}
+        </SlideClock>
+      ),
+    });
+  } else if (slideMap) {
+    pieces.push({ key: "map", at: overlay.mapPosition, node: slideMap });
+  }
+  if (!isRemix && descriptions.length > 0) {
+    pieces.push({ key: "details", at: overlay.detailsPosition, node: descriptions[0] });
+  }
+  if (overlay.clock !== "off" && !dialOnMap) {
+    pieces.push({
+      key: "clock",
+      at: overlay.clockPosition,
+      node: <SlideClock kind={overlay.clock} taken={taken} {...clock} />,
+    });
+  }
+  const rank = overlay.order.split("-");
+  pieces.sort((a, b) => rank.indexOf(a.key) - rank.indexOf(b.key));
 
-  // Dual-rendered stack. Both copies share the same fixed position and layout
-  // (every grid-area present) so they overlay pixel-for-pixel. Layer 1 has
-  // mix-blend-mode: screen and shows ONLY the map (other cells hidden but still
-  // occupying layout); Layer 2 has no blending and shows the text/clock with
-  // their full text-shadow. Net: map blends with the photo, text stays sharp.
-  return (
-    <>
-      {[true, false].map((isMapLayer) => (
-        <div
-          key={isMapLayer ? "map" : "text"}
-          className={styles.bottomBarStack}
-          data-count={slidePhotos.length}
-          data-align={props.detailsAlignment}
-          style={isMapLayer ? { mixBlendMode: "screen" } : undefined}
-        >
-          <div
-            className={styles.slideMap}
-            style={{
-              gridArea: "map",
-              visibility: isMapLayer ? "visible" : "hidden",
-            }}
-          >
-            {isMapLayer ? slideMap : slideMap && <div className={styles.mapContainer} />}
-          </div>
-          {slidePhotos.map((photo, idx) => (
-            <div
-              key={`${photo.path}-${idx}`}
-              className={styles.descriptionCell}
-              style={{
-                gridArea: `desc${idx}`,
-                visibility: isMapLayer ? "hidden" : "visible",
-              }}
-            >
-              {/* invariant: slidePhotoMeta is derived from slidePhotos, so indices align */}
-              {descriptions[idx]}
+  const slots = (edge: "top" | "bottom") => {
+    const places = ([`${edge}-left`, edge, `${edge}-right`] as OverlayPosition[]).map((at) => ({
+      at,
+      here: pieces.filter((piece) => piece.at === at),
+    }));
+    if (places.every(({ here }) => here.length === 0)) return null;
+    return (
+      <div className={styles.slots}>
+        {places.map(({ at, here }) =>
+          here.length === 0 ? null : (
+            <div key={at} className={styles.slot} data-at={at}>
+              {here.map((piece) => (
+                <React.Fragment key={piece.key}>{piece.node}</React.Fragment>
+              ))}
             </div>
-          ))}
-          <div
-            className={styles.slideClock}
-            style={{
-              gridArea: "clock",
-              visibility: isMapLayer ? "hidden" : "visible",
-            }}
-          >
-            {clock}
+          ),
+        )}
+      </div>
+    );
+  };
+
+  const captionsAt = overlay.detailsPosition.startsWith("top") ? "top" : "bottom";
+  const captions =
+    isRemix && descriptions.length > 0 ? (
+      <div
+        className={styles.captions}
+        data-count={slidePhotos.length}
+        data-at={overlay.detailsPosition}
+      >
+        {slidePhotos.map((photo, idx) => (
+          <div key={`${photo.path}-${idx}`} className={styles.descriptionCell}>
+            {/* invariant: slidePhotoMeta is derived from slidePhotos, so indices align */}
+            {descriptions[idx]}
           </div>
-        </div>
-      ))}
-    </>
+        ))}
+      </div>
+    ) : null;
+  // Four panes are two rows, so their captions take the height between the edges.
+  const between = slidePhotos.length === 4 ? captions : null;
+  const badge = renderBadge();
+  const top = slots("top");
+  const bottom = slots("bottom");
+  const topCaptions = between === null && captionsAt === "top" ? captions : null;
+  const bottomCaptions = between === null && captionsAt === "bottom" ? captions : null;
+
+  return (
+    <div
+      className={styles.bottomBarStack}
+      data-count={slidePhotos.length}
+      data-clock-font={overlay.clockFont}
+      data-text-font={overlay.textFont}
+      data-top={Boolean(top ?? topCaptions ?? (captionsAt === "top" ? between : null))}
+      data-bottom={Boolean(bottom ?? badge ?? bottomCaptions ?? between)}
+    >
+      <div className={styles.edge}>
+        {top}
+        {topCaptions}
+      </div>
+      {between}
+      <div className={styles.edge} data-bare={bottom === null}>
+        {bottomCaptions}
+        {badge}
+        {bottom}
+      </div>
+    </div>
   );
 });

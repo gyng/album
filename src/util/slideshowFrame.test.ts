@@ -1,5 +1,10 @@
 /** @jest-environment jsdom */
-import { finishStalledSlideshowReveal, scheduleSlideshowFrame } from "./slideshowFrame";
+import {
+  finishStalledSlideshowReveal,
+  pairLayerFades,
+  scheduleSlideshowFrame,
+  settleLayerOpacity,
+} from "./slideshowFrame";
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.restoreAllMocks());
@@ -70,4 +75,45 @@ it("leaves progressing transitions and other animations alone", () => {
   } as unknown as Element;
   finishStalledSlideshowReveal(element, 1000);
   expect(finish).not.toHaveBeenCalled();
+});
+
+it("computes every layer's opacity before a fade, and ends only overdue opacity fades", () => {
+  const stack = document.createElement("div");
+  const layers = [document.createElement("img"), document.createElement("img")];
+  stack.append(...layers);
+  const fade = { transitionProperty: "opacity", finish: jest.fn() };
+  const slide = { transitionProperty: "transform", finish: jest.fn() };
+  Object.assign(layers[0]!, { getAnimations: () => [fade, slide] });
+  const computed = jest.spyOn(window, "getComputedStyle");
+
+  settleLayerOpacity(layers[1]!);
+  expect(computed.mock.calls.map(([element]) => element)).toEqual(layers);
+  expect(fade.finish).not.toHaveBeenCalled();
+
+  settleLayerOpacity(layers[1]!, { finishOverdue: true });
+  expect(fade.finish).toHaveBeenCalledTimes(1);
+  expect(slide.finish).not.toHaveBeenCalled();
+});
+
+it("starts both halves of a dissolve at the time the first one starts", async () => {
+  const stack = document.createElement("div");
+  const layers = [document.createElement("img"), document.createElement("img")];
+  stack.append(...layers);
+  const outgoing = {
+    transitionProperty: "opacity",
+    pending: false,
+    startTime: 40,
+    ready: Promise.resolve(),
+  };
+  const incoming = {
+    transitionProperty: "opacity",
+    pending: true,
+    startTime: null,
+    ready: new Promise(() => {}),
+  };
+  Object.assign(layers[0]!, { getAnimations: () => [outgoing] });
+  Object.assign(layers[1]!, { getAnimations: () => [incoming] });
+  pairLayerFades(layers[1]!);
+  await outgoing.ready;
+  expect(incoming.startTime).toBe(40);
 });

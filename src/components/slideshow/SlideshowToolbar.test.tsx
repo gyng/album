@@ -2,6 +2,8 @@
  * @jest-environment jsdom
  */
 
+import { DEFAULT_BINDINGS } from "../../util/slideshowBindings";
+import { DEFAULT_OVERLAY, type SlideshowOverlaySettings } from "../../util/slideshowOverlay";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { SlideshowToolbar, SlideshowToolbarProps, formatCountdown } from "./SlideshowToolbar";
 import { EMPTY_POOL_STATS } from "../../util/slideshowQueue";
@@ -46,14 +48,8 @@ const makeProps = (overrides: Partial<SlideshowToolbarProps> = {}): SlideshowToo
   onNext: noop,
   onHide: noop,
   toolbarRef: { current: null },
-  showClock: false,
-  onToggleClock: noop,
-  showDetails: false,
-  onToggleDetails: noop,
-  showMap: false,
-  onToggleMap: noop,
-  detailsAlignment: "left",
-  onCycleAlignment: noop,
+  overlay: DEFAULT_OVERLAY,
+  onChangeOverlay: noop,
   showCover: false,
   onToggleCover: noop,
   isFullscreenActive: false,
@@ -81,6 +77,33 @@ const makeProps = (overrides: Partial<SlideshowToolbarProps> = {}): SlideshowToo
   copiedPhotoLink: false,
   onShare: noop,
   ...overrides,
+});
+
+describe("touch settings", () => {
+  it("rebinds a touch, but never the last way to the controls", () => {
+    const onChangeBindings = jest.fn();
+    const { rerender } = render(
+      <SlideshowToolbar {...makeProps({ bindings: DEFAULT_BINDINGS, onChangeBindings })} />,
+    );
+    const free = (name: string) =>
+      Array.from(screen.getByRole<HTMLSelectElement>("combobox", { name }).options).filter(
+        (option) => !option.disabled,
+      ).length;
+    expect(free("Swipe down")).toBe(1);
+    expect(free("Swipe up")).toBe(6);
+    expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Press and hold" }), {
+      target: { value: "controls" },
+    });
+    const bindings = { ...DEFAULT_BINDINGS, hold: "controls" as const };
+    expect(onChangeBindings).toHaveBeenLastCalledWith(bindings);
+
+    rerender(<SlideshowToolbar {...makeProps({ bindings, onChangeBindings })} />);
+    expect(free("Swipe down")).toBe(6);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(onChangeBindings).toHaveBeenLastCalledWith(DEFAULT_BINDINGS);
+  });
 });
 
 describe("SlideshowToolbar", () => {
@@ -127,7 +150,7 @@ describe("SlideshowToolbar", () => {
 
     const session = screen.getByRole("group", { name: "Slideshow session" });
     const hide = within(session).getByRole("button", { name: "Hide controls" });
-    const awake = within(session).getByRole("button", { name: "Keep screen awake" });
+    const awake = within(session).getByRole("button", { name: "Stay awake" });
 
     expect(session.contains(hide)).toBe(true);
     expect(session.contains(awake)).toBe(true);
@@ -144,7 +167,7 @@ describe("SlideshowToolbar", () => {
     const onExit = jest.fn();
     render(<SlideshowToolbar {...makeProps({ onExit })} />);
 
-    fireEvent.click(screen.getByRole("link", { name: /Snapshots Slideshow/ }));
+    fireEvent.click(screen.getByRole("link", { name: /Snapshots/ }));
 
     expect(onExit).toHaveBeenCalledTimes(1);
   });
@@ -163,7 +186,7 @@ describe("SlideshowToolbar", () => {
     const onNavigate = jest.fn();
     render(<SlideshowToolbar {...makeProps({ onExit, onNavigate })} />);
 
-    const home = screen.getByRole("link", { name: /Snapshots Slideshow/ });
+    const home = screen.getByRole("link", { name: /Snapshots/ });
     const context = screen.getByRole("link", { name: /Context in Album/ });
 
     // A meta/ctrl/shift-click, or a middle-click, must fall through to the
@@ -218,35 +241,34 @@ describe("SlideshowToolbar", () => {
     expect(screen.getByRole("link", { name: /diagnostics/i })).toBeInTheDocument();
   });
 
-  it("collapses the rarely-used groups behind one disclosure", () => {
-    // Phone-only in effect (the collapse itself is a media query), but the
-    // control and the region it owns are the part a screen reader and a test
-    // can hold on to.
-    render(<SlideshowToolbar {...makeProps()} />);
+  it("keeps the everyday controls up front and the rest behind Settings", () => {
+    const { rerender } = render(<SlideshowToolbar {...makeProps()} />);
+    const settings = () => screen.getByRole("button", { name: "Settings" });
+    const region = document.getElementById(settings().getAttribute("aria-controls") ?? "");
+    expect(settings()).toHaveAttribute("aria-expanded", "false");
+    for (const name of ["Slideshow session", "Playback mode", "Timing controls"]) {
+      expect(region).not.toContainElement(screen.getByRole("group", { name }));
+    }
+    for (const name of ["Playback options", "Display controls", "Clips", "Topic", "Archive"]) {
+      expect(region).toContainElement(screen.getByRole("group", { name }));
+    }
 
-    const toggle = screen.getByRole("button", { name: /more settings/i });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(settings());
+    expect(settings()).toHaveAttribute("aria-expanded", "true");
 
-    const region = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
-    expect(region).not.toBeNull();
-    expect(region?.contains(screen.getByRole("group", { name: "Display controls" }))).toBe(true);
-    expect(region?.contains(screen.getByRole("group", { name: "Playback mode" }))).toBe(false);
-
-    fireEvent.click(toggle);
-
-    expect(screen.getByRole("button", { name: /fewer settings/i })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    // The next opening starts short again, but nothing collapses mid-fade.
+    rerender(<SlideshowToolbar {...makeProps({ controlsVisible: false })} />);
+    expect(settings()).toHaveAttribute("aria-expanded", "true");
+    rerender(<SlideshowToolbar {...makeProps({ controlsVisible: true })} />);
+    expect(settings()).toHaveAttribute("aria-expanded", "false");
   });
 
   it("shows an unambiguous active screen-awake status", () => {
     render(<SlideshowToolbar {...makeProps({ isWakeLockActive: true })} />);
 
     const session = screen.getByRole("group", { name: "Slideshow session" });
-    const awake = within(session).getByRole("button", { name: "Screen stays awake" });
+    const awake = within(session).getByRole("button", { name: "Staying awake" });
     expect(awake.getAttribute("aria-pressed")).toBe("true");
-    expect(awake.textContent).toContain("Active for this session");
   });
 
   it("renders a home link to the gallery root (the pull-up toolbar is the only way back on touch)", () => {
@@ -345,8 +367,14 @@ describe("SlideshowToolbar", () => {
     firePointer(hide, "pointerup", { pointerType: "touch", clientY: 0, pointerId: 5 });
 
     fireEvent.focus(root);
-    fireEvent.mouseEnter(root);
-    fireEvent.mouseLeave(root);
+    // Appearing under a resting cursor, or a tap, is not a hand on the mouse.
+    onPointerOverToolbar.mockClear();
+    fireEvent.pointerEnter(root);
+    firePointer(root, "pointermove", { pointerType: "mouse", movementX: 0, movementY: 0 });
+    firePointer(root, "pointermove", { pointerType: "touch", movementX: 4, movementY: 0 });
+    expect(onPointerOverToolbar).not.toHaveBeenCalledWith(true);
+    firePointer(root, "pointermove", { pointerType: "mouse", movementX: 4, movementY: 0 });
+    fireEvent.pointerLeave(root);
     fireEvent.blur(root);
     expect(onFocusCapture).toHaveBeenCalled();
     expect(onPointerOverToolbar.mock.calls).toEqual(expect.arrayContaining([[true], [false]]));
@@ -368,6 +396,53 @@ describe("SlideshowToolbar", () => {
     expect(onHide).toHaveBeenCalledTimes(1);
   });
 
+  it("takes focus into the settings and hands it back", () => {
+    const onHide = jest.fn();
+    render(<SlideshowToolbar {...makeProps({ onHide })} />);
+    const settings = screen.getByRole("button", { name: "Settings" });
+    fireEvent.click(settings);
+    const close = screen.getByRole("button", { name: "Close settings" });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(settings).toHaveAttribute("aria-expanded", "false");
+    expect(settings).toHaveFocus();
+    expect(onHide).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [123000, "Every 123 sec"],
+    [900000, "Every 15 min"],
+    [10800000, "Every 3 hr"],
+  ])("names a delay of %d in whole units", (timeDelay, name) => {
+    render(<SlideshowToolbar {...makeProps({ timeDelay })} />);
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
+  it("does not take focus moving into the settings for the mouse leaving", () => {
+    const onPointerOverToolbar = jest.fn();
+    render(<SlideshowToolbar {...makeProps({ onPointerOverToolbar })} />);
+    const settings = screen.getByRole("button", { name: "Settings" });
+    act(() => settings.focus());
+    fireEvent.click(settings);
+    expect(screen.getByRole("button", { name: "Close settings" })).toHaveFocus();
+    expect(onPointerOverToolbar).not.toHaveBeenCalledWith(false);
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(onPointerOverToolbar).toHaveBeenCalledWith(false);
+  });
+
+  it("puts the timing choices away once one is made", () => {
+    const onSelectDelay = jest.fn();
+    render(<SlideshowToolbar {...makeProps({ onSelectDelay, timeDelay: 60000 })} />);
+    const every = screen.getByRole("button", { name: "Every 1 min" });
+    expect(every).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(every);
+    expect(every).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "15m" }));
+    expect(onSelectDelay).toHaveBeenCalledWith(900000);
+    expect(every).toHaveAttribute("aria-expanded", "false");
+    expect(every).toHaveFocus();
+  });
+
   it("wires every playback, display, view, timing, and context action", () => {
     const callbacks = {
       onSelectMode: jest.fn(),
@@ -377,10 +452,6 @@ describe("SlideshowToolbar", () => {
       onTogglePaused: jest.fn(),
       onPrevious: jest.fn(),
       onNext: jest.fn(),
-      onToggleClock: jest.fn(),
-      onToggleDetails: jest.fn(),
-      onToggleMap: jest.fn(),
-      onCycleAlignment: jest.fn(),
       onToggleCover: jest.fn(),
       onToggleFullscreen: jest.fn(),
       onSelectDelay: jest.fn(),
@@ -398,10 +469,6 @@ describe("SlideshowToolbar", () => {
           remixEnabled: true,
           isPaused: true,
           canGoPrevious: true,
-          showClock: true,
-          showDetails: true,
-          showMap: true,
-          detailsAlignment: "center",
           showCover: true,
           alignCadence: true,
           filter: "japan",
@@ -412,18 +479,12 @@ describe("SlideshowToolbar", () => {
     );
 
     const playback = screen.getByRole("group", { name: "Playback mode" });
-    for (const name of [
-      /Shuffle/,
-      /Recent/,
-      /Similar/,
-      /Time-of-day/,
-      /^◫ Remix$/,
-      /Remix now/,
-      /Resume/,
-      /Previous/,
-      /Next/,
-    ]) {
+    for (const name of [/Shuffle/, /Recent/, /Similar/, /Resume/, /Previous/, /Next/]) {
       fireEvent.click(within(playback).getByRole("button", { name }));
+    }
+    const options = screen.getByRole("group", { name: "Playback options" });
+    for (const name of [/Time-of-day/, "Remix", "Remix now", "Align to the clock"]) {
+      fireEvent.click(within(options).getByRole("button", { name }));
     }
     expect(callbacks.onSelectMode.mock.calls).toEqual([["random"], ["weighted"], ["similar"]]);
     expect(callbacks.onToggleTimeAware).toHaveBeenCalled();
@@ -437,21 +498,12 @@ describe("SlideshowToolbar", () => {
     within(display)
       .getAllByRole("button")
       .forEach((button) => fireEvent.click(button));
-    expect(callbacks.onToggleClock).toHaveBeenCalled();
-    expect(callbacks.onToggleDetails).toHaveBeenCalled();
-    expect(callbacks.onToggleMap).toHaveBeenCalled();
-    expect(callbacks.onCycleAlignment).toHaveBeenCalled();
-
-    const view = screen.getByRole("group", { name: "View controls" });
-    fireEvent.click(within(view).getByRole("button", { name: /Fill screen/ }));
-    fireEvent.click(within(view).getByRole("button", { name: /Fullscreen/ }));
     expect(callbacks.onToggleCover).toHaveBeenCalled();
     expect(callbacks.onToggleFullscreen).toHaveBeenCalled();
 
     const timing = screen.getByRole("group", { name: "Timing controls" });
     fireEvent.click(within(timing).getByRole("button", { name: "10s" }));
     fireEvent.click(within(timing).getByRole("button", { name: /Show longer cadences/ }));
-    fireEvent.click(within(timing).getByRole("button", { name: "Aligned" }));
     expect(callbacks.onSelectDelay).toHaveBeenCalledWith(10000);
     expect(callbacks.onToggleLongTimings).toHaveBeenCalled();
     expect(callbacks.onToggleAlign).toHaveBeenCalled();
@@ -461,7 +513,7 @@ describe("SlideshowToolbar", () => {
     expect(within(context).getByRole("link", { name: "japan" }).getAttribute("href")).toBe(
       "/album/japan",
     );
-    fireEvent.click(within(context).getByRole("button", { name: "copied photo link" }));
+    fireEvent.click(within(context).getByRole("button", { name: "Copied photo link" }));
     fireEvent.click(within(context).getByRole("button", { name: /Share/ }));
     expect(callbacks.onCopyLink).toHaveBeenCalled();
     expect(callbacks.onShare).toHaveBeenCalled();
@@ -491,7 +543,6 @@ describe("SlideshowToolbar", () => {
           isFullscreenActive: true,
           isWakeLockActive: true,
           timeDelay: 10800000,
-          detailsAlignment: "right",
           slideshowMode: "weighted",
         })}
       />,
@@ -499,12 +550,58 @@ describe("SlideshowToolbar", () => {
     expect(screen.queryByRole("button", { name: /Fullscreen/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /longer cadences/i })).toBeNull();
     expect(screen.getByRole("button", { name: "3h" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "Cycle details alignment" })).toHaveTextContent(
-      "Right",
-    );
   });
 
-  it("offers the clip controls in the More settings disclosure and reports every change", () => {
+  it("offers a choice only where it changes something", () => {
+    const onChangeOverlay = jest.fn();
+    const shown = (overlay: Partial<SlideshowOverlaySettings>) => (
+      <SlideshowToolbar
+        {...makeProps({ onChangeOverlay, overlay: { ...DEFAULT_OVERLAY, ...overlay } })}
+      />
+    );
+    const { rerender } = render(shown({}));
+    const choice = (name: string) => screen.queryByRole("combobox", { name });
+    for (const name of [
+      "Map style",
+      "Map position",
+      "Clock position",
+      "Clock font",
+      "Details position",
+      "Text font",
+    ]) {
+      expect(choice(name)).toBeNull();
+    }
+
+    // A clock round the map brings the map.
+    fireEvent.change(choice("Clock")!, { target: { value: "dial" } });
+    expect(onChangeOverlay).toHaveBeenLastCalledWith({ clock: "dial", map: "round" });
+
+    rerender(shown({ clock: "dial", map: "round", details: "place" }));
+    expect(choice("Clock position")).toBeNull();
+    fireEvent.change(choice("Map position")!, { target: { value: "top-right" } });
+    expect(onChangeOverlay).toHaveBeenLastCalledWith({ mapPosition: "top-right" });
+    fireEvent.change(choice("Details position")!, { target: { value: "bottom-left" } });
+    expect(onChangeOverlay).toHaveBeenLastCalledWith({ detailsPosition: "bottom-left" });
+
+    fireEvent.change(choice("Notches")!, { target: { value: "hours" } });
+    expect(onChangeOverlay).toHaveBeenLastCalledWith({ clockNotches: "hours" });
+    // Hands have no figures to set.
+    expect(choice("Clock font")).toBeNull();
+    fireEvent.change(choice("Text font")!, { target: { value: "serif" } });
+    expect(onChangeOverlay).toHaveBeenLastCalledWith({ textFont: "serif" });
+
+    rerender(shown({ clock: "digital", map: "round" }));
+    fireEvent.change(choice("Clock font")!, { target: { value: "pixel-line" } });
+    expect(onChangeOverlay).toHaveBeenLastCalledWith({ clockFont: "pixel-line" });
+    expect(choice("Notches")).toBeNull();
+    fireEvent.change(choice("Clock format")!, { target: { value: "none" } });
+    expect(onChangeOverlay).toHaveBeenLastCalledWith({ clockFormat: "none" });
+    fireEvent.click(screen.getByRole("button", { name: "Seconds" }));
+    expect(onChangeOverlay).toHaveBeenLastCalledWith({ clockSeconds: "on" });
+    expect(choice("Clock position")).toBeInTheDocument();
+  });
+
+  it("offers the clip controls in the Settings panel and reports every change", () => {
     const onTogglePlayClips = jest.fn();
     const onToggleClipMuted = jest.fn();
     const onChangeClipVolume = jest.fn();
@@ -524,7 +621,7 @@ describe("SlideshowToolbar", () => {
     const clips = screen.getByRole("group", { name: "Clips" });
     // The panel's rarely-used groups live behind the disclosure; the clip
     // controls belong with them.
-    const more = screen.getByRole("button", { name: /more settings/i });
+    const more = screen.getByRole("button", { name: "Settings" });
     const region = document.getElementById(more.getAttribute("aria-controls") ?? "");
     expect(region?.contains(clips)).toBe(true);
 
@@ -633,11 +730,11 @@ describe("SlideshowToolbar", () => {
 
   it("names the link it copies after what is on the slide", () => {
     const { rerender } = render(<SlideshowToolbar {...makeProps()} />);
-    expect(screen.getByRole("button", { name: "copy photo link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy photo link" })).toBeInTheDocument();
     rerender(<SlideshowToolbar {...makeProps({ isClipSlide: true })} />);
-    expect(screen.getByRole("button", { name: "copy clip link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy clip link" })).toBeInTheDocument();
     rerender(<SlideshowToolbar {...makeProps({ isClipSlide: true, copiedPhotoLink: true })} />);
-    expect(screen.getByRole("button", { name: "copied clip link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copied clip link" })).toBeInTheDocument();
   });
 
   it("opens diagnostics at the address it is given, which carries the way back", () => {

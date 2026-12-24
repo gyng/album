@@ -11,6 +11,7 @@ import {
   getTimeAffinityScore,
 } from "../../util/slideshowAmbient";
 import { getRelativeTimeString } from "../../util/time";
+import type { SlideshowOverlaySettings } from "../../util/slideshowOverlay";
 import { SlideshowBottomBar } from "./SlideshowBottomBar";
 
 const mapProps = jest.fn();
@@ -55,11 +56,22 @@ const photo = (path: string, exif: string, geocode = ""): RandomPhotoRow => ({
 
 const baseProps = () => ({
   slidePhotos: [photo("one.jpg", "date coords1", "Tokyo\n35.0\nKanto\nJapan")],
-  showDetails: true,
-  showMap: true,
-  showClock: true,
+  overlay: {
+    map: "round",
+    mapPosition: "bottom",
+    mapStyle: "glass",
+    clock: "digital",
+    clockPosition: "bottom",
+    details: "full",
+    detailsPosition: "bottom-left",
+    clockFont: "site",
+    clockFormat: "colon",
+    clockSeconds: "off",
+    clockNotches: "all",
+    textFont: "site",
+    order: "map-details-clock",
+  } as SlideshowOverlaySettings,
   timeAware: true,
-  detailsAlignment: "left" as const,
   remixStrategy: null,
   remixVectorScore: null,
 });
@@ -81,24 +93,25 @@ describe("SlideshowBottomBar", () => {
   it("renders dated photo details, affinity, clock, and a single-coordinate map", () => {
     const { container } = render(<SlideshowBottomBar {...baseProps()} />);
 
-    expect(screen.getAllByText("Tokyo, Kanto, Japan")).toHaveLength(2);
-    expect(screen.getAllByText(/recently · January 2024/)).toHaveLength(2);
+    expect(screen.getAllByText("Tokyo, Kanto, Japan")).toHaveLength(1);
+    expect(screen.getAllByText(/recently · January 2024/)).toHaveLength(1);
     expect(relativeTime).toHaveBeenCalledWith(Date.UTC(2024, 0, 2, 2, 0, 0));
-    expect(screen.getAllByText("14:05")).toHaveLength(2);
-    expect(screen.getAllByText("Wednesday, 3 January 2024")).toHaveLength(2);
-    expect(screen.getAllByText("88% match")).toHaveLength(2);
+    expect(screen.getAllByText("14:05")).toHaveLength(1);
+    expect(screen.getAllByText("Wednesday, 3 January 2024")).toHaveLength(1);
+    expect(screen.getAllByText("88% match")).toHaveLength(1);
     expect(screen.getAllByTestId("slide-map")).toHaveLength(1);
     expect(mapProps).toHaveBeenCalledWith(
       expect.objectContaining({
         coordinates: [1, 103],
         attribution: false,
         details: false,
-        mapStyle: "trace",
+        mapStyle: "trace-glass",
         projection: "vertical-perspective",
-        markerStyle: { color: "var(--c-danger)" },
+        markers: false,
       }),
     );
-    expect(container.querySelectorAll('[data-align="left"]')).toHaveLength(2);
+    expect(container.querySelector('[data-at="bottom-left"]')).toHaveTextContent("Tokyo");
+    expect(container.querySelector('[data-at="bottom"]')).toHaveTextContent("14:05");
     expect(affinity).toHaveBeenCalled();
   });
 
@@ -109,7 +122,7 @@ describe("SlideshowBottomBar", () => {
     act(() => {
       jest.advanceTimersByTime(1000);
     });
-    expect(screen.getAllByText(/six seconds ago/)).toHaveLength(2);
+    expect(screen.getAllByText(/six seconds ago/)).toHaveLength(1);
     expect(extractDate).toHaveBeenCalledTimes(1);
     expect(mapProps).toHaveBeenCalledTimes(1);
   });
@@ -129,7 +142,7 @@ describe("SlideshowBottomBar", () => {
     act(() => {
       jest.advanceTimersByTime(1000);
     });
-    expect(screen.getAllByText("14:06")).toHaveLength(2);
+    expect(screen.getAllByText("14:06")).toHaveLength(1);
     expect(extractDate).toHaveBeenCalledTimes(1);
     expect(extractGps).toHaveBeenCalledTimes(1);
     expect(mapProps).toHaveBeenCalledTimes(1);
@@ -157,11 +170,7 @@ describe("SlideshowBottomBar", () => {
           photo("two.jpg", "coords2", ""),
           photo("three.jpg", "date", "1.2\n3.4"),
         ]}
-        showDetails={false}
-        showMap={true}
-        showClock={false}
         timeAware={false}
-        detailsAlignment="right"
       />,
     );
     expect(mapProps).toHaveBeenCalledWith(
@@ -173,16 +182,17 @@ describe("SlideshowBottomBar", () => {
       }),
     );
     expect(screen.queryByText(/% match/)).toBeNull();
-    expect(document.querySelectorAll('[data-count="3"][data-align="right"]')).toHaveLength(2);
   });
 
   it("mounts the map only while the inset is enabled", () => {
     const props = baseProps();
-    const { rerender } = render(<SlideshowBottomBar {...props} showMap={false} />);
+    const { rerender } = render(
+      <SlideshowBottomBar {...props} overlay={{ ...props.overlay, map: "off" }} />,
+    );
     expect(screen.queryByTestId("slide-map")).toBeNull();
     rerender(<SlideshowBottomBar {...props} />);
     expect(screen.getAllByTestId("slide-map")).toHaveLength(1);
-    rerender(<SlideshowBottomBar {...props} showMap={false} />);
+    rerender(<SlideshowBottomBar {...props} overlay={{ ...props.overlay, map: "off" }} />);
     expect(screen.queryByTestId("slide-map")).toBeNull();
   });
 
@@ -190,7 +200,7 @@ describe("SlideshowBottomBar", () => {
     relativeTime.mockReturnValue(null);
     render(<SlideshowBottomBar {...baseProps()} slidePhotos={[photo("plain.jpg", "date", "")]} />);
     expect(screen.queryByTestId("slide-map")).toBeNull();
-    expect(screen.getAllByText("January 2024")).toHaveLength(2);
+    expect(screen.getAllByText("January 2024")).toHaveLength(1);
   });
 
   it("describes a remixed slide with an optional swatch and descriptor", () => {
@@ -204,10 +214,10 @@ describe("SlideshowBottomBar", () => {
         remixStrategy="same-album"
       />,
     );
-    expect(screen.getAllByText(/2 photos from this album/)).toHaveLength(2);
-    expect(screen.getAllByText(/same camera body/)).toHaveLength(2);
+    expect(screen.getAllByText(/2 photos from this album/)).toHaveLength(1);
+    expect(screen.getAllByText(/same camera body/)).toHaveLength(1);
     const remixSwatches = document.querySelectorAll(".remixSwatch");
-    expect(remixSwatches).toHaveLength(2);
+    expect(remixSwatches).toHaveLength(1);
     expect(remixSwatches[0]).toHaveStyle({ backgroundColor: "rgb(12, 34, 56)" });
   });
 
@@ -251,7 +261,115 @@ describe("SlideshowBottomBar", () => {
         timeAware={false}
       />,
     );
-    expect(screen.getAllByText(/semantically similar/)).toHaveLength(2);
+    expect(screen.getAllByText(/semantically similar/)).toHaveLength(1);
     expect(screen.queryByText(/% match/)).toBeNull();
+  });
+
+  const withOverlay = (change: Partial<SlideshowOverlaySettings>, photos?: RandomPhotoRow[]) => {
+    const props = baseProps();
+    return render(
+      <SlideshowBottomBar
+        {...props}
+        {...(photos ? { slidePhotos: photos } : {})}
+        overlay={{ ...props.overlay, ...change }}
+      />,
+    );
+  };
+
+  it("puts the clock round the map, wherever the map is", () => {
+    const { container } = withOverlay({
+      clock: "dial",
+      clockPosition: "bottom-right",
+      mapPosition: "top-right",
+    });
+    const place = container.querySelector('[data-at="top-right"]');
+    expect(place).toContainElement(screen.getByTestId("slide-map"));
+    expect(place).toContainElement(screen.getByRole("img", { name: "14:05" }));
+    expect(container.querySelector('[data-at="bottom-right"]')).toBeNull();
+  });
+
+  it("keeps the dial where it was for a photograph with no place", () => {
+    const { container } = withOverlay({ clock: "dial" }, [photo("plain.jpg", "date")]);
+    expect(container.querySelector('[data-at="bottom"]')).toContainElement(
+      screen.getByRole("img", { name: "14:05" }),
+    );
+  });
+
+  it("points both hands at the time", () => {
+    const { container } = withOverlay({ clock: "analog" });
+    expect(container.querySelector('[data-hand="hour"]')).toHaveAttribute(
+      "transform",
+      "rotate(62.5 100 100)",
+    );
+    expect(container.querySelector('[data-hand="minute"]')).toHaveAttribute(
+      "transform",
+      "rotate(30 100 100)",
+    );
+  });
+
+  it("sets the time a photograph was taken beside the time now", () => {
+    withOverlay({ clock: "taken" });
+    expect(screen.getByText("14:05")).toBeInTheDocument();
+    expect(screen.getByText("10:00")).toBeInTheDocument();
+    expect(screen.getByText("2 January 2024")).toBeInTheDocument();
+  });
+
+  it("has no single time to set beside it for several photographs", () => {
+    withOverlay({ clock: "taken" }, [photo("a.jpg", "date"), photo("b.jpg", "date")]);
+    expect(screen.getByText("14:05")).toBeInTheDocument();
+    expect(screen.queryByText("10:00")).toBeNull();
+  });
+
+  it("counts the seconds only when asked, without drawing the map again", () => {
+    const { container } = withOverlay({ clock: "dial", clockSeconds: "on" });
+    act(() => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(container.querySelector('[data-hand="second"]')).toHaveAttribute(
+      "transform",
+      "rotate(30 100 100)",
+    );
+    expect(mapProps).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["all", 60],
+    ["hours", 12],
+    ["quarters", 4],
+    ["none", 0],
+  ] as const)("marks %s round the hands", (clockNotches, count) => {
+    const { container } = withOverlay({ clock: "analog", clockNotches });
+    expect(container.querySelectorAll("[data-hour]")).toHaveLength(count);
+  });
+
+  it("stacks the pieces of one place in the order chosen", () => {
+    const { container } = withOverlay({
+      clock: "digital",
+      details: "place",
+      clockPosition: "top",
+      detailsPosition: "top",
+      order: "clock-details-map",
+    });
+    const place = container.querySelector('[data-at="top"]')!;
+    expect(place.firstElementChild).toContainElement(screen.getByText("14:05"));
+  });
+
+  it("sets the time without its colon", () => {
+    withOverlay({ clock: "taken", clockFormat: "none", clockSeconds: "on" });
+    expect(screen.getByText("140500")).toBeInTheDocument();
+    expect(screen.getByText("1000")).toBeInTheDocument();
+  });
+
+  it("shows the place, the date, or neither", () => {
+    const place = withOverlay({ details: "place" });
+    expect(screen.getByText("Tokyo, Kanto, Japan")).toBeInTheDocument();
+    expect(screen.queryByText(/January 2024$/, { selector: ".detailsRow" })).toBeNull();
+    place.unmount();
+    const date = withOverlay({ details: "date" });
+    expect(screen.queryByText("Tokyo, Kanto, Japan")).toBeNull();
+    expect(screen.getByText(/recently · January 2024/)).toBeInTheDocument();
+    date.unmount();
+    withOverlay({ details: "off" });
+    expect(screen.queryByText(/recently/)).toBeNull();
   });
 });

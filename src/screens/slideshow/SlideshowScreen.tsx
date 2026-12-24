@@ -1,7 +1,16 @@
+import {
+  DEFAULT_OVERLAY,
+  knownOverlay,
+  OVERLAY_STORAGE_KEY,
+  overlayParams,
+  readStoredOverlay,
+  type SlideshowOverlaySettings,
+} from "../../util/slideshowOverlay";
 import { anniversaryPhotos } from "../../util/slideshowAnniversary";
 import { SlideshowPresets } from "../../components/slideshow/SlideshowPresets";
 import { presetQuery } from "../../util/slideshowPresets";
 import { SlideshowFilmstrip } from "../../components/slideshow/SlideshowFilmstrip";
+import { Button } from "../../components/ui/Button";
 import { Icon } from "../../components/ui/Icon";
 import { AppLink as Link } from "../../components/platform";
 import React, { useEffect, useCallback } from "react";
@@ -37,7 +46,13 @@ import { Seo } from "../../components/Seo";
 import { buildCollectionPageJsonLd, formatPageTitle } from "../../lib/seo";
 import { getPhotoAltText } from "../../lib/alt";
 import { navigateTo, reloadCurrentPage, replaceLocation } from "../../util/navigate";
-import { finishStalledSlideshowReveal, scheduleSlideshowFrame } from "../../util/slideshowFrame";
+import { isRealMouseMove, markAutomaticReload } from "../../util/slideshowBoot";
+import {
+  finishStalledSlideshowReveal,
+  pairLayerFades,
+  scheduleSlideshowFrame,
+  settleLayerOpacity,
+} from "../../util/slideshowFrame";
 import {
   chooseRecentSlideshowPhoto,
   readRecentSlideshowUrls,
@@ -101,12 +116,23 @@ import {
   toSimilarQueueRows,
 } from "../../util/slideshowRemix";
 import {
+  BINDINGS_STORAGE_KEY,
+  DEFAULT_BINDINGS,
+  knownBindings,
+  type Touch,
+  touchForControls,
+} from "../../util/slideshowBindings";
+import {
   HOLD_TO_PAUSE_MS,
   TAP_MAX_DRIFT_PX,
   DEFAULT_GESTURE_THRESHOLDS,
   resolveDragOffset,
   resolvePointerMove,
   resolvePointerUpAction,
+  dragTurnsSlide,
+  type GestureAction,
+  type GestureHint,
+  swipeAction,
 } from "../../util/slideshowGesture";
 import { decidePoolReloadAction } from "../../util/slideshowPoolReload";
 import {
@@ -152,6 +178,7 @@ import {
 // Stable empty companions array so the derived current-slide companions keep a
 // constant identity across renders for a non-remix slide (memo/dep stability).
 const EMPTY_COMPANIONS: RandomPhotoRow[] = [];
+const DATABASE_RETRY_MS = 30_000;
 const VERSION_POLL_MS = 300000;
 // Backstop hard-reload interval. Was 24h, which was killing the wake lock
 // daily on iPad PWA installs (Safari requires a user gesture to re-acquire).
@@ -219,6 +246,16 @@ export const formatSearchDbVersion = (response: Response): SearchDbVersion | nul
     label: `data ${shortVersion}`,
     title: `Photo database version ${cleaned}. Tap to check again.`,
   };
+};
+
+const CONTROLS_TOUCH: Record<Touch, string> = {
+  tap: "Tap",
+  tapLeft: "Tap the left side",
+  hold: "Press and hold",
+  swipeLeft: "Swipe left",
+  swipeRight: "Swipe right",
+  swipeUp: "Swipe up",
+  swipeDown: "Swipe down",
 };
 
 // Touch and pen pointers behave the same for this page's gesture model:
@@ -343,6 +380,7 @@ export const Slideshow: React.FC<{
     };
   }, []);
   const databaseError = databaseState[3];
+  const retryDatabase = databaseState[4];
   const buildVersionRef = React.useRef<string>(BUILD_VERSION);
   // When this document started playing, used as the session age when no shell
   // is hosting it (the shell's own start wins when there is one).
@@ -440,6 +478,7 @@ export const Slideshow: React.FC<{
           !lifetime.signal.aborted &&
           decideBuildUpdate(manifest.buildVersion, buildVersionRef.current)
         ) {
+          markAutomaticReload();
           reloadCurrentPage();
         }
       } catch (error) {
@@ -489,6 +528,7 @@ export const Slideshow: React.FC<{
       if (wakeLockRef.current || isFullscreenActiveRef.current) {
         return;
       }
+      markAutomaticReload();
       reloadCurrentPage();
     }, FALLBACK_RELOAD_MS);
     return () => clearInterval(id);
@@ -651,23 +691,17 @@ export const Slideshow: React.FC<{
     initializeWithValue: false,
   });
   const timeDelayRef = React.useRef(timeDelay);
-  const [showClock, setShowClock] = useLocalStorage("slideshow-showclock", false, {
+  const [overlay, setOverlay] = useLocalStorage(OVERLAY_STORAGE_KEY, DEFAULT_OVERLAY, {
     initializeWithValue: false,
+    deserializer: (raw) => knownOverlay(JSON.parse(raw)),
   });
-  const [showMap, setShowMap] = useLocalStorage("slideshow-showmap", false, {
+  const [bindings, setBindings] = useLocalStorage(BINDINGS_STORAGE_KEY, DEFAULT_BINDINGS, {
     initializeWithValue: false,
-  });
-  const [showDetails, setShowDetails] = useLocalStorage("slideshow-showdetails", false, {
-    initializeWithValue: false,
+    deserializer: (raw) => knownBindings(JSON.parse(raw)),
   });
   const [showCover, setShowCover] = useLocalStorage("slideshow-showcover", false, {
     initializeWithValue: false,
   });
-  const [detailsAlignment, setDetailsAlignment] = useLocalStorage(
-    "slideshow-details-alignment",
-    "center" as "left" | "center" | "right",
-    { initializeWithValue: false },
-  );
   const [timeAware, setTimeAware] = useLocalStorage("slideshow-time-aware", false, {
     initializeWithValue: false,
   });
@@ -771,6 +805,7 @@ export const Slideshow: React.FC<{
   // destructured to the same local names the rest of this component uses.
   const {
     controlsVisible,
+    showControlsHint,
     setControlsVisible,
     toolbarRef,
     isCoarsePointer,
@@ -796,9 +831,7 @@ export const Slideshow: React.FC<{
     }
     await tryAcquireWakeLock();
   }, [props.managedCodeReload, tryAcquireWakeLock]);
-  const [touchGestureHint, setTouchGestureHint] = React.useState<
-    "next" | "previous" | "controls" | "reload" | "remix" | null
-  >(null);
+  const [touchGestureHint, setTouchGestureHint] = React.useState<GestureHint | null>(null);
   const [touchPointerActive, setTouchPointerActive] = React.useState(false);
   const [touchArmed, setTouchArmed] = React.useState(false);
   // A hold-to-pause is in progress (finger still down): drives the paused pill.
@@ -846,13 +879,15 @@ export const Slideshow: React.FC<{
     // The chevron handle leads the pull; the toolbar/edge peek only enters in
     // the last 35% so the two indicators don't compete. Below 0.65 only the
     // chevron is visible.
-    stage?.style.setProperty(
+    // On the toolbar itself: these are registered not to inherit.
+    const toolbar = toolbarRef.current;
+    toolbar?.style.setProperty(
       "--touch-toolbar-show-preview-progress",
-      String(!visible && (hint === "controls" || hint === "reload") ? remapSlideshowPeek(pull) : 0),
+      String(!visible && hint === "controls" ? remapSlideshowPeek(pull) : 0),
     );
-    stage?.style.setProperty(
+    toolbar?.style.setProperty(
       "--touch-toolbar-hide-preview-progress",
-      String(visible && hint === "remix" ? remapSlideshowPeek(pull) : 0),
+      String(visible && hint === "hide" ? remapSlideshowPeek(pull) : 0),
     );
     touchAffordancesRef.current?.style.setProperty("--touch-pull-progress", String(pull));
     touchAffordancesRef.current?.style.setProperty("--touch-swipe-progress", String(swipe));
@@ -863,7 +898,7 @@ export const Slideshow: React.FC<{
         element.dataset.dragPeek === "true" ? String(peekProgress) : "0",
       );
     });
-  }, []);
+  }, [toolbarRef]);
   // Loaded for Similar mode and also whenever remixes are on, so vector
   // strategies (similar / juxtapose) can fire on the first roll. Loading
   // lazily after the first vector roll meant the first ~37% of remixes
@@ -915,6 +950,8 @@ export const Slideshow: React.FC<{
     holdPausedCadence?: boolean;
   } | null>(null);
   const suppressImageClickRef = React.useRef(false);
+  // A hold acts from a timer, when the press that set it may be renders old.
+  const actOnTouchRef = React.useRef<(action: GestureAction) => void>(() => {});
   const [bufferedPhotoSrc, setBufferedPhotoSrc] = React.useState<string | null>(null);
   // The photograph a backward drag is heading towards. Held beside the buffered
   // next one so a drag can show where it is going in either direction without
@@ -956,15 +993,23 @@ export const Slideshow: React.FC<{
    * URL Search Parameters for Slideshow Configuration
    *
    * Boolean parameters (accept: 1, true, yes, on):
-   * Display and clip settings (clock, details, map, cover, time, remix, align,
+   * Display and clip settings (the thirteen below, cover, time, remix,
    * align_cadence, clips, muted, loop, volume) are applied ONCE: each is
    * persisted and then removed from the live URL, so a reload keeps what the
    * toolbar last set rather than what the link first said.
    *
-   *   - clock=1        Show clock display
-   *   - details=1      Show photo details (location, date)
-   *   - map=1          Show map when EXIF GPS coordinates are available
    *   - cover=1        Use cover mode (vs contain)
+   *
+   * On the photograph (`util/slideshowOverlay`; 1 and 0 still mean on and off):
+   *   - map=off|round|fade|square         map_style=glass|line|water|region
+   *   - clock=off|dial|digital|analog|taken  (dial goes round the map)
+   *   - details=off|place|date|full
+   *   - clock_font=site|system|geist|serif[-square|-triangle|-heart]|pixel[-circle|-grid|-triangle|-line]
+   *   - clock_notches=all|hours|quarters|none  (for a clock with hands)
+   *   - clock_format=colon|space|none|dot|12h   clock_seconds=1
+   *   - order=map-details-clock  (any order: from the top down, where they share a place)
+   *   - text_font=site|system|geist|serif|pixel  (the details and the dates)
+   *   - map_at, clock_at, details_at = top-left|top|top-right|bottom-left|bottom|bottom-right
    *
    * Other parameters:
    *   - mode=random|weighted|similar Slideshow playback mode
@@ -978,7 +1023,6 @@ export const Slideshow: React.FC<{
    *                                 With a `photo=` permalink present the show keeps that starting
    *                                 photo — the topic controls subsequent slides and does NOT jump to the
    *                                 topic's best match.
-   *   - align=left|center|right  Set details alignment
    *   - delay=<seconds>          Set slide duration in seconds (e.g., 60 = 60 seconds)
    *   - shuffle=<number>         Similar mode only: avoid repeating the last N photos
    *   - anniversary=1            Same calendar day in earlier years, falling back to the full selection
@@ -993,7 +1037,7 @@ export const Slideshow: React.FC<{
    * Examples:
    *   /?clock=1&details=1&map=1&delay=60              All features with 60-second slides
    *   /?clock=1&delay=30                              Just clock with 30-second intervals
-   *   /?details=1&align=left                          Details aligned left (no clock)
+   *   /?details=1&details_at=bottom-left              Details in the corner (no clock)
    *   /?filter=japan&delay=45                         Japan album, 45-second slides in a shuffled pass
    *   /?mode=weighted&filter=japan                    Recent-biased weighted shuffle for one album
    *   /?mode=similar&filter=japan&shuffle=50          Similar mode, avoid the last 50 photos
@@ -1031,15 +1075,14 @@ export const Slideshow: React.FC<{
       setSlideshowMode(parsed.mode);
     }
 
-    if (parsed.clock !== null) {
-      setShowClock(parsed.clock);
+    // From storage, not the hook, which has not hydrated yet either.
+    let storedOverlay = DEFAULT_OVERLAY;
+    try {
+      storedOverlay = readStoredOverlay(window.localStorage);
+    } catch {
+      // Denied: the defaults stand.
     }
-    if (parsed.details !== null) {
-      setShowDetails(parsed.details);
-    }
-    if (parsed.map !== null) {
-      setShowMap(parsed.map);
-    }
+    setOverlay({ ...storedOverlay, ...parsed.overlay });
     if (parsed.cover !== null) {
       setShowCover(parsed.cover);
     }
@@ -1051,9 +1094,6 @@ export const Slideshow: React.FC<{
     }
     if (parsed.alignCadence !== null) {
       setAlignCadence(parsed.alignCadence);
-    }
-    if (parsed.alignment) {
-      setDetailsAlignment(parsed.alignment);
     }
     if (parsed.delayMs !== null) {
       timeDelayRef.current = parsed.delayMs;
@@ -1088,11 +1128,8 @@ export const Slideshow: React.FC<{
     setHasParsedInitialUrl(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- slideshowMode is only read as a fallback on mount
   }, [
-    setShowClock,
-    setShowDetails,
-    setShowMap,
+    setOverlay,
     setShowCover,
-    setDetailsAlignment,
     setTimeDelay,
     setShuffleHistorySize,
     setSlideshowMode,
@@ -1748,12 +1785,22 @@ export const Slideshow: React.FC<{
   // *after* a successful load that returned zero rows, so it never covered
   // this case.
   useEffect(() => {
-    if (databaseError) {
-      setSlideshowError(
-        "Couldn't load the photo database. Build a search index with `album index`.",
-      );
-    }
+    if (databaseError) setSlideshowError("Couldn't load the photo database.");
   }, [databaseError]);
+
+  // Nobody is standing by an unattended frame to press the button, so a first
+  // load that failed is tried again when the network returns, and in time
+  // regardless. Each failure is a new error, which starts the next wait.
+  useEffect(() => {
+    if (!databaseError || database) return;
+    const retry = () => retryDatabase();
+    const timer = window.setTimeout(retry, DATABASE_RETRY_MS);
+    window.addEventListener("online", retry);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retry);
+    };
+  }, [database, databaseError, retryDatabase]);
 
   useEffect(() => {
     if (!database || !hasParsedInitialUrl) {
@@ -2283,7 +2330,7 @@ export const Slideshow: React.FC<{
         // the cadence until release. The timer is cancelled by drift (move
         // handler) and by release/cancel (clearImagePointerGesture).
         const gesture = pointerGestureRef.current;
-        if (gesture) {
+        if (gesture && bindings.hold !== "none") {
           gesture.holdTimerId = window.setTimeout(() => {
             const current = pointerGestureRef.current;
             if (
@@ -2296,11 +2343,21 @@ export const Slideshow: React.FC<{
             }
             current.holdTimerId = undefined;
             current.held = true;
-            if (!isPausedRef.current) {
-              current.holdPausedCadence = true;
-              setPaused(true);
+            if (bindings.hold !== "pause") {
+              actOnTouchRef.current(
+                bindings.hold === "controls"
+                  ? current.controlsWereVisible
+                    ? "hide-controls"
+                    : "show-controls"
+                  : bindings.hold,
+              );
+            } else {
+              if (!isPausedRef.current) {
+                current.holdPausedCadence = true;
+                setPaused(true);
+              }
+              setTouchHoldActive(true);
             }
-            setTouchHoldActive(true);
             // Same tiny pulse as the swipe arm cue (no-op where unsupported).
             if (navigator.vibrate) {
               navigator.vibrate(8);
@@ -2310,6 +2367,7 @@ export const Slideshow: React.FC<{
       }
     },
     [
+      bindings.hold,
       controlsVisible,
       isSessionWakeLockActive,
       props.disabled,
@@ -2407,6 +2465,7 @@ export const Slideshow: React.FC<{
           ? { committedVertical: gesture.committedVerticalDirection }
           : {}),
         controlsWereVisible: gesture.controlsWereVisible,
+        bindings,
       });
 
       // The other axis is already committed — leave visuals untouched.
@@ -2428,26 +2487,32 @@ export const Slideshow: React.FC<{
       const live = liveDragRef.current;
       if (live.hint !== result.hint) setTouchGestureHint(result.hint);
       live.hint = result.hint;
-      live.pull = result.pullProgress;
-      live.swipe = result.swipeProgress;
+      // The slide's cue and the controls' each follow the finger, whichever way it goes.
+      const progress = Math.max(result.pullProgress, result.swipeProgress);
+      const turning = result.hint === "next" || result.hint === "previous";
+      live.pull = turning ? 0 : progress;
+      live.swipe = turning ? progress : 0;
 
       // Follow horizontal motion before the hint commits an axis. This must
       // not lock navigation: a small diagonal start can still become a pull.
-      const dragOffset = resolveDragOffset({
-        deltaX,
-        deltaY,
-        dragStarted: gesture.dragStarted === true,
-        ...(gesture.committedHorizontalDirection
-          ? { committedHorizontal: gesture.committedHorizontalDirection }
-          : {}),
-        ...(gesture.committedVerticalDirection
-          ? { committedVertical: gesture.committedVerticalDirection }
-          : {}),
-      });
+      const dragOffset = !dragTurnsSlide(deltaX, bindings)
+        ? 0
+        : resolveDragOffset({
+            deltaX,
+            deltaY,
+            dragStarted: gesture.dragStarted === true,
+            ...(gesture.committedHorizontalDirection
+              ? { committedHorizontal: gesture.committedHorizontalDirection }
+              : {}),
+            ...(gesture.committedVerticalDirection
+              ? { committedVertical: gesture.committedVerticalDirection }
+              : {}),
+          });
       if (dragOffset !== 0) {
         gesture.dragStarted = true;
       }
-      const previewSrc = dragOffset < 0 ? bufferedPhotoSrc : previousPhotoSrc;
+      const previewSrc =
+        swipeAction(deltaX, bindings) === "next" ? bufferedPhotoSrc : previousPhotoSrc;
       // The commit cue fills after 48px; a photographic reveal needs the breadth
       // of the screen. Keeping these separate avoids a near-opaque flash as soon
       // as the gesture arms.
@@ -2497,8 +2562,46 @@ export const Slideshow: React.FC<{
         }
       }
     },
-    [bufferedPhotoSrc, previousPhotoSrc, writeLiveDrag],
+    [bindings, bufferedPhotoSrc, previousPhotoSrc, writeLiveDrag],
   );
+
+  const actOnTouch = useCallback(
+    (action: GestureAction) => {
+      switch (action) {
+        case "next":
+          advanceToNextPhoto();
+          break;
+        case "previous":
+          goPrevious();
+          break;
+        case "show-controls":
+          setControlsVisible(true);
+          break;
+        case "hide-controls":
+          dismissControls();
+          break;
+        case "remix":
+          advanceCurrentSlide("user", true);
+          break;
+        case "toggle-pause":
+          setPaused(!isPausedRef.current);
+          break;
+        case "none":
+          break;
+      }
+    },
+    [
+      advanceCurrentSlide,
+      advanceToNextPhoto,
+      dismissControls,
+      goPrevious,
+      setControlsVisible,
+      setPaused,
+    ],
+  );
+  useSafeLayoutEffect(() => {
+    actOnTouchRef.current = actOnTouch;
+  }, [actOnTouch]);
 
   const handleImagePointerUp = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
@@ -2532,6 +2635,7 @@ export const Slideshow: React.FC<{
           },
           canGoPrevious,
         },
+        bindings,
       });
 
       // The browser synthesises a click after a touch pointerup; the resolver
@@ -2559,6 +2663,7 @@ export const Slideshow: React.FC<{
       });
       if (
         isTouchOrPen(gesture.pointerType) &&
+        dragTurnsSlide(event.clientX - gesture.startX, bindings) &&
         releaseDragOffset !== 0 &&
         topLayerKey !== undefined
       ) {
@@ -2578,35 +2683,9 @@ export const Slideshow: React.FC<{
         setLayerDrag(null);
       }
 
-      switch (action) {
-        case "next":
-          advanceToNextPhoto();
-          break;
-        case "previous":
-          goPrevious();
-          break;
-        case "show-controls":
-          setControlsVisible(true);
-          break;
-        case "hide-controls":
-          dismissControls();
-          break;
-        case "remix":
-          advanceCurrentSlide("user", true);
-          break;
-        case "none":
-          break;
-      }
+      actOnTouch(action);
     },
-    [
-      advanceCurrentSlide,
-      advanceToNextPhoto,
-      canGoPrevious,
-      clearImagePointerGesture,
-      dismissControls,
-      goPrevious,
-      setControlsVisible,
-    ],
+    [actOnTouch, bindings, canGoPrevious, clearImagePointerGesture],
   );
 
   const getCurrentPhotoLink = useCallback((): string => {
@@ -2840,21 +2919,28 @@ export const Slideshow: React.FC<{
   useEffect(() => {
     if (!incomingReady || !slideKey || revealed) return;
     if (priorFade) {
-      const fallback = window.setTimeout(
-        () => setLayers((prev) => revealLayers(prev, slideKey)),
-        CROSSFADE_MS + 100,
-      );
+      const fallback = window.setTimeout(() => {
+        settleLayerOpacity(topLayerElementRef.current, { finishOverdue: true });
+        setLayers((prev) => revealLayers(prev, slideKey));
+      }, CROSSFADE_MS + 100);
       return () => window.clearTimeout(fallback);
     }
     let cancelInner = () => {};
     const cancelOuter = scheduleSlideshowFrame(() => {
-      cancelInner = scheduleSlideshowFrame(() => setLayers((prev) => revealLayers(prev, slideKey)));
+      cancelInner = scheduleSlideshowFrame(() => {
+        settleLayerOpacity(topLayerElementRef.current);
+        setLayers((prev) => revealLayers(prev, slideKey));
+      });
     });
     return () => {
       cancelOuter();
       cancelInner();
     };
   }, [incomingReady, slideKey, priorFade, revealed]);
+
+  useSafeLayoutEffect(() => {
+    if (revealed) pairLayerFades(topLayerElementRef.current);
+  }, [revealed, slideKey]);
 
   // Boot/settings messages deliberately do not claim readiness. A new runtime
   // may replace the shell's retained photograph only once actual decode AND
@@ -3021,12 +3107,9 @@ export const Slideshow: React.FC<{
       ...(topic ? { topic } : {}),
       delay: timeDelay / 1000,
       shuffle: shuffleHistorySize,
-      align: detailsAlignment,
+      ...overlayParams(overlay),
       volume: clipVolume,
-      clock: showClock,
-      details: showDetails,
       cover: showCover,
-      map: showMap,
       time: timeAware,
       remix: remixEnabled,
       align_cadence: alignCadence,
@@ -3041,12 +3124,9 @@ export const Slideshow: React.FC<{
       topic,
       timeDelay,
       shuffleHistorySize,
-      detailsAlignment,
+      overlay,
       clipVolume,
-      showClock,
-      showDetails,
       showCover,
-      showMap,
       timeAware,
       remixEnabled,
       alignCadence,
@@ -3091,15 +3171,10 @@ export const Slideshow: React.FC<{
       onToggleRemix: () => setRemixEnabled((value) => !value),
       onTogglePlayClips: () => setPlayClips((value) => !value),
       onToggleClipLoop: () => setClipLoop((value) => !value),
-      onToggleClock: () => setShowClock((value) => !value),
-      onToggleDetails: () => setShowDetails((value) => !value),
-      onToggleMap: () => setShowMap((value) => !value),
+      onChangeOverlay: (change: Partial<SlideshowOverlaySettings>) =>
+        setOverlay((current) => ({ ...current, ...change })),
       onToggleCover: () => setShowCover((value) => !value),
       onToggleLongTimings: () => setShowLongTimings((value) => !value),
-      onCycleAlignment: () =>
-        setDetailsAlignment((current) =>
-          current === "left" ? "center" : current === "center" ? "right" : "left",
-        ),
       onRemixNow: () => advanceCurrentSlide("user", true),
       onToggleAlign: () => {
         setAlignCadence(!alignCadence);
@@ -3134,12 +3209,9 @@ export const Slideshow: React.FC<{
       setRemixEnabled,
       setPlayClips,
       setClipLoop,
-      setShowClock,
-      setShowDetails,
-      setShowMap,
+      setOverlay,
       setShowCover,
       setShowLongTimings,
-      setDetailsAlignment,
       advanceCurrentSlide,
       setAlignCadence,
       alignCadence,
@@ -3168,8 +3240,13 @@ export const Slideshow: React.FC<{
           <ThemeToggle />
         </div>
         {slideshowError ? (
-          <div className={commonStyles.toast}>
+          <div className={commonStyles.toast} role="alert">
             {slideshowError}{" "}
+            {databaseError && !database ? (
+              <Button size="compact" onClick={() => retryDatabase()}>
+                Try again
+              </Button>
+            ) : null}{" "}
             <Link
               href="/"
               className={styles.bootHomeLink}
@@ -3263,6 +3340,7 @@ export const Slideshow: React.FC<{
       />
 
       <div
+        role="main"
         className={styles.container}
         data-controls-visible={String(controlsVisible)}
         data-fullscreen-active={String(isFullscreenActive)}
@@ -3274,7 +3352,9 @@ export const Slideshow: React.FC<{
         ref={stageRef}
         onPointerDownCapture={extendControlsHideDeadline}
         onPointerMoveCapture={(event) => {
-          if (event.buttons) extendControlsHideDeadline();
+          if (event.buttons || (event.pointerType === "mouse" && isRealMouseMove(event))) {
+            extendControlsHideDeadline();
+          }
         }}
         onTouchStartCapture={handleAnyTouchStartCapture}
       >
@@ -3308,18 +3388,25 @@ export const Slideshow: React.FC<{
 
         {!isCoarsePointer ? (
           <>
-            <div
-              className={styles.toolbarTrigger}
-              aria-hidden="true"
-              onMouseEnter={showControlsForDesktop}
-              onMouseMove={showControlsForDesktop}
-            />
-            {!controlsVisible ? (
-              <div className={styles.toolbarHint} aria-hidden="true">
-                Move cursor to top edge for controls
-              </div>
-            ) : null}
+            {["top", "bottom"].map((edge) => (
+              <div
+                key={edge}
+                className={styles.toolbarTrigger}
+                data-edge={edge}
+                aria-hidden="true"
+                onMouseMove={(event) => {
+                  if (isRealMouseMove(event)) showControlsForDesktop();
+                }}
+              />
+            ))}
           </>
+        ) : null}
+        {showControlsHint && !touchPointerActive ? (
+          <div className={styles.toolbarHint} aria-hidden="true">
+            {isCoarsePointer
+              ? `${CONTROLS_TOUCH[touchForControls(bindings)]} for controls`
+              : "Controls are at the top and bottom edges"}
+          </div>
         ) : null}
         {isCoarsePointer ? (
           <div
@@ -3329,25 +3416,34 @@ export const Slideshow: React.FC<{
             data-touch-active={String(touchPointerActive)}
             data-touch-armed={String(touchArmed)}
             data-touch-hold={String(touchHoldActive)}
+            data-tap-turns={bindings.tap === "next" && bindings.tapLeft === "previous"}
             aria-hidden="true"
             ref={touchAffordancesRef}
           >
             {/* Top affordance removed — the toolbar slides down over the
                 same area when the user pulls, so the hint is redundant. */}
             <div className={styles.touchBottomAffordance}>
-              <span className={styles.touchPullChevron}>
-                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                  <path
-                    d="M5 12l5-5 5 5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
+              {touchGestureHint === "hide" || touchGestureHint === bindings.swipeUp ? (
+                <span className={styles.touchPullChevron}>
+                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path
+                      d="M5 12l5-5 5 5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              ) : null}
               <span className={styles.touchAffordanceLabel}>
-                {controlsVisible ? "Close settings" : "◫ Remix now"}
+                {touchGestureHint === "hide"
+                  ? "Hide controls"
+                  : touchGestureHint === "pause"
+                    ? isPaused
+                      ? "Play"
+                      : "Pause"
+                    : "◫ Remix now"}
               </span>
             </div>
             <div className={styles.touchSideAffordanceLeft}>
@@ -3394,6 +3490,7 @@ export const Slideshow: React.FC<{
         ) : null}
 
         <SlideshowToolbar
+          {...(isCoarsePointer ? { bindings, onChangeBindings: setBindings } : {})}
           anniversary={anniversary}
           noAnniversaries={noAnniversaries}
           {...toolbarActions}
@@ -3435,10 +3532,7 @@ export const Slideshow: React.FC<{
           onNext={advanceToNextPhoto}
           onHide={hideDesktopControls}
           toolbarRef={toolbarRef}
-          showClock={showClock}
-          showDetails={showDetails}
-          showMap={showMap}
-          detailsAlignment={detailsAlignment}
+          overlay={overlay}
           showCover={showCover}
           isFullscreenActive={isFullscreenActive}
           isFullscreenSupported={isFullscreenSupported}
@@ -3480,11 +3574,8 @@ export const Slideshow: React.FC<{
 
         <SlideshowBottomBar
           slidePhotos={slidePhotos}
-          showDetails={showDetails}
-          showMap={showMap}
-          showClock={showClock}
+          overlay={overlay}
           timeAware={timeAware}
-          detailsAlignment={detailsAlignment}
           remixStrategy={remixStrategy}
           remixVectorScore={remixVectorScore}
         />

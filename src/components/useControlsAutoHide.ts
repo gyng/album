@@ -1,12 +1,38 @@
 import React, { useCallback, useEffect } from "react";
+import { takeReplacementBoot } from "../util/slideshowBoot";
+import { finishStalledSlideshowReveal } from "../util/slideshowFrame";
 
 // Desktop controls auto-hide after a short idle; touch/coarse pointers get a
 // much longer dwell since the user can't mouse-out to dismiss.
 const CONTROLS_AUTO_HIDE_MS = 3000;
 const TOUCH_CONTROLS_AUTO_HIDE_MS = 30000;
+const FADE_CHECK_MS = 1000;
+
+const CONTROLS_FOUND_KEY = "slideshow-controls-found";
+
+const controlsFoundBefore = () => {
+  try {
+    return window.localStorage.getItem(CONTROLS_FOUND_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const rememberControlsFound = () => {
+  try {
+    window.localStorage.setItem(CONTROLS_FOUND_KEY, "1");
+  } catch {
+    // Storage is denied: they are told again next time.
+  }
+};
+
+const useSafeLayoutEffect = typeof window === "undefined" ? useEffect : React.useLayoutEffect;
 
 export type UseControlsAutoHide = {
   controlsVisible: boolean;
+  // The menu was up and has gone: say where it went. Only until somebody has
+  // brought it back themselves, on this browser, and not after a replacement
+  // boot, where nobody has touched anything.
+  showControlsHint: boolean;
   setControlsVisible: React.Dispatch<React.SetStateAction<boolean>>;
   toolbarRef: React.RefObject<HTMLDivElement | null>;
   isCoarsePointer: boolean;
@@ -16,8 +42,8 @@ export type UseControlsAutoHide = {
   // the toolbar is hidden by opacity, so its buttons remain in the tab order,
   // and that is the keyboard's way in.
   setKeyboardFocusInControls: (within: boolean) => void;
-  // Bump the auto-hide deadline forward (touch only) so interactions keep the
-  // toolbar awake; desktop gets this via the pointer-over-toolbar branch.
+  // Start the countdown over: a touch, or a mouse moving anywhere, since the
+  // controls stand at the edges with open photograph to cross between them.
   extendControlsHideDeadline: () => void;
   // Desktop mouse-to-top reveal (no-op on coarse pointers, and during the
   // post-Hide suppression window).
@@ -33,7 +59,14 @@ export type UseControlsAutoHide = {
 // an independent hide deadline, the animated progress ring, and
 // the desktop show/hide + post-Hide suppression.
 export const useControlsAutoHide = (): UseControlsAutoHide => {
-  const [controlsVisible, setControlsVisible] = React.useState(true);
+  // Hidden in the server's markup, so a page that reloaded itself never paints
+  // the menu; a launch opens it below, before the first hydrated paint.
+  const [controlsVisible, setControlsVisible] = React.useState(false);
+  const [controlsSeen, setControlsSeen] = React.useState(false);
+  if (controlsVisible && !controlsSeen) setControlsSeen(true);
+  // Until storage has been read, say nothing.
+  const [controlsFound, setControlsFound] = React.useState(true);
+  const openedByLaunchRef = React.useRef(false);
   // Both rings inherit this property. Updating the toolbar directly keeps
   // countdown ticks out of the slideshow's render and media lifecycle.
   const toolbarRef = React.useRef<HTMLDivElement>(null);
@@ -51,12 +84,46 @@ export const useControlsAutoHide = (): UseControlsAutoHide => {
   const suppressDesktopShowUntilRef = React.useRef(0);
 
   const extendControlsHideDeadline = useCallback(() => {
-    if (!isCoarsePointer || !controlsVisible) {
+    // No deadline: hidden, or held open by a hover or the keyboard.
+    if (controlsHideDeadlineRef.current === null) {
       return;
     }
-    controlsHideDeadlineRef.current = Date.now() + TOUCH_CONTROLS_AUTO_HIDE_MS;
+    controlsHideDeadlineRef.current =
+      Date.now() + (isCoarsePointer ? TOUCH_CONTROLS_AUTO_HIDE_MS : CONTROLS_AUTO_HIDE_MS);
     setControlsHideProgress(1);
-  }, [controlsVisible, isCoarsePointer, setControlsHideProgress]);
+  }, [isCoarsePointer, setControlsHideProgress]);
+
+  useSafeLayoutEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the address and session storage are only readable in the browser
+    setControlsFound(controlsFoundBefore());
+    if (takeReplacementBoot()) return;
+    openedByLaunchRef.current = true;
+    setControlsVisible(true);
+  }, []);
+
+  // Up again, and not because the page was opened: they know the way.
+  useEffect(() => {
+    if (!controlsVisible) return;
+    if (openedByLaunchRef.current) {
+      openedByLaunchRef.current = false;
+      return;
+    }
+    rememberControlsFound();
+    // oxlint-disable-next-line react/set-state-in-effect -- the reveal has several sources; this is where they meet
+    setControlsFound(true);
+  }, [controlsVisible]);
+
+  // WebKit can leave the fade-out pending after a runtime swap, which keeps a
+  // hidden menu painted over the photograph.
+  useEffect(() => {
+    if (controlsVisible || !controlsSeen) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      window.clearInterval(timer);
+      if (toolbarRef.current) finishStalledSlideshowReveal(toolbarRef.current, FADE_CHECK_MS);
+    }, FADE_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [controlsVisible, controlsSeen]);
 
   useEffect(() => {
     const coarsePointerQuery = window.matchMedia("(hover: none), (pointer: coarse)");
@@ -176,6 +243,7 @@ export const useControlsAutoHide = (): UseControlsAutoHide => {
 
   return {
     controlsVisible,
+    showControlsHint: controlsSeen && !controlsVisible && !controlsFound,
     setControlsVisible,
     toolbarRef,
     isCoarsePointer,
