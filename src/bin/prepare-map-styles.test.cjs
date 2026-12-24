@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {
   applyOrigin,
+  composedStyles,
   withTransit,
   quietenGalleryChrome,
   withPaletteColours,
@@ -125,13 +126,8 @@ describe("finished styles", () => {
     path.join(__dirname, "../components/map/adapters/maplibre/finishes.ts"),
     "utf8",
   );
-  const styles = fs
-    .readdirSync(path.join(__dirname, "../public/map-styles"))
-    .filter((name) => name.endsWith(".json") && !name.startsWith("theme-"))
-    .map((name) => [
-      name.replace(".json", ""),
-      JSON.parse(fs.readFileSync(path.join(__dirname, "../public/map-styles", name), "utf8")),
-    ]);
+  // Composed here: the written documents are not in a fresh checkout.
+  const styles = composedStyles("https://example.test/sprite");
 
   it("asks only for finishes the map knows how to draw", () => {
     const asked = styles.flatMap(([, { layers = [] }]) =>

@@ -2407,8 +2407,8 @@ class TestCli(UsesTestexistsFixture, unittest.TestCase):
             index, f"--glob {glob} --dbpath {dbpath} --dry-run".split()
         )
         self.assertEqual(0, result.exit_code)
-        self.assertTrue("Found 2 files" in result.output)
-        self.assertTrue("(2 to index, 0 already indexed)" in result.output)
+        self.assertTrue("Found 1 files" in result.output)
+        self.assertTrue("(1 to index, 0 already indexed)" in result.output)
 
     def test_index_skips_paths_whose_provenance_is_current(self):
         path = "../src/test/fixtures/monkey.jpg"

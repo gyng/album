@@ -5,6 +5,9 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gotoHydrated } from "./hydrated";
 
+// These play whole games, most of the usual limit even on an idle machine.
+test.setTimeout(45_000);
+
 test.use({ serviceWorkers: "block", hasTouch: true });
 let directory: string;
 let core: Buffer;
@@ -64,8 +67,6 @@ for (const { width, size } of [
   test(`Sight Lines lists its subjects and solves with ${width < 500 ? "touch" : "drag"} on a ${size}×${size} board`, async ({
     page,
   }) => {
-    // A whole game, played: most of the usual limit even on an idle machine.
-    test.setTimeout(45_000);
     await page.setViewportSize({ width, height: 900 });
     await gotoHydrated(page, "/fun/sight-lines");
     await page.getByRole("button", { name: `${size}×${size}`, exact: true }).click();
