@@ -1,7 +1,7 @@
 import { getAlbums, getImageTimestampRange } from "../album";
-import type { Content, PhotoBlock, Tags, VideoBlock } from "../types";
+import type { Content, InteractiveBlock, PhotoBlock, Tags, VideoBlock } from "../types";
 import type { AlbumPreview, HomePageData } from "../../util/pageDataTypes";
-import { mediaBlockAsPhoto } from "../../util/videoBlockMedia";
+import { isMarkedCover, mediaBlockAsPhoto } from "../../util/videoBlockMedia";
 
 const compactHomePreviewPhoto = (photo: PhotoBlock): PhotoBlock => {
   const { DateTimeOriginal, Orientation } = photo._build.exif;
@@ -70,24 +70,26 @@ export const toAlbumPreview = (album: Content): AlbumPreview => {
   // the cover the album page shares. It kept the first piece of media, so an
   // album opening on a clip had a card and a share image that disagreed. This
   // limits the serialised payload; a clip is drawn through its poster frame.
-  const coverBlocks = album.blocks.filter(
-    (block): block is PhotoBlock => block.kind === "photo" && Boolean(block.formatting?.cover),
-  );
+  const coverBlocks = album.blocks.filter(isMarkedCover);
   const fallback =
     album.blocks.find((block): block is PhotoBlock => block.kind === "photo") ??
     album.blocks.find(
       (block): block is PhotoBlock | VideoBlock => mediaBlockAsPhoto(block) !== null,
-    );
-  const previewBlocks: (PhotoBlock | VideoBlock)[] =
+    ) ??
+    album.blocks.find((block): block is InteractiveBlock => block.kind === "interactive");
+  const previewBlocks: (PhotoBlock | VideoBlock | InteractiveBlock)[] =
     fallback && !coverBlocks.some((block) => block.id === fallback.id)
       ? [...coverBlocks, fallback]
       : coverBlocks;
   return {
     ...album,
-    photoCount: album.blocks.filter((block) => block.kind === "photo" || block.kind === "video")
-      .length,
+    photoCount: album.blocks.filter((block) => block.kind !== "text").length,
     blocks: previewBlocks.map((block) =>
-      block.kind === "video" ? compactHomePreviewVideo(block) : compactHomePreviewPhoto(block),
+      block.kind === "photo"
+        ? compactHomePreviewPhoto(block)
+        : block.kind === "video"
+          ? compactHomePreviewVideo(block)
+          : block,
     ),
     _build: { ...album._build, timeRange: getImageTimestampRange(album) },
   };

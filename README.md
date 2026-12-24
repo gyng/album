@@ -154,6 +154,17 @@ elsewhere &mdash; this is a standard Next.js application.
             type: "local",
             href: "clip.mov",
             date?: "2025-11-25"
+         } | {
+            type: "interactive",
+            // An https address, or a page in a folder of the album
+            href: "https://example.github.io/art/ripples/",
+            // An image in the album folder, shown until the piece is started
+            poster: "ripples.png",
+            title: "Ripples",
+            description?: "Lines on dark water.",
+            medium?: "WebGL",
+            code?: "https://github.com/example/art",
+            date?: "2025-11-25"
          }
       >
    }
@@ -174,6 +185,14 @@ elsewhere &mdash; this is a standard Next.js application.
      ]
    }
    ```
+
+   Notes for interactive pieces (canvas, WebGL, or anything else that runs in a page):
+
+   - Photographs, clips and pieces mix freely in one album, in date order.
+   - A piece runs in a sandboxed frame with an origin of its own, so `localStorage` and cookies do not work in it, and its host must send CORS headers for module scripts and textures. GitHub Pages does, and so does this site for a piece kept in the album.
+   - The address must allow framing. GitHub Pages does.
+   - Of a piece kept in the album, its whole folder is published, except hidden files and `node_modules`.
+   - Use a PNG for the poster. The indexer reads JPEGs, so a JPEG poster would also turn up in search and the slideshow as a photograph.
 
    Notes for local videos:
 

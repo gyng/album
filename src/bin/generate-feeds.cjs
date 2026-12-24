@@ -283,17 +283,35 @@ const getAlbumFeedItems = (slug, albumPath, albumMetadata, albumLastmod) => {
   if (fs.existsSync(albumJsonPath)) {
     try {
       const albumJson = JSON.parse(fs.readFileSync(albumJsonPath, "utf-8"));
-      for (const external of albumJson.externals ?? []) {
+      // The album leaves out a piece with no title or still, so the feed does too.
+      const externals = (albumJson.externals ?? []).filter(
+        ({ type, title, poster }) => type !== "interactive" || (title && poster),
+      );
+      // A piece's still is in the folder too, and is not a photograph of its own.
+      const posters = new Set(
+        externals
+          .filter(({ type }) => type === "interactive")
+          .map(({ poster }) => `/album/${slug}#${poster}`),
+      );
+      for (let index = items.length - 1; index >= 0; index--) {
+        if (posters.has(items[index].link)) items.splice(index, 1);
+      }
+      for (const external of externals) {
         const sortDate =
           external.date?.slice(0, 10) ?? formatSitemapDate(fs.statSync(albumJsonPath).mtimeMs);
         items.push({
-          title: humanizeAlbumFeedName(external.href),
+          title: external.title ?? humanizeAlbumFeedName(external.href),
           description: joinFeedDescriptionParts(
+            external.description,
             `External item from ${albumMetadata.title}`,
             albumMetadata.description,
           ),
           link:
-            external.type === "youtube" ? youtubeAnchorLink(slug, external.href) : `/album/${slug}`,
+            external.type === "youtube"
+              ? youtubeAnchorLink(slug, external.href)
+              : external.type === "interactive"
+                ? `/album/${slug}#${encodeURIComponent(external.poster)}`
+                : `/album/${slug}`,
           // Keyed off the (unique) external href, which readers already know
           // these items by.
           guid: external.href,

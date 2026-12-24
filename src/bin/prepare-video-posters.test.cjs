@@ -6,7 +6,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const { prepareVideoPosters, VIDEO_EXTENSIONS } = require("./prepare-video-posters.cjs");
+const {
+  prepareVideoPosters,
+  publishInteractivePieces,
+  VIDEO_EXTENSIONS,
+} = require("./prepare-video-posters.cjs");
 const { posterPathsFor } = require("../services/videoPoster.ts");
 
 const makeAlbums = (files) => {
@@ -267,5 +271,37 @@ describe("prepareVideoPosters", () => {
 
     expect(summary.videosDiscovered).toBe(0);
     expect(summary.failures).toEqual([]);
+  });
+});
+
+describe("publishInteractivePieces", () => {
+  it("publishes only the folders pieces are declared in, and takes old ones away", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-pieces-"));
+    const albumsDir = path.join(root, "albums");
+    const publicAlbumsDir = path.join(root, "public");
+    for (const folder of ["ripples", "private"]) {
+      fs.mkdirSync(path.join(albumsDir, "art", folder), { recursive: true });
+      fs.writeFileSync(path.join(albumsDir, "art", folder, "index.html"), folder);
+    }
+    fs.writeFileSync(path.join(albumsDir, "art", "ripples", ".env"), "secret");
+    const old = path.join(publicAlbumsDir, "art", ".interactive", "old");
+    fs.mkdirSync(old, { recursive: true });
+    fs.writeFileSync(
+      path.join(albumsDir, "art", "album.json"),
+      JSON.stringify({
+        externals: [
+          { type: "interactive", href: "ripples/index.html" },
+          { type: "interactive", href: "../art/private/index.html" },
+          { type: "interactive", href: "https://art.example/" },
+        ],
+      }),
+    );
+
+    expect(publishInteractivePieces({ albumsDir, publicAlbumsDir })).toEqual(["art/ripples"]);
+    expect(fs.readdirSync(path.join(publicAlbumsDir, "art", ".interactive"))).toEqual(["ripples"]);
+    expect(fs.readdirSync(path.join(publicAlbumsDir, "art", ".interactive", "ripples"))).toEqual([
+      "index.html",
+    ]);
+    fs.rmSync(root, { recursive: true, force: true });
   });
 });

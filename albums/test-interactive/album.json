@@ -1,0 +1,32 @@
+{
+  "sort": "newest-first",
+  "externals": [
+    {
+      "type": "interactive",
+      "href": "ripples/index.html",
+      "poster": "ripples.png",
+      "title": "Ripples",
+      "description": "Lines on dark water. Touch the surface.",
+      "medium": "Canvas",
+      "date": "2026-12-25"
+    },
+    {
+      "type": "interactive",
+      "href": "ember/index.html",
+      "poster": "ember.png",
+      "title": "Ember",
+      "description": "Coals that brighten where you breathe on them.",
+      "medium": "WebGL",
+      "date": "2026-12-22"
+    },
+    {
+      "type": "interactive",
+      "href": "murmuration/index.html",
+      "poster": "murmuration.png",
+      "title": "Murmuration",
+      "description": "Starlings before dark, wary of the pointer.",
+      "medium": "Canvas",
+      "date": "2026-12-20"
+    }
+  ]
+}

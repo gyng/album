@@ -10,6 +10,11 @@ describe("formatMediaCount", () => {
     expect(formatMediaCount(1234, 0)).toBe("1,234 photos");
   });
 
+  it("names interactive pieces beside them", () => {
+    expect(formatMediaCount(0, 0, 3)).toBe("3 interactive pieces");
+    expect(formatMediaCount(2, 1, 1)).toBe("2 photos, 1 clip and 1 interactive piece");
+  });
+
   it("counts a list by its media kinds", () => {
     expect(formatMediaCountOf([{}, { mediaKind: "video" }, {}])).toBe("2 photos and 1 clip");
   });

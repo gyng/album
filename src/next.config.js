@@ -78,6 +78,17 @@ const nextConfig = {
       ],
     },
     {
+      // An interactive piece kept in an album is served from this site's own
+      // address. In an album its frame seals it off; this does the same when it
+      // is opened on its own. Having no origin then, it needs CORS even for its
+      // own module scripts, textures and data.
+      source: "/data/albums/:album/.interactive/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "sandbox allow-scripts allow-pointer-lock" },
+        { key: "Access-Control-Allow-Origin", value: "*" },
+      ],
+    },
+    {
       source: "/data/map-thumbnails/:album/:file",
       headers: [
         { key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" },

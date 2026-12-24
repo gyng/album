@@ -1,4 +1,12 @@
-import type { Content, IBlock, PhotoBlock, TextBlock, VideoBlock } from "../services/types";
+import type {
+  Content,
+  IBlock,
+  InteractiveBlock,
+  PhotoBlock,
+  TextBlock,
+  VideoBlock,
+} from "../services/types";
+import { InteractiveBlockEl } from "./InteractiveBlock";
 import { PhotoBlockEl } from "./Photo";
 import styles from "./PhotoAlbum.module.css";
 import { TextBlockEl } from "./TextBlock";
@@ -46,6 +54,8 @@ export const Block: React.FC<{
       } else {
         return <pre>Unsupported video type {JSON.stringify(props.b, null, 2)}</pre>;
       }
+    case "interactive":
+      return <InteractiveBlockEl block={props.b as InteractiveBlock} />;
     default:
       return <pre>Unsupported block {JSON.stringify(props.b, null, 2)}</pre>;
   }

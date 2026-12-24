@@ -21,6 +21,7 @@ const {
 } = require("../services/videoPoster.ts");
 const { reconcileInferredLocation } = require("../services/clipLocation.ts");
 const { readMovieExif } = require("../services/movieExif.ts");
+const { INTERACTIVE_DIR, localPieceFolder } = require("../services/interactive.ts");
 const { ensureYoutubePoster } = require("../services/youtubeExternal.ts");
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"]);
@@ -64,7 +65,7 @@ const readPhotoPlaceWithExifr = async (photoPath) => {
 
 // Externals are declared per album in the v2 manifest. A malformed manifest is
 // a content problem, not a build failure: the album pages report it themselves.
-const listYoutubeExternals = ({ albumsDir, includeTestAlbums }) => {
+const listExternals = ({ albumsDir, includeTestAlbums, type }) => {
   if (!fs.existsSync(albumsDir)) {
     return [];
   }
@@ -90,9 +91,49 @@ const listYoutubeExternals = ({ albumsDir, includeTestAlbums }) => {
 
       const externals = Array.isArray(manifest?.externals) ? manifest.externals : [];
       return externals
-        .filter((external) => external?.type === "youtube" && typeof external.href === "string")
+        .filter((external) => external?.type === type && typeof external.href === "string")
         .map((external) => ({ albumName: album.name, external }));
     });
+};
+
+/** Publishes the interactive pieces kept in album folders, replacing the last copies. */
+const publishInteractivePieces = ({
+  albumsDir = path.resolve(__dirname, "..", "..", "albums"),
+  publicAlbumsDir = path.resolve(__dirname, "..", "public", "data", "albums"),
+  includeTestAlbums = process.env.ALBUM_INCLUDE_TEST_ALBUMS === "1",
+} = {}) => {
+  if (fs.existsSync(publicAlbumsDir)) {
+    for (const album of fs.readdirSync(publicAlbumsDir)) {
+      const last = path.join(publicAlbumsDir, album, INTERACTIVE_DIR);
+      if (fs.existsSync(last)) fs.rmSync(last, { recursive: true });
+    }
+  }
+  const published = new Set();
+  for (const { albumName, external } of listExternals({
+    albumsDir,
+    includeTestAlbums,
+    type: "interactive",
+  })) {
+    const folder = localPieceFolder(external.href);
+    if (!folder) continue;
+    const source = path.join(albumsDir, albumName, folder);
+    if (!fs.existsSync(source)) {
+      console.warn(`No folder for the interactive piece ${albumName}/${external.href}`);
+      continue;
+    }
+    fs.cpSync(source, path.join(publicAlbumsDir, albumName, INTERACTIVE_DIR, folder), {
+      recursive: true,
+      // What a working folder holds beside the piece: .git, .env, dependencies.
+      filter: (file) => {
+        const name = path.basename(file);
+        return (
+          !name.startsWith(".") && name !== "node_modules" && !/:zone\.identifier$/i.test(name)
+        );
+      },
+    });
+    published.add(`${albumName}/${folder}`);
+  }
+  return [...published];
 };
 
 const prepareVideoPosters = async ({
@@ -124,7 +165,7 @@ const prepareVideoPosters = async ({
 } = {}) => {
   const startedAt = Date.now();
   const videos = listAlbumFiles({ albumsDir, includeTestAlbums, matches: isVideoFile });
-  const externals = listYoutubeExternals({ albumsDir, includeTestAlbums });
+  const externals = listExternals({ albumsDir, includeTestAlbums, type: "youtube" });
   const summary = {
     videosDiscovered: videos.length,
     postersExtracted: 0,
@@ -219,14 +260,15 @@ const prepareVideoPosters = async ({
   return summary;
 };
 
-module.exports = { prepareVideoPosters, VIDEO_EXTENSIONS };
+module.exports = { prepareVideoPosters, publishInteractivePieces, VIDEO_EXTENSIONS };
 
 /* istanbul ignore next -- direct CLI dispatch; preparation is tested through its exported API */
 if (require.main === module) {
+  const interactivePieces = publishInteractivePieces();
   const jobs = Number(process.env.ALBUM_VIDEO_JOBS ?? 2);
   prepareVideoPosters({ jobs })
     .then((summary) => {
-      console.log(JSON.stringify(summary, null, 2));
+      console.log(JSON.stringify({ ...summary, interactivePieces }, null, 2));
     })
     .catch((err) => {
       console.error(err);

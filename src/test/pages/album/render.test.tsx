@@ -182,6 +182,25 @@ describe("album page shell", () => {
     );
   });
 
+  it("offers no trips, map, timeline or slideshow for an album of interactive pieces", () => {
+    const piece = {
+      kind: "interactive" as const,
+      id: "ripples.png",
+      data: {
+        type: "interactive" as const,
+        href: "https://art.example/",
+        poster: "ripples.png",
+        title: "Ripples",
+      },
+      _build: { src: "https://art.example/", width: 4, height: 3, srcset: [] },
+    };
+    const { rerender } = render(<AlbumPage album={album({ blocks: [piece] })} />);
+    expect(screen.queryByRole("group", { name: "Album navigation" })).toBeNull();
+
+    rerender(<AlbumPage album={album({ blocks: [piece, photo()] })} />);
+    expect(screen.getByRole("group", { name: "Album navigation" })).toBeTruthy();
+  });
+
   it("returns not-found when a build request has no album slug", async () => {
     await expect(getStaticProps({ params: {} } as never)).resolves.toEqual({ notFound: true });
   });

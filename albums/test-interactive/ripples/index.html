@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ripples</title>
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #04161d;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+  </style>
+  <canvas></canvas>
+  <script>
+    const canvas = document.querySelector("canvas");
+    const c = canvas.getContext("2d");
+    // ?still=1 draws one fixed moment, for the poster.
+    const still = new URLSearchParams(location.search).has("still");
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let seed = 7;
+    const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    let w, h, dpr;
+    const drops = [];
+    const drop = (x, y, at, strength = 1) => {
+      drops.push({ x, y, at, strength });
+      if (drops.length > 14) drops.shift();
+    };
+    const SPEED = 0.16;
+    const LEVELS = 7;
+    const resize = () => {
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      w = canvas.width = Math.round(innerWidth * dpr);
+      h = canvas.height = Math.round(innerHeight * dpr);
+    };
+    const heightAt = (x, y, now) => {
+      let sum = 0;
+      for (const d of drops) {
+        const age = now - d.at;
+        if (age < 0) continue;
+        const r = Math.hypot(x - d.x, (y - d.y) * 1.9);
+        const behind = age * SPEED - r;
+        if (behind < -0.02) continue;
+        sum +=
+          (d.strength *
+            Math.sin(behind * 62) *
+            Math.exp(-behind * 7) *
+            Math.exp(-age * 0.42) *
+            Math.min(1, (behind + 0.02) * 40)) /
+          (1 + r * 1.6);
+      }
+      return sum;
+    };
+    const draw = (now) => {
+      const aspect = w / h;
+      const ground = c.createLinearGradient(0, 0, 0, h);
+      ground.addColorStop(0, "#071f2b");
+      ground.addColorStop(0.55, "#06303a");
+      ground.addColorStop(1, "#02090d");
+      c.fillStyle = ground;
+      c.fillRect(0, 0, w, h);
+      const rows = 74;
+      const step = Math.max(5 * dpr, w / 320);
+      for (let i = 0; i < rows; i++) {
+        const t = (i + 0.5) / rows;
+        const v = Math.pow(t, 1.45);
+        const y = h * (0.06 + v * 0.98);
+        const lift = h * (0.02 + v * 0.13);
+        const points = [];
+        for (let x = 0; x <= w + step; x += step) {
+          const wave = heightAt((x / w) * aspect, v, now);
+          const swell = Math.sin((x / w) * 5 + i * 0.32 + now * 0.35) * 0.05;
+          points.push([x, y - (wave + swell) * lift, Math.max(0, wave)]);
+        }
+        // Water in front hides the line behind it.
+        c.beginPath();
+        for (const [x, py] of points) c.lineTo(x, py);
+        c.lineTo(w, h);
+        c.lineTo(0, h);
+        c.fillStyle = ground;
+        c.fill();
+        // One stroke per level of crest, so only the crests catch the light.
+        c.lineWidth = dpr * (0.7 + v * 1.4);
+        for (let level = 0; level < LEVELS; level++) {
+          c.beginPath();
+          for (let k = 1; k < points.length; k++) {
+            const lit = Math.min(LEVELS - 1, Math.floor(points[k][2] * 5 * LEVELS));
+            if (lit !== level) continue;
+            c.moveTo(points[k - 1][0], points[k - 1][1]);
+            c.lineTo(points[k][0], points[k][1]);
+          }
+          const g = level / (LEVELS - 1);
+          const mix = (a, b) => Math.round(a + (b - a) * g);
+          c.strokeStyle = `rgb(${mix(38, 255)} ${mix(128, 196)} ${mix(140, 128)} / ${0.3 + v * 0.45 + g * 0.35})`;
+          c.stroke();
+        }
+      }
+    };
+    addEventListener("resize", () => {
+      resize();
+      if (still) draw(5);
+    });
+    resize();
+    if (still) {
+      const aspect = w / h;
+      drop(aspect * 0.34, 0.36, 1.2, 1.5);
+      drop(aspect * 0.7, 0.55, 2, 1.5);
+      drop(aspect * 0.52, 0.2, 3, 1.2);
+      draw(5);
+    } else {
+      const now = () => performance.now() / 1000;
+      const poke = (event, strength) =>
+        drop(
+          (event.clientX / innerWidth) * (w / h),
+          Math.max(0, event.clientY / innerHeight - 0.06) / 0.98,
+          now(),
+          strength,
+        );
+      let last = 0;
+      canvas.addEventListener("pointerdown", (event) => poke(event, 1.6));
+      canvas.addEventListener("pointermove", (event) => {
+        if (!event.buttons && event.pointerType !== "mouse") return;
+        if (now() - last < 0.22) return;
+        last = now();
+        poke(event, event.buttons ? 1 : 0.35);
+      });
+      let next = 0.4;
+      const frame = () => {
+        if (!calm && now() > next) {
+          drop(random() * (w / h), 0.1 + random() * 0.8, now(), 0.6 + random() * 0.8);
+          next = now() + 1.4 + random() * 2.4;
+        }
+        draw(now());
+        requestAnimationFrame(frame);
+      };
+      frame();
+    }
+  </script>
+</html>

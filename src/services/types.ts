@@ -205,6 +205,38 @@ export interface SerializedVideoBlock extends Partial<VideoBlock> {
       };
 }
 
+/** What `album.json` says about a piece that runs in the page. */
+export type InteractiveData = {
+  type: "interactive";
+  /** An https address, or a page in a folder of the album. */
+  href: string;
+  /** An image in the album's folder: the still shown until the piece is started. */
+  poster: string;
+  title: string;
+  description?: string;
+  /** What it is made with, eg, "WebGL". */
+  medium?: string;
+  /** Where its source can be read. */
+  code?: string;
+  /** YYYY-MM-DD */
+  date?: string;
+};
+
+export interface InteractiveBlock extends IBlock {
+  kind: "interactive";
+  /** The still's filename, which is also the page anchor. */
+  id: string;
+  data: InteractiveData;
+  formatting?: { cover?: boolean };
+  _build: {
+    /** What the frame loads. */
+    src: string;
+    width: number;
+    height: number;
+    srcset: OptimisedPhoto[];
+  };
+}
+
 export interface IBlock {
   kind: unknown;
   data: unknown;
@@ -213,7 +245,7 @@ export interface IBlock {
   _build?: unknown;
 }
 
-export type Block = PhotoBlock | TextBlock | VideoBlock;
+export type Block = PhotoBlock | TextBlock | VideoBlock | InteractiveBlock;
 export type SerializedBlock = SerializedPhotoBlock | SerializedTextBlock | SerializedVideoBlock;
 
 export type Content = {
@@ -249,7 +281,7 @@ export interface SerializedContent {
 export interface V2AlbumMetadata {
   sort?: "newest-first" | "oldest-first";
   cover?: string;
-  externals?: Array<VideoBlock["data"]>;
+  externals?: Array<VideoBlock["data"] | InteractiveData>;
   // TODO: use EXIF for title/notes
 }
 

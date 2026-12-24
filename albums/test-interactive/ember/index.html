@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ember</title>
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    body {
+      background: #0a0403;
+    }
+  </style>
+  <canvas></canvas>
+  <script>
+    const canvas = document.querySelector("canvas");
+    const still = new URLSearchParams(location.search).has("still");
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const gl = canvas.getContext("webgl", { antialias: false });
+    const fragment = `
+      precision highp float;
+      uniform vec2 size, breath;
+      uniform float time, heat;
+      vec2 hash(vec2 p) {
+        p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+        return fract(sin(p) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i).x, hash(i + vec2(1, 0)).x, f.x),
+          mix(hash(i + vec2(0, 1)).x, hash(i + vec2(1, 1)).x, f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float sum = 0.0, amp = 0.5;
+        for (int i = 0; i < 5; i++) { sum += amp * noise(p); p = p * 2.03 + 7.1; amp *= 0.5; }
+        return sum;
+      }
+      void main() {
+        vec2 uv = gl_FragCoord.xy / size.x;
+        vec2 p = uv * 5.0 + (fbm(uv * 6.0) - 0.5) * 0.7;
+        vec2 cell = floor(p);
+        float a = 9.0, b = 9.0, coal = 0.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 g = cell + vec2(x, y);
+          vec2 h = hash(g);
+          float d = length(p - g - 0.15 - h * 0.7);
+          if (d < a) { b = a; a = d; coal = h.x; } else if (d < b) b = d;
+        }
+        float seam = b - a;
+        float near = exp(-dot(uv - breath, uv - breath) * 14.0) * heat;
+        float pulse = 0.5 + 0.5 * sin(time * (0.35 + coal * 0.5) + coal * 40.0);
+        float glow = clamp(0.32 + 0.4 * pulse + near * 1.1, 0.0, 1.6);
+        float crust = fbm(p * 3.2 + coal * 9.0);
+        float hot = glow * exp(-seam * mix(9.0, 3.2, clamp(glow - 0.4, 0.0, 1.0)));
+        hot += glow * 0.35 * smoothstep(0.52, 0.72, fbm(p * 5.0 - time * 0.06));
+        vec3 ash = mix(vec3(0.035, 0.018, 0.016), vec3(0.17, 0.14, 0.13), crust * smoothstep(0.0, 0.5, seam));
+        vec3 fire = vec3(1.0, 0.24, 0.04) * hot + vec3(1.0, 0.7, 0.25) * hot * hot * 0.8;
+        gl_FragColor = vec4(1.0 - exp(-(ash + fire) * 1.5), 1.0);
+      }`;
+    const program = gl.createProgram();
+    for (const [type, source] of [
+      [gl.VERTEX_SHADER, "attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}"],
+      [gl.FRAGMENT_SHADER, fragment],
+    ]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+        throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.bindAttribLocation(program, 0, "p");
+    gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
+    const at = (name) => gl.getUniformLocation(program, name);
+    const uniforms = { size: at("size"), breath: at("breath"), time: at("time"), heat: at("heat") };
+    const breath = { x: 0.62, y: 0.6, heat: still ? 0.9 : 0 };
+    const resize = () => {
+      const dpr = Math.min(devicePixelRatio || 1, 1.5);
+      canvas.width = Math.round(innerWidth * dpr);
+      canvas.height = Math.round(innerHeight * dpr);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    };
+    const draw = (time) => {
+      gl.uniform2f(uniforms.size, canvas.width, canvas.height);
+      gl.uniform2f(uniforms.breath, breath.x, breath.y);
+      gl.uniform1f(uniforms.time, time);
+      gl.uniform1f(uniforms.heat, breath.heat);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    let blowing = false;
+    const move = (event) => {
+      breath.x = event.clientX / innerWidth;
+      breath.y = (innerHeight - event.clientY) / innerWidth;
+      blowing = true;
+    };
+    addEventListener("pointerdown", move);
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", (event) => (blowing = event.pointerType === "mouse"));
+    document.documentElement.addEventListener("pointerleave", () => (blowing = false));
+    resize();
+    addEventListener("resize", () => {
+      resize();
+      draw(4);
+    });
+    const frame = (now) => {
+      breath.heat += ((blowing ? 1 : 0) - breath.heat) * 0.04;
+      draw(4 + (now / 1000) * (calm ? 0.2 : 1));
+      requestAnimationFrame(frame);
+    };
+    draw(4);
+    if (!still) requestAnimationFrame(frame);
+  </script>
+</html>

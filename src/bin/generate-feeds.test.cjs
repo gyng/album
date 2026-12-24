@@ -234,6 +234,30 @@ describe("static feed generation", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it("lists an interactive piece by its title, and its still only once", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-feeds-interactive-"));
+    const albumPath = path.join(root, "art");
+    fs.mkdirSync(albumPath);
+    fs.writeFileSync(path.join(albumPath, "ripples.png"), "still");
+    writeJson(path.join(albumPath, "album.json"), {
+      externals: [
+        {
+          type: "interactive",
+          href: "https://a.example/",
+          poster: "ripples.png",
+          title: "Ripples",
+        },
+      ],
+    });
+
+    const items = getAlbumFeedItems("art", albumPath, { title: "Art" }, "2025-01-01");
+
+    expect(items.map(({ title, link }) => [title, link])).toEqual([
+      ["Ripples", "/album/art#ripples.png"],
+    ]);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it("uses the console logger by default and handles an absent stale-feed root", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-feeds-console-"));
     const albumsDirectory = path.join(root, "albums");

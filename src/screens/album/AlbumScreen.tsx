@@ -13,7 +13,7 @@ import { PhotoAlbum } from "../../components/PhotoAlbum";
 import { AlbumTripsView } from "../../components/AlbumTripsView";
 import { AlbumNeighbours } from "../../components/AlbumNeighbours";
 import { getDisplayDimensions } from "../../util/photoDimensions";
-import { coverBlockOf, mediaBlockAsPhoto } from "../../util/videoBlockMedia";
+import { coverBlockOf, blockStill } from "../../util/videoBlockMedia";
 import { Footer, buttonStyles } from "../../components/ui";
 import commonStyles from "../../styles/common.module.css";
 import styles from "./AlbumScreen.module.css";
@@ -80,7 +80,11 @@ const AlbumScreen = ({ album }: AlbumScreenProps) => {
   // described as clips rather than as zero photos.
   const photoCount = album.blocks.filter((block) => block.kind === "photo").length;
   const clipCount = album.blocks.filter((block) => block.kind === "video").length;
-  const mediaCount = formatMediaCount(photoCount, clipCount);
+  const pieceCount = album.blocks.filter((block) => block.kind === "interactive").length;
+  // Trips, the map, the timeline and the slideshow are all drawn from
+  // photographs and clips, and would each open empty.
+  const onlyPieces = pieceCount > 0 && photoCount + clipCount === 0;
+  const mediaCount = formatMediaCount(photoCount, clipCount, pieceCount);
 
   const cover = coverBlockOf(album.blocks);
 
@@ -89,7 +93,7 @@ const AlbumScreen = ({ album }: AlbumScreenProps) => {
   // a clip's poster included.
   const widest = album.blocks
     .flatMap((block) => {
-      const media = mediaBlockAsPhoto(block);
+      const media = blockStill(block);
       return media ? [getDisplayDimensions(media)] : [];
     })
     .reduce<{ width: number; height: number } | null>(
@@ -107,7 +111,9 @@ const AlbumScreen = ({ album }: AlbumScreenProps) => {
     <>
       <Seo
         title={formatPageTitle(title)}
-        description={album.kicker ?? `${title} photo album: ${mediaCount}`}
+        description={
+          album.kicker ?? `${title} ${onlyPieces ? "album" : "photo album"}: ${mediaCount}`
+        }
         pathname={`/album/${album._build.slug}`}
         {...(coverImageSrc ? { image: coverImageSrc } : {})}
         type="article"
@@ -121,7 +127,8 @@ const AlbumScreen = ({ album }: AlbumScreenProps) => {
           buildCollectionPageJsonLd(
             {
               name: formatPageTitle(title),
-              description: album.kicker ?? `${title} photo album: ${mediaCount}`,
+              description:
+                album.kicker ?? `${title} ${onlyPieces ? "album" : "photo album"}: ${mediaCount}`,
               pathname: `/album/${album._build.slug}`,
               ...(coverImageAbsolute ? { image: coverImageAbsolute } : {}),
             },
@@ -144,41 +151,49 @@ const AlbumScreen = ({ album }: AlbumScreenProps) => {
         routeKey={`${albumName}:${view}`}
         navigation={
           <GlobalNav
-            themeAdjacentItem={
-              <div className={styles.controls} role="group" aria-label="Album navigation">
-                {/* One of the album's views, named like its siblings here rather
+            {...(onlyPieces
+              ? {}
+              : {
+                  themeAdjacentItem: (
+                    <div className={styles.controls} role="group" aria-label="Album navigation">
+                      {/* One of the album's views, named like its siblings here rather
                   than shaped as a switch — and a link, so it survives without
                   JavaScript and can be shared. Putting it above the photographs
                   pushed the first one below the fold on a split-screen tablet. */}
-                <Link
-                  href={view === "trips" ? `/album/${albumName}` : `/album/${albumName}?view=trips`}
-                  className={`${buttonStyles.base} ${commonStyles.navContext}`}
-                >
-                  {view === "trips" ? "Album grid" : "Album trips"}
-                </Link>
+                      <Link
+                        href={
+                          view === "trips"
+                            ? `/album/${albumName}`
+                            : `/album/${albumName}?view=trips`
+                        }
+                        className={`${buttonStyles.base} ${commonStyles.navContext}`}
+                      >
+                        {view === "trips" ? "Album grid" : "Album trips"}
+                      </Link>
 
-                <Link
-                  href={`/map?${new URLSearchParams({ filter_album: albumName })}`}
-                  className={`${buttonStyles.base} ${commonStyles.navContext}`}
-                >
-                  Album map
-                </Link>
+                      <Link
+                        href={`/map?${new URLSearchParams({ filter_album: albumName })}`}
+                        className={`${buttonStyles.base} ${commonStyles.navContext}`}
+                      >
+                        Album map
+                      </Link>
 
-                <Link
-                  href={`/explore/timeline?${new URLSearchParams({ filter_album: albumName })}`}
-                  className={`${buttonStyles.base} ${commonStyles.navContext}`}
-                >
-                  Album timeline
-                </Link>
+                      <Link
+                        href={`/explore/timeline?${new URLSearchParams({ filter_album: albumName })}`}
+                        className={`${buttonStyles.base} ${commonStyles.navContext}`}
+                      >
+                        Album timeline
+                      </Link>
 
-                <Link
-                  href={`/slideshow/shell?${new URLSearchParams({ filter: albumName })}`}
-                  className={`${buttonStyles.base} ${commonStyles.navContext}`}
-                >
-                  Album slideshow
-                </Link>
-              </div>
-            }
+                      <Link
+                        href={`/slideshow/shell?${new URLSearchParams({ filter: albumName })}`}
+                        className={`${buttonStyles.base} ${commonStyles.navContext}`}
+                      >
+                        Album slideshow
+                      </Link>
+                    </div>
+                  ),
+                })}
           />
         }
       >

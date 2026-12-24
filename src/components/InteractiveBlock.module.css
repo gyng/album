@@ -1,0 +1,106 @@
+/* Sized as a clip is: as wide as the row allows, never taller than the screen
+   leaves with the controls in view. */
+.block {
+  --piece-width: min(90%, calc(80svh * var(--piece-ratio)));
+  display: grid;
+  gap: var(--space-3);
+  justify-items: center;
+  inline-size: 100%;
+  scroll-margin-block-start: var(--space-5);
+}
+
+.stage {
+  position: relative;
+  overflow: hidden;
+  inline-size: var(--piece-width);
+  aspect-ratio: var(--piece-ratio);
+  background: var(--c-surface);
+}
+
+.stage:fullscreen {
+  inline-size: 100%;
+  block-size: 100%;
+  aspect-ratio: auto;
+  background: var(--c-black);
+}
+
+.stage iframe,
+.start,
+.start img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+}
+
+.start {
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.start img {
+  object-fit: cover;
+}
+
+.playMark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--size-80);
+  block-size: var(--size-80);
+  margin: auto;
+  border-radius: var(--radius-pill);
+  background: var(--c-overlay-dark);
+  color: var(--c-white);
+  font-size: var(--fs-l);
+  transition: background-color var(--t-fast);
+}
+
+.start:hover .playMark {
+  background: var(--c-black);
+}
+
+/* As wide as the piece, but a tall one is too narrow for its own words. */
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  inline-size: max(var(--piece-width), min(90%, calc(var(--size-360) * 2)));
+}
+
+.words {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.words p {
+  margin: 0;
+}
+
+.words h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.controls,
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.links {
+  gap: var(--space-1) var(--space-4);
+}
+
+@media (max-width: 720px) {
+  .block {
+    --piece-width: min(100%, calc(80svh * var(--piece-ratio)));
+  }
+
+  .label {
+    inline-size: calc(100% - 2 * var(--page-gutter));
+  }
+}

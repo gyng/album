@@ -6804,9 +6804,17 @@ def find_files(
                 return parts[index + 1].startswith("test-")
         return False
 
+    # An album is one folder deep. "**" is not: without this, a picture an
+    # interactive piece loads from its own folder was indexed as a photograph.
+    def is_inside_album_folder(path: Path) -> bool:
+        parts = path.parts
+        return "albums" in parts[:-3]
+
     for pat in patterns:
         path_pattern = os.path.join(directory, pat)
         for p in Path(directory).glob(path_pattern, case_sensitive=False):
+            if is_inside_album_folder(p):
+                continue
             if not include_test_albums and is_test_album_path(p):
                 continue
             resolved = str(p)

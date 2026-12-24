@@ -193,6 +193,63 @@ describe("getAlbum", () => {
     });
   });
 
+  it("puts an interactive piece where its still was, and leaves out one without", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-interactive-"));
+    const albumDir = path.join(root, "art");
+    fs.mkdirSync(albumDir);
+    for (const file of ["photo.jpg", "ripples.png"]) {
+      fs.writeFileSync(path.join(albumDir, file), "image");
+    }
+    fs.writeFileSync(
+      path.join(albumDir, "album.json"),
+      JSON.stringify({
+        cover: "ripples.png",
+        externals: ["ripples.png", "missing.png"].map((poster) => ({
+          type: "interactive",
+          href: "https://art.example/ripples/",
+          poster,
+          title: "Ripples",
+          date: "2026-01-02",
+        })),
+      }),
+    );
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    mockDeserialize.mockImplementationOnce(async (serialized) => ({
+      ...(serialized as unknown as Content),
+      blocks: serialized.blocks.map((block) =>
+        block.kind === "photo"
+          ? {
+              ...block,
+              _build: {
+                width: 4,
+                height: 3,
+                exif: {},
+                tags: {},
+                srcset: [{ src: `/${block.id}@800.avif`, width: 800, height: 600 }],
+              },
+            }
+          : (block as TextBlock),
+      ),
+      _build: { slug: "art", srcdir: albumDir },
+    }));
+
+    try {
+      const album = await getAlbum(albumDir);
+      expect(
+        album.blocks.map(({ kind, id }) => (kind === "text" ? kind : `${kind} ${id}`)),
+      ).toEqual(["text", "photo photo.jpg", "interactive ripples.png"]);
+      expect(album.blocks[2]).toMatchObject({
+        formatting: { cover: true },
+        _build: { src: "https://art.example/ripples/", width: 4, height: 3 },
+      });
+      expect(getImageTimestampRange(album)).toEqual(["2026-01-02T00:00:00", "2026-01-02T00:00:00"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("sorts external blocks by manifest sort order", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "album-sort-test-"));
     const albumDir = path.join(root, "trip");

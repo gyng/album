@@ -276,6 +276,18 @@ class TestMain(unittest.TestCase):
         self.assertEqual(from_jpg, ["a.jpg", "b.jpeg", "c.JPG", "d.JPEG"])
         self.assertEqual(from_jpeg, ["a.jpg", "b.jpeg", "c.JPG", "d.JPEG"])
 
+    def test_find_files_leaves_out_folders_inside_an_album(self):
+        with tempfile.TemporaryDirectory(dir=".") as root:
+            piece = Path(root) / "albums" / "art" / "ripples"
+            piece.mkdir(parents=True)
+            (piece / "texture.jpg").touch()
+            (piece / "loop.mp4").touch()
+            (piece.parent / "photo.jpg").touch()
+
+            found = find_files(".", f"{os.path.basename(root)}/albums/**/*.jpg")
+
+        self.assertEqual(["photo.jpg"], [os.path.basename(p) for p in found])
+
     def test_find_files_excludes_test_albums_from_generic_production_glob(self):
         with tempfile.TemporaryDirectory(dir=".") as root:
             albums = os.path.join(root, "albums")

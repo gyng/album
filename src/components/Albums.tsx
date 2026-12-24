@@ -6,7 +6,8 @@ import { Picture } from "./Photo";
 import { Caption, Heading, HoverPlayClip } from "./ui";
 import { parseExifLocalDateTime } from "../util/exifTime";
 import { prefetchImageSrcSet } from "../util/prefetchImage";
-import { coverBlockOf, coverClipBlockOf, mediaBlockAsPhoto } from "../util/videoBlockMedia";
+import { formatSnapCount } from "../util/mediaCount";
+import { blockStill, coverBlockOf, coverClipBlockOf } from "../util/videoBlockMedia";
 import { isPlayableClipPath } from "../util/videoScenePath";
 import styles from "./Album.module.css";
 
@@ -31,15 +32,14 @@ const albumSummary = (album: AlbumPreview): string => {
       ? timeRange.join("–")
       : timeRange[0] || null;
   const photoCount =
-    album.photoCount ??
-    album.blocks.filter((block) => block.kind === "photo" || block.kind === "video").length;
-  const countLabel = `${photoCount.toLocaleString("en-GB")} ${photoCount === 1 ? "snap" : "snaps"}`;
+    album.photoCount ?? album.blocks.filter((block) => block.kind !== "text").length;
+  const countLabel = formatSnapCount(photoCount, album.blocks);
   return years ? `${years} · ${countLabel}` : countLabel;
 };
 
 export const Albums: React.FC<HomePageData> = (props) => {
   const firstCoveredAlbumIndex = props.albums.findIndex((album) =>
-    album.blocks.some((block) => mediaBlockAsPhoto(block) !== null),
+    album.blocks.some((block) => blockStill(block) !== null),
   );
   const intentRef = React.useRef<number | undefined>(undefined);
   React.useEffect(
@@ -65,7 +65,7 @@ export const Albums: React.FC<HomePageData> = (props) => {
         const playableCoverClipPath =
           coverClipPath !== null && isPlayableClipPath(coverClipPath) ? coverClipPath : null;
         const firstMedia = album.blocks
-          .map(mediaBlockAsPhoto)
+          .map(blockStill)
           .find((block): block is PhotoBlock => block !== null);
 
         // The album's first piece of media — a photograph or a clip's poster —

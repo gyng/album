@@ -1,4 +1,4 @@
-import type { Block, Content, PhotoBlock, VideoBlock } from "../services/types";
+import type { Block, Content, InteractiveBlock, PhotoBlock, VideoBlock } from "../services/types";
 import type { TripPhoto } from "./computeTrips";
 import { toVideoBlockEntry } from "./videoBlockEntry";
 import { tripPhotoFromBlock } from "./tripPhotoFromBlock";
@@ -52,20 +52,44 @@ export const videoBlockAsPhotoBlock = (block: Block): PhotoBlock | null => {
 export const mediaBlockAsPhoto = (block: Block): PhotoBlock | null =>
   block.kind === "photo" ? block : videoBlockAsPhotoBlock(block);
 
+export const isMarkedCover = (block: Block): block is PhotoBlock | InteractiveBlock =>
+  (block.kind === "photo" || block.kind === "interactive") && Boolean(block.formatting?.cover);
+
 /**
- * The frame an album shows as its cover: the photo explicitly marked as the
- * cover, else its first photograph, else the first clip with a poster to draw.
+ * The still a block is drawn by on an album's card: `mediaBlockAsPhoto`, plus an
+ * interactive piece's. Separate because statistics read the other, and a piece
+ * has no camera, place or hour to count.
+ */
+export const blockStill = (block: Block): PhotoBlock | null =>
+  block.kind === "interactive"
+    ? {
+        kind: "photo",
+        id: block.id,
+        data: { src: block.id },
+        _build: {
+          width: block._build.width,
+          height: block._build.height,
+          exif: {},
+          tags: {},
+          srcset: block._build.srcset,
+        },
+      }
+    : mediaBlockAsPhoto(block);
+
+/**
+ * The frame an album shows as its cover: the photo or interactive piece
+ * explicitly marked as the cover, else its first photograph, else the first
+ * clip or piece with a still to draw.
  */
 export const coverBlockOf = (blocks: readonly Block[]): PhotoBlock | undefined => {
-  const photo =
-    blocks.find(
-      (block): block is PhotoBlock => block.kind === "photo" && Boolean(block.formatting?.cover),
-    ) ?? blocks.find((block): block is PhotoBlock => block.kind === "photo");
-  if (photo) return photo;
+  const chosen =
+    blocks.find(isMarkedCover) ??
+    blocks.find((block): block is PhotoBlock => block.kind === "photo");
+  if (chosen) return blockStill(chosen) ?? undefined;
 
   for (const block of blocks) {
-    const asPhoto = mediaBlockAsPhoto(block);
-    if (asPhoto) return asPhoto;
+    const still = blockStill(block);
+    if (still) return still;
   }
   return undefined;
 };

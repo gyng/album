@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Murmuration</title>
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+  </style>
+  <canvas></canvas>
+  <script>
+    const canvas = document.querySelector("canvas");
+    const c = canvas.getContext("2d");
+    const still = new URLSearchParams(location.search).has("still");
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let seed = 11;
+    const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    let w, h, dpr;
+    const resize = () => {
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      w = canvas.width = Math.round(innerWidth * dpr);
+      h = canvas.height = Math.round(innerHeight * dpr);
+    };
+    // Each bird chases a point on a slow knot, late by its own amount: the
+    // flock folds and stretches without any bird looking at another.
+    const birds = Array.from({ length: 2600 }, () => {
+      const r = Math.pow(random(), 0.6);
+      const a = random() * Math.PI * 2;
+      return { lag: random() * 1.5, r, a, z: random(), x: 0, y: 0, fx: 0, fy: 0 };
+    });
+    const hawk = { x: -9, y: -9 };
+    const knot = (t) => [
+      0.5 + 0.24 * Math.sin(t * 0.43) + 0.1 * Math.sin(t * 1.1 + 1),
+      0.42 + 0.15 * Math.sin(t * 0.61 + 2) + 0.06 * Math.cos(t * 1.3),
+    ];
+    const step = (t) => {
+      for (const b of birds) {
+        const [kx, ky] = knot(t - b.lag);
+        const turn = b.a + t * 0.5 + b.r * 2.4 * Math.sin(t * 0.37 + b.lag);
+        const wide = 0.1 + 0.05 * Math.sin(t * 0.7 + b.lag * 2);
+        let x = kx + Math.cos(turn) * b.r * wide * 1.5;
+        let y = ky + Math.sin(turn) * b.r * wide * (0.75 + 0.45 * Math.sin(t * 0.5));
+        const dx = x + b.fx - hawk.x;
+        const dy = y + b.fy - hawk.y;
+        const near = Math.exp(-(dx * dx + dy * dy) / 0.012);
+        b.fx = b.fx * 0.95 + dx * near * 0.09;
+        b.fy = b.fy * 0.95 + dy * near * 0.09;
+        b.x = x + b.fx;
+        b.y = y + b.fy;
+      }
+    };
+    const draw = () => {
+      const sky = c.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, "#5d6f93");
+      sky.addColorStop(0.45, "#c79a9a");
+      sky.addColorStop(0.78, "#f0b98a");
+      sky.addColorStop(1, "#f7d9a6");
+      c.fillStyle = sky;
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = "rgb(24 22 38 / 0.72)";
+      for (const b of birds) {
+        const s = (0.7 + b.z * 1.3) * dpr * Math.max(0.7, w / dpr / 1100);
+        c.fillRect(b.x * w, b.y * h, s * 1.7, s);
+      }
+      c.fillStyle = "#1d1a2b";
+      c.beginPath();
+      c.moveTo(0, h);
+      for (let x = 0; x <= 60; x++) {
+        const u = x / 60;
+        c.lineTo(u * w, h * (0.9 + 0.022 * Math.sin(u * 7 + 1) + 0.012 * Math.sin(u * 19)));
+      }
+      c.lineTo(w, h);
+      c.fill();
+    };
+    addEventListener("resize", () => {
+      resize();
+      draw();
+    });
+    addEventListener("pointermove", (event) => {
+      hawk.x = event.clientX / innerWidth;
+      hawk.y = event.clientY / innerHeight;
+    });
+    const away = () => (hawk.x = hawk.y = -9);
+    addEventListener("pointerup", (event) => event.pointerType !== "mouse" && away());
+    document.documentElement.addEventListener("pointerleave", away);
+    resize();
+    let t = 6.2;
+    step(t);
+    draw();
+    let last = 0;
+    const frame = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      t += dt * (calm ? 0.15 : 1);
+      step(t);
+      draw();
+      requestAnimationFrame(frame);
+    };
+    if (!still) requestAnimationFrame(frame);
+  </script>
+</html>

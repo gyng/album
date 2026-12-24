@@ -9,12 +9,17 @@ import {
   SerializedPhotoBlock,
   SerializedTextBlock,
   V2AlbumMetadata,
+  InteractiveBlock,
+  InteractiveData,
+  PhotoBlock,
 } from "./types";
 import { isVideoFile } from "./video";
 import { isSupportedMediaFile } from "./albumMedia";
 import { siteConfig } from "../lib/siteConfig";
+import { interactiveSrc } from "./interactive";
 import { parseYoutubeVideoId, youtubeMediaFilename } from "./youtubeExternal";
 import { incrementBuildCounter, measureBuild } from "./buildTiming";
+import { formatSnapCount } from "../util/mediaCount";
 import { toVideoBlockEntry } from "../util/videoBlockEntry";
 import {
   exifWallClockTimestamp,
@@ -86,6 +91,10 @@ const listAlbumMediaFiles = (albumPath: string): string[] => {
   return supported;
 };
 
+/** A date written in a manifest, which may name only the day. */
+const declaredWallClock = (raw: string | undefined): string | undefined =>
+  raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00` : raw;
+
 export const getBlockDate = (block: Block): number => {
   if (block.kind === "text") {
     return 1;
@@ -93,10 +102,8 @@ export const getBlockDate = (block: Block): number => {
   if (block.kind === "photo") {
     return exifWallClockTimestamp(block._build?.exif?.DateTimeOriginal) ?? 0;
   }
-  if (block.kind === "video") {
-    const raw = block.data.date;
-    const wallClock = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00` : raw;
-    return exifWallClockTimestamp(wallClock) ?? 0;
+  if (block.kind === "video" || block.kind === "interactive") {
+    return exifWallClockTimestamp(declaredWallClock(block.data.date)) ?? 0;
   }
   return 0;
 };
@@ -112,9 +119,9 @@ const sortBlocksByDate = (
   );
 };
 
-/** An album's media: its photographs and the clips that have a poster to show. */
+/** An album's media: its photographs, interactive pieces, and the clips that have a poster. */
 const isAlbumMedia = (block: Block): boolean =>
-  block.kind === "photo" || toVideoBlockEntry(block) !== null;
+  block.kind === "photo" || block.kind === "interactive" || toVideoBlockEntry(block) !== null;
 
 export const getImageTimestampRange = (album: Content): [string | null, string | null] => {
   let earliest: string | null = null;
@@ -125,7 +132,9 @@ export const getImageTimestampRange = (album: Content): [string | null, string |
     const raw =
       block.kind === "photo"
         ? block._build?.exif?.DateTimeOriginal
-        : toVideoBlockEntry(block)?.capturedAtLocal;
+        : block.kind === "interactive"
+          ? declaredWallClock(block.data.date)
+          : toVideoBlockEntry(block)?.capturedAtLocal;
     const dt = normaliseExifWallClockIso(raw);
     if (!dt) continue;
     if (earliest === null || dt < earliest) earliest = dt;
@@ -237,6 +246,35 @@ const loadV2Manifest = (albumPath: string): V2AlbumMetadata | null => {
   return JSON.parse(v2Config) as V2AlbumMetadata;
 };
 
+/**
+ * Puts a piece where its still was found: the still is an ordinary image in the
+ * album's folder, so it arrives as a photograph, already sized and encoded.
+ */
+const applyInteractivePiece = (manifest: Content, albumPath: string, data: InteractiveData) => {
+  const src = interactiveSrc(path.basename(albumPath), data.href ?? "");
+  const index = manifest.blocks.findIndex((block) => isPhotoBlockWithSrc(block, data.poster ?? ""));
+  const still = manifest.blocks[index];
+  if (!data.title || !src || still?.kind !== "photo") {
+    const problem = !data.title
+      ? "it has no title"
+      : !src
+        ? "its href must be an https address or a page in a folder of the album"
+        : "its poster must be an image in the album's folder, used by no other piece";
+    console.warn(
+      `[album] ${path.basename(albumPath)}: left out interactive piece ${data.title ?? data.href}: ${problem}`,
+    );
+    return;
+  }
+  const { width, height, srcset } = still._build;
+  manifest.blocks[index] = {
+    kind: "interactive",
+    id: still.id,
+    data,
+    formatting: { cover: Boolean(still.formatting?.cover) },
+    _build: { src, width, height, srcset },
+  };
+};
+
 const appendExternalBlocks = (
   manifest: Content,
   albumPath: string,
@@ -246,6 +284,11 @@ const appendExternalBlocks = (
     manifest.blocks.some((block) => block.kind === "video" && block.id === id);
 
   externals?.forEach((ext) => {
+    if (ext.type === "interactive") {
+      applyInteractivePiece(manifest, albumPath, ext);
+      return;
+    }
+
     // Omit `date` when absent — an explicit `undefined` in a block's data
     // aborts the static build via Next's isSerializableProps check.
     if (ext.type === "youtube") {
@@ -300,7 +343,7 @@ const appendExternalBlocks = (
   });
 };
 
-const isPhotoBlockWithSrc = (block: Block, src: string): block is import("./types").PhotoBlock => {
+const isPhotoBlockWithSrc = (block: Block, src: string): block is PhotoBlock => {
   // Match the exact file (basename equality), not a substring — otherwise a
   // cover of "1.jpg" would also match "11.jpg". The block's src is a stripped
   // public path by this point; the manifest cover is a bare filename.
@@ -313,7 +356,10 @@ const applyCoverSelection = (manifest: Content, cover?: string): void => {
   }
 
   manifest.cover = { src: cover };
-  const coverBlock = manifest.blocks.find((block) => isPhotoBlockWithSrc(block, cover));
+  const coverBlock = manifest.blocks.find(
+    (block): block is PhotoBlock | InteractiveBlock =>
+      isPhotoBlockWithSrc(block, cover) || (block.kind === "interactive" && block.id === cover),
+  );
 
   if (coverBlock) {
     coverBlock.formatting = { ...coverBlock.formatting, cover: true };
@@ -334,7 +380,7 @@ const applyTitleKickerDefaults = (manifest: Content): void => {
 
   const [earliest, latest] = getImageTimestampRange(manifest);
   const photoCount = manifest.blocks.filter(isAlbumMedia).length;
-  const count = `${photoCount.toLocaleString("en-GB")} ${photoCount === 1 ? "snap" : "snaps"}`;
+  const count = formatSnapCount(photoCount, manifest.blocks);
   if (earliest == null || latest == null) {
     title.data.kicker = title.data.kicker ? `${title.data.kicker} · ${count}` : count;
     return;
