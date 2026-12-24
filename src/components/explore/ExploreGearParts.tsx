@@ -1,3 +1,4 @@
+import React from "react";
 import { mergeCssModuleStyles } from "../../util/mergeCssModuleStyles";
 import { AppLink as Link } from "../platform";
 import type {
@@ -7,6 +8,7 @@ import type {
   LensFocalRange,
 } from "../../util/computeGearStats";
 import { Caption, Heading, OverlayButton, Thumb } from "../ui";
+import { PhotoRibbon } from "./PhotoRibbon";
 import sharedStyles from "./ExploreShared.module.css";
 import localStyles from "./ExploreGearSection.module.css";
 
@@ -285,84 +287,52 @@ export const GearStackedBar = ({
   </div>
 );
 
-/** Shared position track for dates through a year and focal lengths through a lens. */
-const GearRibbonTrack = ({
-  children,
-  dots = false,
-}: {
-  children: React.ReactNode;
-  dots?: boolean;
-}) => (
-  <div
-    className={[styles.gearYearRibbon, dots ? styles.gearRangeLine : ""].filter(Boolean).join(" ")}
-  >
-    {children}
-  </div>
-);
-
 /**
  * Every frame of one year, where it fell in it.
  *
  * Full width whatever the year held, unlike the stacked bar: this answers *when*
- * inside the year, so January has to be January in every row. The tooltip is
- * built only for the sliver being pointed at — a photograph in every one of
- * fifteen hundred would fetch the whole archive on scroll.
+ * inside the year, so January has to be January in every row.
  */
 export const GearRibbon = ({
-  chart,
   frames,
   colourOf,
   captionOf,
-  active,
-  onActive,
 }: {
-  /** Which ribbon this is, so the two on the page cannot share a hovered key. */
-  chart: string;
   frames: GearFrame[];
   colourOf: (frame: GearFrame) => string | undefined;
   captionOf: (frame: GearFrame) => string;
-  active: string | null;
-  onActive: (key: string | null) => void;
 }) => (
-  <GearRibbonTrack>
-    {frames.map((frame, index) => {
-      const key = `${chart}-${frame.year}-${index}`;
-
+  <PhotoRibbon
+    className={styles.gearYearRibbon}
+    linkClassName={styles.gearYearSliver}
+    links={frames.map((frame) => ({
+      href: frame.href,
+      label: `${captionOf(frame)}, ${frame.dateLabel} ${frame.year}`,
+      style: {
+        insetInlineStart: `min(${frame.position * 100}%, calc(100% - var(--size-2)))`,
+        background: colourOf(frame),
+      },
+    }))}
+    tooltipOf={(index) => {
+      const frame = frames[index]!;
       return (
-        <Link
-          key={key}
-          href={frame.href}
-          className={styles.gearYearSliver}
-          aria-label={`${captionOf(frame)}, ${frame.dateLabel} ${frame.year}`}
-          style={{
-            insetInlineStart: `min(${frame.position * 100}%, calc(100% - var(--size-2)))`,
-            background: colourOf(frame),
-          }}
-          onMouseEnter={() => onActive(key)}
-          onFocus={() => onActive(key)}
-          onMouseLeave={() => onActive(null)}
-          onBlur={() => onActive(null)}
-        >
-          {active === key ? (
-            <span className={styles.gearTooltip} aria-hidden="true">
-              <img
-                src={frame.src}
-                alt={frame.label}
-                loading="lazy"
-                className={styles.gearTooltipImage}
-              />
-              <span className={styles.gearTooltipText}>
-                <span>{captionOf(frame)}</span>
-                <span>
-                  {frame.dateLabel} {frame.year}
-                </span>
-              </span>
+        <span className={styles.gearTooltip}>
+          <img
+            src={frame.src}
+            alt={frame.label}
+            loading="lazy"
+            className={styles.gearTooltipImage}
+          />
+          <span className={styles.gearTooltipText}>
+            <span>{captionOf(frame)}</span>
+            <span>
+              {frame.dateLabel} {frame.year}
             </span>
-          ) : null}
-        </Link>
+          </span>
+        </span>
       );
-    })}
-  </GearRibbonTrack>
+    }}
+  />
 );
 
 /** Dots keep their focal position across every row; area shows the number of frames. */
@@ -381,7 +351,7 @@ const GearFocalDots = ({
   titleOf: (bucket: FocalBucket) => string;
   colourOf: (index: number, total: number) => string;
 }) => (
-  <GearRibbonTrack dots>
+  <div className={[styles.gearYearRibbon, styles.gearRangeLine].join(" ")}>
     {buckets.map((bucket, index) => {
       if (bucket.count <= 0) return null;
       const position = Math.max(
@@ -406,7 +376,7 @@ const GearFocalDots = ({
         />
       );
     })}
-  </GearRibbonTrack>
+  </div>
 );
 
 /** One lens's focal distribution, with the same scale repeated for each year. */

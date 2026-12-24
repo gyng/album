@@ -7,6 +7,7 @@ import { Caption, Heading, PillButton, SegmentedToggle, Thumb, pillStyles } from
 import { buildColourYearStacks } from "../../util/colourYearStacks";
 import sharedStyles from "./ExploreShared.module.css";
 import localStyles from "./ExploreColourSection.module.css";
+import { PhotoRibbon } from "./PhotoRibbon";
 import { usePhotoRowCapacity } from "./usePhotoRowCapacity";
 import { ExploreStatGroup } from "./ExplorePrimitives";
 import {
@@ -55,9 +56,6 @@ const styles = mergeCssModuleStyles(
 );
 
 export const ExploreColourSection = ({ stats }: { stats: PhotoStats }) => {
-  // Which colour-over-time segment is pointed at, if any. Only that one's photo
-  // is fetched; see the tooltip below for why.
-  const [activePreview, setActivePreview] = React.useState<string | null>(null);
   // Every photograph as its own sliver, or every year as one stacked bar. The
   // first is the archive as it happened; the second is the only one that
   // answers whether a year was greener than the one before.
@@ -318,68 +316,7 @@ export const ExploreColourSection = ({ stats }: { stats: PhotoStats }) => {
                           {year.total.toLocaleString("en")}
                         </span>
                       </div>
-                      <div className={styles.colorTimeBar}>
-                        {year.slices.map((slice, index) => {
-                          const sliceKey = `${colourBasis}-${year.label}-${slice.family}-${index}`;
-                          const share = year.total > 0 ? (slice.count / year.total) * 100 : 0;
-                          const segmentPosition = slice.position * 100;
-                          return (
-                            <Link
-                              key={sliceKey}
-                              href={buildColorSearchHref(slice.family, year.label) ?? "/search"}
-                              className={styles.colorTimeSegment}
-                              title={`${slice.family} around ${year.label}: ${slice.count} photos (${Math.round(share)}%)`}
-                              style={{
-                                // One photograph is one sliver, the same width in
-                                // every year. Sized as a share of the year, the
-                                // eight frames of 2010 each came out an eighth of
-                                // the bar wide — a row of blocks that read as a
-                                // busy year rather than an empty one.
-                                left: `min(${segmentPosition}%, calc(100% - var(--size-3)))`,
-                                inlineSize: `var(--size-3)`,
-                                backgroundColor: slice.rgb,
-                              }}
-                              onMouseEnter={() => setActivePreview(sliceKey)}
-                              onFocus={() => setActivePreview(sliceKey)}
-                            >
-                              <span className={styles.colorTimeTooltip} aria-hidden="true">
-                                {/* The tooltip is hover-revealed, but `loading="lazy"`
-                                  only defers until near the viewport — and the
-                                  container occupies layout, so scrolling the page
-                                  fetched all ~900 previews: 81MB of the page's
-                                  86.9MB of images, none of it visible. The colour
-                                  the photo resolves to stands in until then, which
-                                  also keeps the tooltip from resizing on reveal. */}
-                                {activePreview === sliceKey ? (
-                                  <img
-                                    src={slice.thumbSrc}
-                                    alt={slice.photoLabel}
-                                    loading="lazy"
-                                    className={styles.colorTimeTooltipImage}
-                                    style={{ backgroundColor: slice.rgb }}
-                                  />
-                                ) : (
-                                  <span
-                                    className={styles.colorTimeTooltipImage}
-                                    style={{ backgroundColor: slice.rgb }}
-                                  />
-                                )}
-                                <span className={styles.colorTimeTooltipBody}>
-                                  <span
-                                    data-colour-swatch
-                                    className={styles.colorTimeTooltipSwatch}
-                                    style={{ backgroundColor: slice.rgb }}
-                                  />
-                                  <span className={styles.colorTimeTooltipText}>
-                                    <span>{slice.family}</span>
-                                    <span>{slice.dateLabel}</span>
-                                  </span>
-                                </span>
-                              </span>
-                            </Link>
-                          );
-                        })}
-                      </div>
+                      <ColourRibbon year={year} />
                       <YearColourSummary year={year} />
                     </div>
                   ))}
@@ -392,6 +329,56 @@ export const ExploreColourSection = ({ stats }: { stats: PhotoStats }) => {
     </ExploreStatGroup>
   );
 };
+
+/** A year of photographs, each a sliver of its own colour. */
+const ColourRibbon = ({ year }: { year: PhotoStats["colorYearRibbons"][number] }) => (
+  <PhotoRibbon
+    className={styles.colorTimeBar}
+    linkClassName={styles.colorTimeSegment}
+    links={year.slices.map((slice) => {
+      const share = year.total > 0 ? (slice.count / year.total) * 100 : 0;
+      const title = `${slice.family} around ${year.label}: ${slice.count} photos (${Math.round(share)}%)`;
+      return {
+        href: buildColorSearchHref(slice.family, year.label) ?? "/search",
+        label: title,
+        title,
+        style: {
+          // One photograph is one sliver, the same width in every year. Sized as
+          // a share of the year, the eight frames of 2010 each came out an eighth
+          // of the bar wide — a row of blocks that read as a busy year rather
+          // than an empty one.
+          left: `min(${slice.position * 100}%, calc(100% - var(--size-3)))`,
+          inlineSize: `var(--size-3)`,
+          backgroundColor: slice.rgb,
+        },
+      };
+    })}
+    tooltipOf={(index) => {
+      const slice = year.slices[index]!;
+      return (
+        <span className={styles.colorTimeTooltip}>
+          <img
+            src={slice.thumbSrc}
+            alt={slice.photoLabel}
+            className={styles.colorTimeTooltipImage}
+            style={{ backgroundColor: slice.rgb }}
+          />
+          <span className={styles.colorTimeTooltipBody}>
+            <span
+              data-colour-swatch
+              className={styles.colorTimeTooltipSwatch}
+              style={{ backgroundColor: slice.rgb }}
+            />
+            <span className={styles.colorTimeTooltipText}>
+              <span>{slice.family}</span>
+              <span>{slice.dateLabel}</span>
+            </span>
+          </span>
+        </span>
+      );
+    }}
+  />
+);
 
 const ColourFamilyPhotos = ({ family }: { family: PhotoStats["colorFamilyExamples"][number] }) => {
   const { ref, capacity } = usePhotoRowCapacity(96, 6);

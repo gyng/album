@@ -1,5 +1,4 @@
-import { AppLink } from "../platform";
-import { buttonStyles } from "../ui";
+import { ButtonLink } from "../ui";
 import { guessWherePath } from "../guess/guessPhotoLinks";
 import styles from "./ResultNextSteps.module.css";
 
@@ -27,17 +26,12 @@ export const ResultNextSteps = ({
   return (
     <nav className={styles.steps} aria-label="Next steps">
       {similarTo ? (
-        <AppLink
-          href={`/search?similar=${encodeURIComponent(similarTo)}`}
-          className={buttonStyles.base}
-        >
+        <ButtonLink href={`/search?similar=${encodeURIComponent(similarTo)}`}>
           Similar photographs
-        </AppLink>
+        </ButtonLink>
       ) : null}
       {located.length >= 2 ? (
-        <AppLink href={guessWherePath(located)} className={buttonStyles.base}>
-          Guess where these were taken
-        </AppLink>
+        <ButtonLink href={guessWherePath(located)}>Guess where these were taken</ButtonLink>
       ) : null}
     </nav>
   );

@@ -6,7 +6,7 @@ import { MapWorldDeferred } from "./MapWorldDeferred";
 import { useIntersectionObserverMissing } from "./useNearViewport";
 import type { MapWorldEntry, TimelineEntry } from "../util/pageDataTypes";
 import { HydratedRelativeTime } from "./HydratedRelativeTime";
-import { Caption, Heading, HoverPlayClip, Thumb, buttonStyles, overlayButtonStyles } from "./ui";
+import { Caption, Heading, HoverPlayClip, Thumb, Button, overlayButtonStyles } from "./ui";
 import styles from "./TimelineDayGrid.module.css";
 import {
   exifRelativeTimestamp,
@@ -116,29 +116,19 @@ export const TimelineDayGrid = ({
         <Caption size="sm">Choose a day from the heatmap, or jump to a random one.</Caption>
         <div className={styles.dayNavButtons}>
           {onSelectOlderDate ? (
-            <button
-              type="button"
-              className={buttonStyles.base}
-              onClick={onSelectOlderDate}
-              disabled
-            >
+            <Button onClick={onSelectOlderDate} disabled>
               ← Older
-            </button>
+            </Button>
           ) : null}
           {onSelectRandomDate ? (
-            <button type="button" className={buttonStyles.base} onClick={onSelectRandomDate}>
+            <Button onClick={onSelectRandomDate}>
               <Icon kind="dice" /> Random
-            </button>
+            </Button>
           ) : null}
           {onSelectNewerDate ? (
-            <button
-              type="button"
-              className={buttonStyles.base}
-              onClick={onSelectNewerDate}
-              disabled
-            >
+            <Button onClick={onSelectNewerDate} disabled>
               Newer →
-            </button>
+            </Button>
           ) : null}
         </div>
       </section>
@@ -165,31 +155,19 @@ export const TimelineDayGrid = ({
 
       <div className={styles.dayNavButtons}>
         {onSelectOlderDate ? (
-          <button
-            type="button"
-            className={buttonStyles.base}
-            onClick={onSelectOlderDate}
-            disabled={!canGoOlder}
-            aria-disabled={!canGoOlder}
-          >
+          <Button onClick={onSelectOlderDate} disabled={!canGoOlder} aria-disabled={!canGoOlder}>
             ← Older
-          </button>
+          </Button>
         ) : null}
         {onSelectRandomDate ? (
-          <button type="button" className={buttonStyles.base} onClick={onSelectRandomDate}>
+          <Button onClick={onSelectRandomDate}>
             <Icon kind="dice" /> Random
-          </button>
+          </Button>
         ) : null}
         {onSelectNewerDate ? (
-          <button
-            type="button"
-            className={buttonStyles.base}
-            onClick={onSelectNewerDate}
-            disabled={!canGoNewer}
-            aria-disabled={!canGoNewer}
-          >
+          <Button onClick={onSelectNewerDate} disabled={!canGoNewer} aria-disabled={!canGoNewer}>
             Newer →
-          </button>
+          </Button>
         ) : null}
       </div>
 

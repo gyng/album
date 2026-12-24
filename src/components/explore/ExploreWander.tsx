@@ -270,7 +270,7 @@ export const ExploreWander: React.FC<{
       <div className={styles.controls}>
         {subjects.length ? (
           <section className={styles.controlPanel} aria-label="Steer by subject">
-            <h3 className={styles.panelTitle}>Steer the walk</h3>
+            <h2 className={styles.panelTitle}>Steer the walk</h2>
             <div className={styles.subjects} role="group" aria-label="Steer by subject">
               {subjects.map((subject) => (
                 <div className={styles.subjectRow} key={subject}>
@@ -301,7 +301,7 @@ export const ExploreWander: React.FC<{
           </section>
         ) : null}
         <section className={styles.controlPanel} aria-label="Follow a keyword">
-          <h3 className={styles.panelTitle}>Follow a keyword</h3>
+          <h2 className={styles.panelTitle}>Follow a keyword</h2>
           <form
             className={styles.keywordForm}
             onSubmit={(event) => {
@@ -347,7 +347,7 @@ export const ExploreWander: React.FC<{
         <section className={styles.escapePanel} aria-label="Wider jumps">
           <div className={styles.escapeHeader}>
             <div className={styles.escapeStatus}>
-              <h3 className={styles.panelTitle}>Wider jumps</h3>
+              <h2 className={styles.panelTitle}>Wider jumps</h2>
               {escapeInterval > 0 && hasUnexplored ? (
                 <Caption>
                   {canEscape

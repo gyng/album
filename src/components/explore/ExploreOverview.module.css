@@ -39,7 +39,7 @@
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     scrollbar-width: thin;
-    padding-block-end: var(--size-3);
+    padding-block-end: max(var(--size-3), var(--control-bleed, 0px));
   }
 }
 

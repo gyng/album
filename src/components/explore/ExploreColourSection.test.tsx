@@ -183,6 +183,8 @@ describe("ExploreColourSection", () => {
     // is only requested once it is actually hovered or focused.
     expect(document.querySelector('img[alt="Blue harbour"]')).toBeNull();
 
+    expect(document.querySelectorAll(".colorTimeTooltip")).toHaveLength(0);
+
     const blueSegment = screen.getByTitle("Blue around 2024: 4 photos (40%)");
     fireEvent.mouseEnter(blueSegment);
     expect(document.querySelector('img[alt="Blue harbour"]')).toHaveAttribute("src", "/blue.jpg");

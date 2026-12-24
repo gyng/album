@@ -75,7 +75,7 @@ export const TripRoutePath = ({ trip, activeDate }: TripRoutePathProps) => {
           const point = route.project(marker);
           const isActive = Boolean(activeDate && marker.dates.includes(activeDate));
           return (
-            <g key={marker.key} className={isActive ? styles.stopActive : styles.stop}>
+            <g key={marker.key} {...(isActive ? { className: styles.stopActive } : {})}>
               <circle cx={point.x} cy={point.y} r={isActive ? 7 : 5} className={styles.dot} />
               {ends && (marker === ends.first || marker === ends.last) ? (
                 // Start above its dot, end below it: a journey that comes home

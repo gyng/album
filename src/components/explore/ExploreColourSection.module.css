@@ -5,7 +5,7 @@
   block-size: var(--m-m);
   border-radius: var(--radius-pill);
   flex: 0 0 auto;
-  border: var(--size-1) solid color-mix(in oklch, var(--c-bg) 55%, transparent);
+  border: var(--size-1) solid color-mix(in oklab, var(--c-bg) 55%, transparent);
 }
 
 .colourSectionGrid {
@@ -138,10 +138,16 @@
   grid-area: bar;
   position: relative;
   min-block-size: var(--m-l);
-  border: var(--size-1) solid color-mix(in oklch, var(--c-bg-contrast-dark) 78%, transparent);
+  border: var(--size-1) solid color-mix(in oklab, var(--c-bg-contrast-dark) 78%, transparent);
   border-radius: var(--radius-pill);
   overflow: visible;
-  background: color-mix(in oklch, var(--c-bg) 98%, var(--c-bg-contrast-dark));
+  background: color-mix(in oklab, var(--c-bg) 98%, var(--c-bg-contrast-dark));
+  /* A sliver for every photograph; see .gearYearRibbon. */
+  content-visibility: auto;
+}
+
+.colorTimeBar:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 
 .colorTimeSegment {
@@ -168,7 +174,7 @@
   position: absolute;
   inset-inline-start: 50%;
   inset-block-start: 0;
-  transform: translate(-50%, calc(-100% - var(--m-s)));
+  transform: translate(calc(-50% + var(--tooltip-shift, 0px)), calc(-100% - var(--m-s)));
   display: grid;
   gap: var(--m-s);
   inline-size: min(var(--size-220), calc(100dvw - (var(--m) * 2)));
@@ -181,15 +187,13 @@
   font-size: var(--fs-s);
   line-height: 1.35;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity var(--t-instant) var(--ease-out);
   z-index: var(--z-control);
 }
 
 .colorTimeTooltip::after {
   content: "";
   position: absolute;
-  inset-inline-start: 50%;
+  inset-inline-start: calc(50% - var(--tooltip-shift, 0px));
   inset-block-start: calc(100% - var(--size-8));
   inline-size: var(--size-12);
   block-size: var(--size-12);
@@ -204,7 +208,7 @@
   block-size: var(--size-132);
   border-radius: var(--m-s);
   object-fit: cover;
-  background: color-mix(in oklch, var(--c-bg) 90%, var(--c-bg-contrast-dark));
+  background: color-mix(in oklab, var(--c-bg) 90%, var(--c-bg-contrast-dark));
 }
 
 .colorTimeTooltipBody {
@@ -217,7 +221,7 @@
   inline-size: var(--m-m);
   block-size: var(--m-m);
   border-radius: var(--radius-pill);
-  border: var(--size-1) solid color-mix(in oklch, var(--c-bg) 55%, transparent);
+  border: var(--size-1) solid color-mix(in oklab, var(--c-bg) 55%, transparent);
   flex: 0 0 auto;
 }
 
@@ -234,16 +238,6 @@
 
 .colorTimeTooltipText span:last-child {
   color: var(--c-bg-contrast-light);
-}
-
-.colorTimeSegment:focus-visible .colorTimeTooltip {
-  opacity: 1;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .colorTimeSegment:hover .colorTimeTooltip {
-    opacity: 1;
-  }
 }
 
 .colorTimeSummary {
@@ -328,7 +322,7 @@
   max-inline-size: 100%;
   border-radius: var(--m-xs);
   overflow: hidden;
-  background: color-mix(in oklch, var(--c-bg-contrast-light) 18%, transparent);
+  background: color-mix(in oklab, var(--c-bg-contrast-light) 18%, transparent);
 }
 
 .colourStackSegment {

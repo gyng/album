@@ -15,6 +15,8 @@ jest.mock("../../../services/album", () => ({
   getAlbumNames: jest.fn(),
 }));
 jest.mock("next/router", () => ({
+  __esModule: true,
+  default: { beforePopState: jest.fn() },
   useRouter: () => ({ events: { on: mockOn, off: mockOff } }),
 }));
 jest.mock("../../../components/Seo", () => ({

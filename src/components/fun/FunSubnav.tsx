@@ -9,9 +9,15 @@ export const FunSubnav = ({ current }: { current: FunPage }) => {
     let cancelled = false;
     const reveal = () => {
       if (cancelled) return;
-      navRef.current
-        ?.querySelector<HTMLElement>('[aria-current="page"]')
-        ?.scrollIntoView?.({ inline: "nearest", block: "nearest", behavior: "auto" });
+      const nav = navRef.current;
+      const link = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!nav || !link) return;
+      // The strip alone: scrollIntoView moves the page as well, and undid the
+      // position a reader had just gone back to.
+      const strip = nav.getBoundingClientRect();
+      const box = link.getBoundingClientRect();
+      nav.scrollLeft +=
+        box.left < strip.left ? box.left - strip.left : Math.max(0, box.right - strip.right);
     };
     reveal();
     void document.fonts?.ready.then(reveal);

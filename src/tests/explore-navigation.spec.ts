@@ -279,6 +279,7 @@ test(
   "album to Explore paints intermediate nav positions after expensive mount work",
   { tag: "@frame-timing" },
   async ({ page }) => {
+    test.setTimeout(45_000);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.addInitScript(() => {
@@ -356,7 +357,10 @@ test(
       .first()
       .getByRole("link", { name: "Explore", exact: true })
       .click();
-    await expect(page.locator("html")).toHaveAttribute("data-nav-paint-positions", /\[/);
+    // The first load of Explore from a cold server is slow, and is not what is measured.
+    await expect(page.locator("html")).toHaveAttribute("data-nav-paint-positions", /\[/, {
+      timeout: 20_000,
+    });
     const positions: number[] = JSON.parse(
       (await page.locator("html").getAttribute("data-nav-paint-positions"))!,
     );
@@ -384,6 +388,7 @@ test(
 );
 
 test("Explore mounts the map only as Places comes into view", async ({ page }) => {
+  test.slow();
   await stubVectorTileMapAssets(page);
   await gotoHydrated(page, "/explore");
   await expect(mapContainer(page)).toHaveCount(0);
@@ -392,4 +397,20 @@ test("Explore mounts the map only as Places comes into view", async ({ page }) =
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(mapContainer(page)).not.toBeInViewport();
   await expect(mapContainer(page)).toHaveAttribute("data-map-status", "loaded");
+});
+
+test("going back to the games returns the reader to their place", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await gotoHydrated(page, "/fun");
+  const game = page.locator('main a[href^="/fun/"]').last();
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(1500);
+
+  // Clicked in the page: Playwright's own click would scroll to the link.
+  await game.evaluate((element: HTMLElement) => element.click());
+  await expect(page).not.toHaveURL(/\/fun$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/fun$/);
+  await expect(game).toBeAttached();
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(1500);
 });

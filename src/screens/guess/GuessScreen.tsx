@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { AppLink, useUrlSearchParams } from "../../components/platform";
+import { useUrlSearchParams } from "../../components/platform";
 import { useDatabase } from "../../components/database/useDatabase";
 import { ProgressBar } from "../../components/ProgressBar";
 import { GlobalNav } from "../../components/GlobalNav";
@@ -11,7 +11,7 @@ import { readGameStats } from "../../components/fun/useGameStats";
 import { guessPhotosFromParams } from "../../components/guess/guessPhotoLinks";
 import { localDayKey } from "../../util/gameDaily";
 import { Seo } from "../../components/Seo";
-import { Button, Heading, buttonStyles } from "../../components/ui";
+import { Button, Heading, ButtonLink } from "../../components/ui";
 import styles from "./GuessScreen.module.css";
 import { formatPageTitle } from "../../lib/seo";
 
@@ -121,9 +121,7 @@ const GuessScreen = () => {
             </Heading>
             <p>The game photographs could not be loaded.</p>
             <Button onClick={() => retryDatabase()}>Try again</Button>
-            <AppLink href="/fun" className={buttonStyles.base}>
-              All games
-            </AppLink>
+            <ButtonLink href="/fun">All games</ButtonLink>
           </div>
         ) : !database || !urlReady || !preferencesReady || dailyFinished === null ? (
           <div className={styles.loading}>

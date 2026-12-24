@@ -1,0 +1,5 @@
+/* The walk arrives after its data. Holding the rest of the screen keeps the
+   footer below the fold meanwhile, rather than under the heading and then gone. */
+.stage {
+  min-block-size: calc(100dvh - var(--size-180));
+}

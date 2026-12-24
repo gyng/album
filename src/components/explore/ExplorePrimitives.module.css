@@ -1,8 +1,8 @@
 /* Styles owned by ExplorePrimitives. Shared layout remains in explore.module.css. */
 
 .group {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--m-s);
   scroll-margin-block-start: var(--m-l);
   min-inline-size: 0;

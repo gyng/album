@@ -3,8 +3,8 @@ import React from "react";
 import { CloudSpotlight } from "./CloudSpotlight";
 import { selectCloudIndices } from "../util/cloudSelection";
 import { Select, Caption, Button } from "./ui";
-import { AppLink } from "./platform";
-import { OverlayButton, overlayButtonStyles, pillStyles, SegmentedToggle } from "./ui";
+import { AppLink, useBulkLinkHandlers } from "./platform";
+import { OverlayButton, overlayButtonStyles, PillButton, pillStyles, SegmentedToggle } from "./ui";
 import { useActiveTheme } from "./useActiveTheme";
 import {
   backToFront,
@@ -640,8 +640,16 @@ export const EmbeddingSpace: React.FC<EmbeddingSpaceProps> = ({ className, heigh
 
     let frame = 0;
     let previous = 0;
+    let canvasNearViewport = true;
 
     const draw = (time: number) => {
+      // Off screen the loop stops rather than idling. It drew some 1,600
+      // photographs a frame for as long as Explore was open, under whichever
+      // section was actually being read.
+      if (!canvasNearViewport) {
+        frame = 0;
+        return;
+      }
       // The cloud can fill every frame on a large archive. Let navigation paint
       // and finish its move before resuming this continuous canvas work.
       if (isNavigationMoving()) {
@@ -649,6 +657,15 @@ export const EmbeddingSpace: React.FC<EmbeddingSpaceProps> = ({ className, heigh
         frame = requestAnimationFrame(draw);
         return;
       }
+      // Every name is measured here, before this frame writes a style. Measured
+      // where it is placed, after its neighbours had been moved, each one made
+      // the browser work out the page's styles again: eight times a frame.
+      const labelSizes = labelRefs.current.map((element) => ({
+        width: element?.offsetWidth ?? 0,
+        height: element?.offsetHeight ?? 0,
+      }));
+      const driftingHeights = driftingRefs.current.map((element) => element?.offsetHeight ?? 0);
+
       const elapsed = previous === 0 ? 0 : Math.min(0.05, (time - previous) / 1000);
       previous = time;
 
@@ -1352,7 +1369,7 @@ export const EmbeddingSpace: React.FC<EmbeddingSpaceProps> = ({ className, heigh
         );
 
         element.style.transform = `translate(${Math.round(point.x + thumbnail * 0.8)}px, ${Math.round(
-          point.y - element.offsetHeight / 2,
+          point.y - (driftingHeights[slot] ?? 0) / 2,
         )}px)`;
         element.style.opacity = String(strength * 0.85 * (1 - focusRef.current));
       });
@@ -1385,17 +1402,14 @@ export const EmbeddingSpace: React.FC<EmbeddingSpaceProps> = ({ className, heigh
 
       labels.forEach(({ cluster, at }, index) => {
         const element = labelRefs.current[cluster.index];
-        if (!element) return;
+        const size = labelSizes[cluster.index];
+        if (!element || !size) return;
 
-        const half = element.offsetWidth / 2;
         const box = {
-          x: Math.max(0, Math.min(width - element.offsetWidth, at.x - half)),
-          y: Math.max(
-            0,
-            Math.min(viewHeight - element.offsetHeight, at.y - element.offsetHeight / 2),
-          ),
-          width: element.offsetWidth,
-          height: element.offsetHeight,
+          x: Math.max(0, Math.min(width - size.width, at.x - size.width / 2)),
+          y: Math.max(0, Math.min(viewHeight - size.height, at.y - size.height / 2)),
+          width: size.width,
+          height: size.height,
         };
 
         // Biggest clump first, and a smaller name gives way rather than
@@ -1563,7 +1577,25 @@ export const EmbeddingSpace: React.FC<EmbeddingSpaceProps> = ({ className, heigh
     };
 
     frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(
+            (changes) => {
+              canvasNearViewport = changes.at(-1)?.isIntersecting ?? true;
+              if (canvasNearViewport && frame === 0) {
+                previous = 0;
+                frame = requestAnimationFrame(draw);
+              }
+            },
+            // Moving again by the time it scrolls back in.
+            { rootMargin: "200px 0px" },
+          );
+    observer?.observe(canvas);
+    return () => {
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [atlas, axisScale, clusters, entries, fullResolution, theme]);
 
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -2032,30 +2064,40 @@ export const EmbeddingSpace: React.FC<EmbeddingSpaceProps> = ({ className, heigh
                 Find more like these
               </AppLink>
             ) : null}
-            <button
-              type="button"
-              className={[pillStyles.base, pillStyles.ghost, pillStyles.compact].join(" ")}
-              onClick={() => setChosen(null)}
-            >
+            <PillButton variant="ghost" size="compact" onClick={() => setChosen(null)}>
               Clear
-            </button>
+            </PillButton>
           </div>
         </div>
       ) : null}
 
       {/* A canvas has no children, so the photographs in it are unreachable
           without this: the same compensation the map makes for its GPU pins. */}
-      <ul className={styles.hiddenList}>
-        {(entries ?? [])
-          .filter((_entry, index) => visibleIndices.has(index))
-          .map((entry) => (
-            <li key={entry.href}>
-              <AppLink href={entry.href}>{entry.label}</AppLink>
-            </li>
-          ))}
-      </ul>
+      <CloudPhotoList entries={entries} visible={visibleIndices} />
     </figure>
   );
 };
+
+/** Memoised: it holds the whole collection, and the cloud re-renders whenever
+ * what is pointed at changes. */
+const CloudPhotoList = React.memo(function CloudPhotoList({
+  entries,
+  visible,
+}: {
+  entries: readonly EmbeddingSpaceEntry[] | null;
+  visible: ReadonlySet<number>;
+}) {
+  return (
+    <ul className={styles.hiddenList} {...useBulkLinkHandlers()}>
+      {(entries ?? []).map((entry, index) =>
+        visible.has(index) ? (
+          <li key={entry.href}>
+            <a href={entry.href}>{entry.label}</a>
+          </li>
+        ) : null,
+      )}
+    </ul>
+  );
+});
 
 export default EmbeddingSpace;

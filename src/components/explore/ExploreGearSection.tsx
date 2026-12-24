@@ -58,7 +58,7 @@ const splitPaint = (body: string, lens: string): string =>
  * that is itself translucent is not a difference anyone can see at that size.
  */
 const bandColour = (index: number, total: number): string =>
-  `color-mix(in oklch, var(--c-accent) ${Math.round(15 + (index * 85) / Math.max(total - 1, 1))}%, var(--c-bg-contrast-light))`;
+  `color-mix(in oklab, var(--c-accent) ${Math.round(15 + (index * 85) / Math.max(total - 1, 1))}%, var(--c-bg-contrast-light))`;
 
 const OTHER_KIT = "Other";
 
@@ -126,9 +126,6 @@ export const ExploreGearSection = ({
   // The archive as it happened opens first, the way the colour ribbon does.
   const [yearView, setYearView] = React.useState<"frames" | "stacked">("frames");
   const [focalView, setFocalView] = React.useState<"frames" | "bands">("frames");
-  // Which sliver is pointed at, in either ribbon. Only that one's photograph is
-  // fetched; see the tooltip in GearRibbon for why.
-  const [preview, setPreview] = React.useState<string | null>(null);
   const [visibleCards, setVisibleCards] = React.useState(INITIAL_KIT_CARDS);
   // The shared roll changes the collection; each card can also choose its own frame.
   const [roll, setRoll] = React.useState(() => Math.floor(Math.random() * 1000));
@@ -357,14 +354,11 @@ export const ExploreGearSection = ({
                   />
                 ) : (
                   <GearRibbon
-                    chart="gear"
                     frames={(framesByYear.get(year.label) ?? []).filter(
                       (frame) => onlyKit === null || kitLabel(frame) === onlyKit,
                     )}
                     colourOf={(frame) => kitColours.get(kitLabel(frame))}
                     captionOf={kitLabel}
-                    active={preview}
-                    onActive={setPreview}
                   />
                 )}
               </GearYearRow>
@@ -423,15 +417,12 @@ export const ExploreGearSection = ({
                   />
                 ) : (
                   <GearRibbon
-                    chart="focal"
                     frames={(framesByYear.get(year.label) ?? []).filter(
                       (frame) =>
                         frame.band !== null && (onlyBand === null || frame.band === onlyBand),
                     )}
                     colourOf={(frame) => focalPaint(frame.band, frame.camera)}
                     captionOf={(frame) => `${frame.band ?? ""} · ${frame.camera}`}
-                    active={preview}
-                    onActive={setPreview}
                   />
                 )}
               </GearYearRow>

@@ -304,13 +304,11 @@ test("matching size choices remain visibly active when switching options and ret
     await selected.click();
     await page.mouse.move(0, 0);
     await expect(selected).toHaveAttribute("aria-pressed", "true");
-    const background = await selected.evaluate(
-      (element) => getComputedStyle(element).backgroundColor,
-    );
-    const other = await sizes
-      .getByRole("button", { name: "4×3", exact: true })
-      .evaluate((element) => getComputedStyle(element).backgroundColor);
-    expect(background).not.toBe(other);
+    const backgroundOf = (button: typeof selected) =>
+      button.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const other = await backgroundOf(sizes.getByRole("button", { name: "4×3", exact: true }));
+    // The colour fades in, so its first frame is still the unselected one.
+    await expect.poll(() => backgroundOf(selected)).not.toBe(other);
   }
   await page.getByRole("button", { name: "Start matching" }).click();
   await page.getByRole("button", { name: "Menu", exact: true }).click();

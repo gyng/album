@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { GlobalNav } from "../../components/GlobalNav";
 import { Seo } from "../../components/Seo";
-import { Heading, buttonStyles } from "../../components/ui";
-import { AppLink } from "../../components/platform";
+import { Heading, ButtonLink } from "../../components/ui";
 import { useDatabase, useEmbeddingsDatabase } from "../../components/database/useDatabase";
 import { fetchPhotoGameArchive } from "../../components/search/api";
 import { FUN_GAMES, type PhotoGameKind } from "../../components/fun/games";
@@ -119,9 +118,7 @@ export const PhotoGameScreen = ({ game }: { game: PhotoGameKind }) => {
           {photos && !photos.length ? (
             <div>
               <p>This archive does not have the photographs needed for this game yet.</p>
-              <AppLink href="/fun" className={buttonStyles.base}>
-                All games
-              </AppLink>
+              <ButtonLink href="/fun">All games</ButtonLink>
             </div>
           ) : game === "photo-pairs" ? (
             <PhotoPairs photos={availablePhotos} onActiveChange={setPairsActive} />

@@ -133,7 +133,7 @@
 .gearLegendItem:hover,
 .gearLegendItem:focus-visible {
   color: var(--c-font);
-  border-color: color-mix(in oklch, var(--c-font) 20%, transparent);
+  border-color: color-mix(in oklab, var(--c-font) 20%, transparent);
 }
 
 .gearLegendOn {
@@ -187,7 +187,7 @@
   max-inline-size: 100%;
   border-radius: var(--m-xs);
   overflow: hidden;
-  background: color-mix(in oklch, var(--c-bg-contrast-light) 18%, transparent);
+  background: color-mix(in oklab, var(--c-bg-contrast-light) 18%, transparent);
 }
 
 .gearYearSegment {
@@ -294,8 +294,17 @@
   position: relative;
   block-size: var(--size-20);
   border-radius: var(--m-xs);
-  background: color-mix(in oklch, var(--c-bg-contrast-light) 18%, transparent);
+  background: color-mix(in oklab, var(--c-bg-contrast-light) 18%, transparent);
   overflow: hidden;
+  /* A sliver for every photograph, twice over. The track's height is fixed, so
+     skipping it off screen moves nothing. */
+  content-visibility: auto;
+}
+
+/* The tooltip and the focus ring leave the track. */
+.gearYearRibbon:is(:hover, :focus-within) {
+  content-visibility: visible;
+  overflow: visible;
 }
 
 .gearRangeLine {
@@ -325,18 +334,13 @@
   inline-size: var(--size-2);
 }
 
-/* The ribbon clips its slivers; the tooltip has to leave it. */
-.gearYearRibbon:has(.gearTooltip) {
-  overflow: visible;
-}
-
 /* Built only for the sliver being pointed at, so a ribbon of fifteen hundred
    photographs does not fetch fifteen hundred previews on scroll. */
 .gearTooltip {
   position: absolute;
   inset-inline-start: 50%;
   inset-block-end: calc(100% + var(--m-s));
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% + var(--tooltip-shift, 0px)));
   display: grid;
   gap: var(--m-s);
   inline-size: min(var(--size-220), calc(100dvw - (var(--m) * 2)));
@@ -357,7 +361,7 @@
   block-size: var(--size-132);
   border-radius: var(--m-s);
   object-fit: cover;
-  background: color-mix(in oklch, var(--c-bg) 90%, var(--c-bg-contrast-dark));
+  background: color-mix(in oklab, var(--c-bg) 90%, var(--c-bg-contrast-dark));
 }
 
 .gearTooltipText {

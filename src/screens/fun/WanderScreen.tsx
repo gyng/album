@@ -2,11 +2,14 @@ import { GlobalNav } from "../../components/GlobalNav";
 import { Seo } from "../../components/Seo";
 import { Heading } from "../../components/ui";
 import { useUrlSearchParams } from "../../components/platform";
+import { useHydrated } from "../../components/useHydrated";
 import { WanderGame } from "../../components/fun/WanderGame";
 import { formatPageTitle } from "../../lib/seo";
 import styles from "./PhotoGameScreen.module.css";
 
 export const WanderScreen = () => {
+  // The router can be ready in the first client render; the static markup never is.
+  const hydrated = useHydrated();
   const { ready, getSearchParam } = useUrlSearchParams();
   const mode = getSearchParam("mode");
   return (
@@ -24,7 +27,7 @@ export const WanderScreen = () => {
         </Heading>
       </header>
       <div className={styles.content}>
-        {ready ? (
+        {hydrated && ready ? (
           <WanderGame
             {...(mode === "quest" || mode === "roam" || mode === "hunt" || mode === "photos"
               ? { linkedMode: mode }

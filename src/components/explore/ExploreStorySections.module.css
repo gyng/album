@@ -69,7 +69,7 @@
   align-items: center;
   padding: var(--size-3) var(--m);
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-bg) 76%, transparent);
+  background: color-mix(in oklab, var(--c-bg) 76%, transparent);
   color: var(--c-font);
   font-size: var(--fs-xs);
   line-height: 1;
@@ -105,7 +105,7 @@
   flex: 1 1 min(var(--content-width-reading), 100%);
   min-inline-size: min(100%, var(--content-width-compact));
   padding-block-start: var(--m-s);
-  border-top: var(--size-1) solid color-mix(in oklch, var(--c-bg-contrast-dark) 82%, transparent);
+  border-top: var(--size-1) solid color-mix(in oklab, var(--c-bg-contrast-dark) 82%, transparent);
 }
 
 .revisitedPlacesGrid > .revisitedPlaceCard:first-child {
@@ -133,7 +133,7 @@
   min-inline-size: var(--m-2xl);
   padding: var(--size-3) 0;
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--c-bg) 94%, var(--c-bg-contrast-dark));
+  background: color-mix(in oklab, var(--c-bg) 94%, var(--c-bg-contrast-dark));
   color: var(--c-bg-contrast-light);
   font-size: var(--fs-xs);
   line-height: 1;

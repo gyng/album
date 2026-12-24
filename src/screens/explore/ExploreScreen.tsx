@@ -82,6 +82,14 @@ export type ExploreScreenProps = (
 };
 
 /**
+ * The archive names hundreds of cities, and on a phone every one was a row. A
+ * list only a little over the limit is shown whole: a button that hides four
+ * countries saves nobody anything.
+ */
+const INITIAL_PLACES = 10;
+const WHOLE_PLACE_LIST = 15;
+
+/**
  * Single-photo sections expand four at a time, with a button that keeps
  * giving rather than one that empties after two presses. Two of these sections
  * opened with two examples and had eight to offer in total, so a reader who was
@@ -95,6 +103,10 @@ const LOAD_MORE_AVERAGE_EXAMPLES = 4;
 const LOAD_MORE_DISTINCT_EXAMPLES = 4;
 const LOAD_MORE_RECURRING_LOOKS = 4;
 const LOAD_MORE_LOOK_TIMELINE = 4;
+
+// One element, so the charts' data arriving does not re-render the nav: it
+// measures itself on every render, which laid out the whole new page at once.
+const nav = <GlobalNav currentPage="explore" hasPadding={false} />;
 
 const ExploreScreen = ({
   stats: suppliedStats,
@@ -141,6 +153,7 @@ const ExploreScreen = ({
     [suppliedStats, packedStats, details],
   );
   const [locationView, setLocationView] = useState<"map" | "sankey" | "bars">("map");
+  const [expandedPlaces, setExpandedPlaces] = useState<readonly string[]>([]);
   const [gearView, setGearView] = useState<"sankey" | "bars">("sankey");
   const [selectedTechnicalCamera, setSelectedTechnicalCamera] = useState("all");
   const [selectedTechnicalLens, setSelectedTechnicalLens] = useState("all");
@@ -246,13 +259,10 @@ const ExploreScreen = ({
       </label>
     </div>
   );
-  const placeFacets = [
-    findStringFacet(stats, "location"),
-    findStringFacet(stats, "region"),
-    findStringFacet(stats, "subregion"),
-    findStringFacet(stats, "city"),
-  ].filter(Boolean) as StringFacetStat[];
-  const placeBarFacets = placeFacets.map((facet, depth) => {
+  // A facet's place in this list is its depth in the flow, present or not.
+  const placeBarFacets = ["location", "region", "subregion", "city"].flatMap((facetId, depth) => {
+    const facet = findStringFacet(stats, facetId);
+    if (!facet) return [];
     const data = stats.locationFlow.nodes
       .filter((node) => node.depth === depth)
       .map((node) => ({
@@ -332,12 +342,13 @@ const ExploreScreen = ({
     );
   };
 
-  const renderStringFacet = (facet: StringFacetStat) => {
+  const renderStringFacet = (facet: StringFacetStat, limit?: number) => {
     if (facet.data.length === 0) {
       return null;
     }
 
     const max = Math.max(...facet.data.map((b) => b.count), 1);
+    const shown = facet.data.slice(0, limit);
 
     return (
       <StatSection
@@ -346,7 +357,7 @@ const ExploreScreen = ({
         title={facet.displayName}
         coverage={facet.coverage}
       >
-        {facet.data.map((bucket) => {
+        {shown.map((bucket) => {
           const keyedBucket = bucket as typeof bucket & {
             key?: string;
             value?: string;
@@ -386,6 +397,16 @@ const ExploreScreen = ({
             </div>
           );
         })}
+        {shown.length < facet.data.length ? (
+          <PillButton
+            size="compact"
+            className={styles.loadMoreButton}
+            aria-label={`Show all ${facet.data.length}: ${facet.displayName}`}
+            onClick={() => setExpandedPlaces((open) => [...open, facet.facetId])}
+          >
+            <span>Show all {facet.data.length}</span>
+          </PillButton>
+        ) : null}
       </StatSection>
     );
   };
@@ -400,7 +421,7 @@ const ExploreScreen = ({
       />
 
       <main id="main-content" className={styles.main}>
-        <GlobalNav currentPage="explore" hasPadding={false} />
+        {nav}
         {failed && (
           <p role="alert">
             Some charts could not load.{" "}
@@ -792,7 +813,16 @@ const ExploreScreen = ({
                 locationView === "bars" ? "" : styles.desktopViewHidden,
               ].join(" ")}
             >
-              <div className={styles.stackedBarGroups}>{placeBarFacets.map(renderStringFacet)}</div>
+              <div className={styles.stackedBarGroups}>
+                {placeBarFacets.map((facet) =>
+                  renderStringFacet(
+                    facet,
+                    facet.data.length > WHOLE_PLACE_LIST && !expandedPlaces.includes(facet.facetId)
+                      ? INITIAL_PLACES
+                      : undefined,
+                  ),
+                )}
+              </div>
             </div>
           </StatGroup>
 
@@ -831,7 +861,9 @@ const ExploreScreen = ({
                   gearView === "bars" ? "" : styles.desktopViewHidden,
                 ].join(" ")}
               >
-                <div className={styles.stackedBarGroups}>{gearFacets.map(renderStringFacet)}</div>
+                <div className={styles.stackedBarGroups}>
+                  {gearFacets.map((facet) => renderStringFacet(facet))}
+                </div>
               </div>
             </section>
           </StatGroup>
@@ -848,7 +880,7 @@ const ExploreScreen = ({
               title="Weather"
               description="Estimated hourly conditions near each photograph."
             >
-              {weatherFacets.map(renderStringFacet)}
+              {weatherFacets.map((facet) => renderStringFacet(facet))}
               <section className={`${styles.section} ${styles.sectionWide}`}>
                 <Caption as="div">
                   <a href="https://open-meteo.com/">Weather data by Open-Meteo</a>

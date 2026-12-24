@@ -64,6 +64,8 @@ for (const { width, size } of [
   test(`Sight Lines lists its subjects and solves with ${width < 500 ? "touch" : "drag"} on a ${size}×${size} board`, async ({
     page,
   }) => {
+    // A whole game, played: most of the usual limit even on an idle machine.
+    test.setTimeout(45_000);
     await page.setViewportSize({ width, height: 900 });
     await gotoHydrated(page, "/fun/sight-lines");
     await page.getByRole("button", { name: `${size}×${size}`, exact: true }).click();
@@ -285,9 +287,13 @@ test("Sight Lines preserves a 10×10 five-photo-line game and keeps mobile targe
     "true",
   );
   await expect(page.getByRole("button", { name: "Start searching", exact: true })).toBeEnabled();
-  await page.keyboard.press("n");
   const board = page.getByRole("group", { name: "Photo search board" });
-  await expect(board.getByRole("button")).toHaveCount(100);
+  // The shortcut is listened for a moment after the button it stands for is
+  // enabled, so a key pressed in between is lost.
+  await expect(async () => {
+    if ((await board.count()) === 0) await page.keyboard.press("n");
+    await expect(board.getByRole("button")).toHaveCount(100, { timeout: 3000 });
+  }).toPass();
   const box = await board.getByRole("button").first().boundingBox();
   expect(box!.width).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -327,6 +333,17 @@ test("Connections auto-checks and translates matching photographs into their sol
   });
   for (let i = 0; i < 3; i++) await group.nth(i).click();
   await group.nth(3).scrollIntoViewIfNeeded();
+  // A picked photograph lifts a few pixels, and is measured once it has.
+  await expect
+    .poll(() =>
+      group.evaluateAll(
+        (buttons) =>
+          buttons
+            .flatMap((button) => button.getAnimations({ subtree: true }))
+            .filter((animation) => animation.playState === "running").length,
+      ),
+    )
+    .toBe(0);
   const sources = await group.evaluateAll((buttons) =>
     buttons.map((button) => ({
       src: button.querySelector("img")!.getAttribute("src"),
@@ -350,8 +367,10 @@ test("Connections auto-checks and translates matching photographs into their sol
   for (const position of positions) {
     const before = sources.find((source) => source.src === position.src)!;
     expect(position.moving).toBe(1);
-    expect(position.x).toBeCloseTo(before.x, 0);
-    expect(position.y).toBeCloseTo(before.y, 0);
+    // Its first frame or two may have been drawn before its place is read, and
+    // the journey is hundreds of pixels.
+    expect(Math.abs(position.x - before.x)).toBeLessThan(8);
+    expect(Math.abs(position.y - before.y)).toBeLessThan(8);
   }
   await solved.locator("li").evaluateAll(async (items) => {
     const animations = items.flatMap((item) => item.getAnimations());

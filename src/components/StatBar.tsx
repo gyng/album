@@ -1,4 +1,4 @@
-import { AppLink as Link } from "./platform";
+import { BulkLink } from "./platform";
 import styles from "./StatBar.module.css";
 
 type Props = {
@@ -45,7 +45,7 @@ export const StatBar: React.FC<Props> = ({
         </div>
         <span className={styles.count}>{count.toLocaleString("en")}</span>
         {actionHref && actionLabel ? (
-          <Link
+          <BulkLink
             href={actionHref}
             className={styles.action}
             aria-label={actionLabel}
@@ -53,7 +53,7 @@ export const StatBar: React.FC<Props> = ({
           >
             <span className={styles.actionText}>View</span>
             <span aria-hidden="true">↗</span>
-          </Link>
+          </BulkLink>
         ) : reserveAction ? (
           <span className={[styles.action, styles.actionPlaceholder].join(" ")} aria-hidden="true">
             <span className={styles.actionText}>View</span>

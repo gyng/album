@@ -75,3 +75,55 @@ for (const width of [390, 1280]) {
     await expect(canvas).toHaveAttribute("aria-label", /^3 photographs/);
   });
 }
+
+test("the cloud stops drawing once it is scrolled out of sight, and starts again", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const state = window as Window & { __cloudFrames?: number };
+    state.__cloudFrames = 0;
+    const context = CanvasRenderingContext2D.prototype;
+    for (const method of ["clearRect", "fillRect"] as const) {
+      const original = Reflect.get(context, method) as (...args: number[]) => void;
+      Reflect.set(context, method, function (this: CanvasRenderingContext2D, ...args: number[]) {
+        if (this.canvas.closest("#embedding-space")) state.__cloudFrames!++;
+        original.apply(this, args);
+      });
+    }
+  });
+  // The fixture archive has no embeddings, and so no cloud of its own.
+  await page.route("**/data/embedding-space.json", (route) =>
+    route.fulfill({
+      json: {
+        points: [0, 1, 2].map((index) => ({
+          src: `/data/albums/test-simple/.resized_images/${index}.jpg%40800.avif`,
+          href: `/album/test-simple#${index}`,
+          label: `Cloud frame ${index}`,
+          cluster: 0,
+          x: index * 0.4,
+          y: 0,
+          z: 0,
+        })),
+        clusters: [],
+      },
+    }),
+  );
+  const frames = () =>
+    page.evaluate(() => (window as Window & { __cloudFrames?: number }).__cloudFrames ?? 0);
+  /** Whether the canvas is painted again within half a second. */
+  const drawing = async () => {
+    const before = await frames();
+    await page.waitForTimeout(500);
+    return (await frames()) > before;
+  };
+
+  await gotoHydrated(page, "/explore#embedding-space");
+  await expect(page.getByRole("img", { name: /photographs arranged/ })).toBeVisible();
+  await expect.poll(drawing).toBe(true);
+
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight }));
+  await expect.poll(drawing).toBe(false);
+
+  await page.locator("#embedding-space").scrollIntoViewIfNeeded();
+  await expect.poll(drawing).toBe(true);
+});

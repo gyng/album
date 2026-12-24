@@ -460,6 +460,46 @@ describe("explore page", () => {
     fireEvent.change(selects[0]!, { target: { value: "Cam 3" } });
   });
 
+  it("opens a long list of places at its top ten and shows the rest on request", () => {
+    const stats = makeStats();
+    const node = (depth: number, name: string, count: number) => ({
+      id: `${depth}-${name}`,
+      label: name,
+      depth,
+      count,
+    });
+    const cities = Array.from({ length: 30 }, (_, index) => node(3, `City${index}`, 100 - index));
+    const countries = Array.from({ length: 14 }, (_, index) =>
+      node(0, `Country${index}`, 100 - index),
+    );
+    render(
+      <ExplorePage
+        stats={
+          {
+            ...stats,
+            stringFacets: [
+              ...stats.stringFacets.filter(
+                ({ facetId }) => !["location", "region", "subregion", "city"].includes(facetId),
+              ),
+              { facetId: "location", displayName: "Country", coverage: 1, data: [] },
+              { facetId: "city", displayName: "City", coverage: 1, data: [] },
+            ],
+            locationFlow: { ...stats.locationFlow, nodes: [...countries, ...cities] },
+          } as never
+        }
+        visualSameness={null}
+      />,
+    );
+    // Few enough to show whole.
+    expect(screen.getAllByTestId(/^bar-Country/)).toHaveLength(14);
+    expect(screen.getAllByTestId(/^bar-City/)).toHaveLength(10);
+    expect(screen.getByTestId("bar-City0")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /all 30/i }));
+    expect(screen.getAllByTestId(/^bar-City/)).toHaveLength(30);
+    expect(screen.queryByRole("button", { name: /all 30/i })).toBeNull();
+  });
+
   it("omits unavailable visual and cadence sections", () => {
     const stats = makeStats();
     stats.calendarCoverage = 0;

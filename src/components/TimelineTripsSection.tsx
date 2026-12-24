@@ -202,7 +202,7 @@ export const TimelineTripsSection = ({
                     {...(day.date === selectedDate ? { "aria-current": "date" as const } : {})}
                     onClick={() => onSelectDate(day.date)}
                   >
-                    <span className={styles.dayDate}>{chipDate(day.date)}</span>
+                    <span>{chipDate(day.date)}</span>
                     <span className={styles.dayCount}>{day.count}</span>
                   </button>
                 ))}
