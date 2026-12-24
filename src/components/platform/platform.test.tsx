@@ -11,6 +11,8 @@ const mockOff = jest.fn();
 const mockUseRouter = jest.fn();
 
 jest.mock("next/router", () => ({
+  __esModule: true,
+  default: { beforePopState: jest.fn() },
   useRouter: () => mockUseRouter(),
 }));
 

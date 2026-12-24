@@ -530,6 +530,14 @@ describe("Search", () => {
     jest.useRealTimers();
   });
 
+  it("does not go on promising photos after the search index has failed", async () => {
+    mockUseDatabase.mockReturnValue([null, 0, null, new Error("offline"), jest.fn()]);
+    render(<Search />);
+
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Explore browse mode" })).toBeNull();
+  });
+
   it("switches from browse mode into similarity mode and back", async () => {
     await renderSearch();
 

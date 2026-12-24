@@ -59,7 +59,7 @@
 .activeFacetColorSwatch {
   inline-size: var(--size-16);
   block-size: var(--size-16);
-  border: solid var(--size-1) color-mix(in oklch, var(--c-bg) 55%, transparent);
+  border: solid var(--size-1) color-mix(in oklab, var(--c-bg) 55%, transparent);
   border-radius: var(--radius-pill);
   flex: 0 0 auto;
 }
@@ -86,8 +86,8 @@
   z-index: var(--z-float);
   padding: var(--m-s);
   border-radius: var(--radius-control);
-  background: color-mix(in oklch, var(--c-bg) 88%, var(--c-accent));
-  border: solid var(--size-1) color-mix(in oklch, var(--c-accent) 60%, var(--c-font));
+  background: color-mix(in oklab, var(--c-bg) 88%, var(--c-accent));
+  border: solid var(--size-1) color-mix(in oklab, var(--c-accent) 60%, var(--c-font));
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--t-fast) var(--ease-out);

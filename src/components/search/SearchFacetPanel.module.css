@@ -48,7 +48,7 @@
 }
 
 .facetCategoryTab:hover {
-  background: color-mix(in oklch, var(--c-bg-contrast-light) 12%, transparent);
+  background: color-mix(in oklab, var(--c-bg-contrast-light) 12%, transparent);
   color: var(--c-font);
 }
 
@@ -186,7 +186,7 @@
   inline-size: var(--size-18);
   block-size: var(--size-18);
   border-radius: var(--radius-pill);
-  border: solid var(--size-1) color-mix(in oklch, var(--c-bg) 55%, transparent);
+  border: solid var(--size-1) color-mix(in oklab, var(--c-bg) 55%, transparent);
   flex: 0 0 auto;
 }
 
@@ -221,7 +221,7 @@
   padding: 0 0 var(--m);
   border: 0;
   border-bottom: solid var(--size-1)
-    color-mix(in oklch, var(--c-bg-contrast-light) 35%, transparent);
+    color-mix(in oklab, var(--c-bg-contrast-light) 35%, transparent);
   border-radius: 0;
   background: transparent;
   color: inherit;

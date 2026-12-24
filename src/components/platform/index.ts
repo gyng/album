@@ -1,4 +1,5 @@
-export { AppLink, type AppLinkProps } from "./AppLink";
+export { useBulkLinkHandlers } from "./bulkLinks";
+export { AppLink, BulkLink, type AppLinkProps } from "./AppLink";
 export { DocumentHead } from "./DocumentHead";
 export { useAfterNavigation, useUrlSearchParams } from "./navigation";
 export { PlatformProvider, useClientComponents, usePublicConfig } from "./context";

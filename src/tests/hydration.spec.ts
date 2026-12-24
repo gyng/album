@@ -7,6 +7,8 @@ const routes = [
   "/album/test-simple#DSCF0506-2.jpg",
   "/design",
   "/explore",
+  "/explore/wander",
+  "/fun/wander",
   "/guess?seed=shared-challenge&rounds=3&timer=15",
   "/map?filter_album=test-simple&from=2019-11-01&to=2019-11-30",
   "/search",

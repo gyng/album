@@ -78,8 +78,24 @@ export const SearchInputBar: React.FC<Props> = ({
   // replaces the `autoFocus` attribute, which jsx-a11y/no-autofocus flags as a
   // usability hazard; a mount-time focus() is the accepted alternative.
   useEffect(() => {
-    inputRef.current?.focus();
+    // Without moving the page: a reader who has come back to a list of results
+    // is part-way down it, and Safari scrolls to whatever takes focus.
+    inputRef.current?.focus({ preventScroll: true });
   }, [inputRef]);
+
+  // Out of view, the box gives up the cursor. Safari scrolls back to a field that
+  // holds it whenever the results change, and they are re-ranked seconds after
+  // they first appear, while the reader is already looking through them.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.at(-1)?.isIntersecting === false) input.blur();
+    });
+    observer.observe(input);
+    return () => observer.disconnect();
+    // The box is taken away during a similarity trail and is new after it.
+  }, [inputRef, isSimilarMode]);
 
   return (
     <div className={styles.searchInputRow}>

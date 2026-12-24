@@ -41,6 +41,7 @@
   margin: 0;
   margin-block-end: var(--m);
   padding: 0;
+  padding-block-end: var(--control-bleed, 0px);
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   font-size: var(--fs-sm);

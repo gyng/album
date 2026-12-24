@@ -20,6 +20,8 @@
 }
 
 .results {
+  /* Re-ranking moves tiles; the page must not follow one to its new place. */
+  overflow-anchor: none;
   display: flex;
   flex-wrap: wrap;
   list-style: none;
@@ -109,15 +111,6 @@
   block-size: var(--size-16);
 }
 
-/* The native colour input is opacity:0, so surface its keyboard focus on the
-   visible swatch. */
-
-.facetOptionList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--m-s);
-}
-
 /* ── Mobile filter drawer ────────────────────────────────────────────── */
 .filterInline {
   display: contents;
@@ -196,7 +189,7 @@
     background: var(--c-bg);
     color: inherit;
     box-shadow: 0 calc(var(--size-8) * -1) var(--size-32)
-      color-mix(in oklch, var(--c-black) 28%, transparent);
+      color-mix(in oklab, var(--c-black) 28%, transparent);
     transform: translateY(100%);
     transition:
       transform var(--t-base) var(--ease-spring),
@@ -243,7 +236,7 @@
     inline-size: var(--m-xl);
     block-size: var(--size-3);
     border-radius: var(--radius-pill);
-    background: color-mix(in oklch, var(--c-font) 30%, transparent);
+    background: color-mix(in oklab, var(--c-font) 30%, transparent);
   }
 
   .filterDrawerHeader {
@@ -288,10 +281,6 @@
   }
 }
 
-.memoryThumbLink {
-  display: block;
-}
-
 .sectionHeader {
   display: flex;
   flex-wrap: wrap;
@@ -308,34 +297,11 @@
   margin-block-end: var(--m);
 }
 
-.emptyTagsCaption {
-  color: var(--c-bg-contrast-light);
-  font-size: var(--fs-s);
-  margin-block-end: var(--m-s);
-}
-
 .inlineError {
-  color: var(--c-accent);
+  color: var(--c-accent-text);
   font-size: var(--fs-s);
 }
 
-.retryButton {
-  composes: compact from "../ui/Control.module.css";
-  margin-inline-start: var(--m-s);
-  padding: var(--m) var(--m-s);
-  background-color: transparent;
-  border: solid var(--size-1) var(--c-accent);
-  border-radius: var(--m);
-  color: var(--c-accent);
-  font-size: inherit;
-  cursor: pointer;
-}
-
-.retryButton:hover {
-  background-color: color-mix(in oklch, var(--c-accent) 12%, transparent);
-}
-
-.link:focus-visible,
 .moreButton:focus-visible {
   outline: var(--focus-ring);
 }
@@ -348,42 +314,6 @@
 .moreButton:not(:disabled):active {
   background-color: var(--c-bg);
   color: inherit;
-}
-
-.searchHint {
-  line-height: var(--lh-caption);
-  color: var(--c-bg-contrast-light);
-}
-
-/* Visually hidden but still programmatically clickable — display:none would
-   make .click() a no-op in some browsers. */
-
-/* Zoomed query-image preview, styled like .searchModeInfoTooltip but revealed
-   purely on hover/focus — no open state to manage. The chip is the anchor.
-   Sits ABOVE the chip: below it would cover the first row of results. */
-
-/* Muted status line used by the facet panel ("Loading filters…"). */
-
-/* Smaller-size variant of the shared overlay badge
-   (SearchResultTile.module.css .overlayBadge). */
-
-/* On touch the breadcrumb anchor navigates on tap, so its hover-only
-   remove/slideshow controls are unreachable — show them persistently and
-   enlarge them to a comfortable touch target. */
-
-.modeColorSwatch {
-  inline-size: var(--tap-target);
-  block-size: var(--tap-target);
-  border-radius: var(--radius-control);
-  flex-shrink: 0;
-}
-
-.modePill {
-  border-radius: var(--radius-pill);
-  padding: var(--size-6) var(--size-10);
-  background: var(--c-bg-contrast-light);
-  color: var(--c-bg);
-  font-size: var(--fs-s);
 }
 
 @keyframes fadein {
@@ -405,120 +335,4 @@
   :where(.facetCategoryContent) & {
     margin-block-end: 0;
   }
-}
-
-.modeColorSwatchLabel {
-  cursor: pointer;
-  position: relative;
-  display: flex;
-  flex-shrink: 0;
-}
-
-.modeColorSwatchLabel:hover .modeColorSwatch {
-  outline: var(--focus-ring);
-  outline-offset: var(--size-2);
-}
-
-.modeColorInput {
-  position: absolute;
-  inline-size: 0;
-  block-size: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.modeColorHex {
-  font-family: monospace;
-  font-size: var(--fs-s);
-  color: var(--c-font);
-  letter-spacing: 0.04em;
-  flex-shrink: 0;
-}
-
-.modeColorDivider {
-  inline-size: var(--size-1);
-  align-self: stretch;
-  background: var(--c-bg-contrast-light);
-  opacity: 0.35;
-  flex-shrink: 0;
-  margin: var(--m-s) 0;
-}
-
-.modeColorToleranceLabel {
-  display: flex;
-  align-items: center;
-  gap: var(--m-s);
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
-
-.modeColorToleranceValue {
-  font-size: var(--fs-s);
-  color: var(--c-bg-contrast-light);
-  white-space: nowrap;
-  min-inline-size: 3.5em;
-  text-align: end;
-}
-
-.modeColorToleranceSlider {
-  flex: 1 1 auto;
-  min-inline-size: var(--size-48);
-  cursor: pointer;
-}
-
-.colorPickerInput {
-  position: absolute;
-  inline-size: 0;
-  block-size: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.modeInputArea {
-  display: flex;
-  align-items: center;
-  gap: var(--m);
-  padding: var(--m-s) var(--m-m);
-  border: solid var(--line-hairline) var(--c-border);
-  border-radius: var(--radius-control);
-  background-color: var(--c-bg);
-  inline-size: 100%;
-  max-inline-size: min(80dvw, var(--mode-input-max-width));
-  min-block-size: var(--tap-target);
-  transition:
-    transform var(--t-base) var(--ease-out),
-    opacity var(--t-base) var(--ease-out);
-}
-
-.modeClearButton {
-  margin-inline-start: auto;
-  background: none;
-  border: none;
-  font-size: var(--fs-m);
-  color: var(--c-bg-contrast-light);
-  cursor: pointer;
-  padding: var(--m-s);
-  inline-size: var(--tap-target);
-  block-size: var(--tap-target);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-pill);
-  flex-shrink: 0;
-  transition:
-    background-color var(--t-fast) var(--ease-out),
-    color var(--t-fast) var(--ease-out);
-}
-
-.modeClearButton:hover {
-  background-color: var(--c-bg-contrast-light);
-  color: var(--c-bg);
-}
-
-.modeClearButton:focus-visible {
-  outline: var(--focus-ring);
-}
-
-.breadcrumbsBar {
-  margin-block-end: var(--m-l);
 }

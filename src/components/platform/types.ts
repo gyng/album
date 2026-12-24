@@ -31,6 +31,11 @@ export type PublicConfig = {
 
 export type PlatformAdapter = {
   Link: PlatformLink;
+  /** A cheaper `Link` for lists of hundreds or more. Absent, `Link` is used. */
+  BulkLink?: PlatformLink;
+  /** In-place navigation for a container of plain anchors. Absent, the browser
+   * follows them itself. */
+  bulkNavigation?: { push: (href: string) => void; prefetch: (href: string) => void };
   Head: PlatformHead;
   navigation: PlatformNavigation;
   publicConfig: PublicConfig;

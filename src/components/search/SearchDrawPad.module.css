@@ -175,7 +175,7 @@
 
 .iconTool[aria-pressed="true"] {
   border-color: var(--c-accent);
-  color: var(--c-accent);
+  color: var(--c-accent-text);
 }
 .actionRow {
   flex-wrap: wrap;

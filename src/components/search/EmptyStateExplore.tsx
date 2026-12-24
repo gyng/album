@@ -4,7 +4,7 @@ import { Database } from "@sqlite.org/sqlite-wasm";
 import { AppLink as Link } from "../platform";
 import sharedStyles from "./Search.module.css";
 import localStyles from "./EmptyStateExplore.module.css";
-import { Heading, buttonStyles } from "../ui";
+import { Heading, Button } from "../ui";
 import { fetchMemoryCandidates, fetchRecentResults, fetchRandomResults } from "./api";
 import { SearchResultRow } from "./searchTypes";
 import { SearchResultTile, SearchResultTilePlaceholder } from "./SearchResultTile";
@@ -349,7 +349,7 @@ export const EmptyStateExplore: React.FC<Props> = ({
       <div className={styles.emptySections}>
         <section className={styles.sectionSurface}>
           <div className={styles.sectionHeader}>
-            <Heading level={2} as="h3">
+            <Heading level={2} as="h2">
               Latest
             </Heading>
           </div>
@@ -410,7 +410,7 @@ export const EmptyStateExplore: React.FC<Props> = ({
         {visibleMemoryClusters.length > 0 && !isRecentLoading ? (
           <section className={styles.sectionSurface}>
             <div className={styles.sectionHeader}>
-              <Heading level={2} as="h3">
+              <Heading level={2} as="h2">
                 On this day
               </Heading>
             </div>
@@ -431,7 +431,7 @@ export const EmptyStateExplore: React.FC<Props> = ({
                     aria-label={meta.join(" · ")}
                   >
                     <div className={styles.memoryClusterHeader}>
-                      <Heading level={3} as="h4" className={styles.memoryClusterLabel}>
+                      <Heading level={3} as="h3" className={styles.memoryClusterLabel}>
                         {[
                           `${cluster.yearsAgo} year${cluster.yearsAgo === 1 ? "" : "s"} ago`,
                           ...meta,
@@ -467,9 +467,8 @@ export const EmptyStateExplore: React.FC<Props> = ({
             </div>
 
             {memoryClusters.length > visibleMemoryClusterCount ? (
-              <button
-                type="button"
-                className={`${buttonStyles.base} ${styles.memoryLoadMoreButton}`}
+              <Button
+                className={styles.memoryLoadMoreButton}
                 onClick={() => {
                   setMemoryShown((shown) => ({
                     request: memoryRequest,
@@ -483,7 +482,7 @@ export const EmptyStateExplore: React.FC<Props> = ({
                 }}
               >
                 More memories…
-              </button>
+              </Button>
             ) : null}
           </section>
         ) : null}
@@ -495,7 +494,7 @@ export const EmptyStateExplore: React.FC<Props> = ({
         {database && !isMemoriesLoading && !isRecentLoading ? (
           <section className={styles.sectionSurface}>
             <div className={styles.sectionHeader}>
-              <Heading level={2} as="h3">
+              <Heading level={2} as="h2">
                 Random selection
               </Heading>
             </div>

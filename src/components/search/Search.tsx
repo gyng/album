@@ -1,3 +1,4 @@
+import { Button } from "../ui";
 import { Icon } from "../ui/Icon";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -905,9 +906,9 @@ export const Search: React.FC<{
       {databaseError ? (
         <div className={styles.inlineError}>
           Couldn&apos;t load the search index.{" "}
-          <button type="button" className={styles.retryButton} onClick={() => retryDatabase()}>
+          <Button variant="accent" size="compact" onClick={() => retryDatabase()}>
             Try again
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -920,18 +921,18 @@ export const Search: React.FC<{
       {needsEmbeddingsDatabase && embeddingsError ? (
         <div className={styles.inlineError}>
           Similarity search is unavailable right now.{" "}
-          <button
-            type="button"
-            className={styles.retryButton}
+          <Button
+            variant="accent"
+            size="compact"
             aria-label="Retry similarity index"
             onClick={() => retryEmbeddings()}
           >
             Try again
-          </button>
+          </Button>
         </div>
       ) : null}
 
-      {isEmptyState ? (
+      {isEmptyState && (database || !databaseError) ? (
         <EmptyStateExplore
           database={database}
           onStartSimilarSearch={startSimilarSearch}

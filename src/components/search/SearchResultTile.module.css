@@ -139,7 +139,6 @@
 
 .similarButtonIcon {
   display: inline-block;
-  filter: grayscale(100%);
 }
 
 .actionColorSwatch {

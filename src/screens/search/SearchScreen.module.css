@@ -1,9 +1,3 @@
-.page {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-}
-
 /* Title row: the database-download progress bar sits beside the "Search"
    heading in a track of its own. It used to be a flex item free to wrap onto a
    line of its own beneath the heading, so its appearing, counting bytes and
@@ -14,6 +8,10 @@
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: var(--m-m);
+}
+
+.searchHeadingRow > :only-child {
+  grid-column: 1 / -1;
 }
 
 /* The search widget is fetched on the client, and until it arrives the page
@@ -44,6 +42,6 @@
 /* Matches Search.module.css .inlineError (the shared error treatment). */
 .inlineError {
   margin: 0;
-  color: var(--c-accent);
+  color: var(--c-accent-text);
   font-size: var(--fs-s);
 }

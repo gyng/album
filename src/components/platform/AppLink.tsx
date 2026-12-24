@@ -16,3 +16,11 @@ export const AppLink = React.forwardRef<HTMLAnchorElement, AppLinkProps>(
     return <Link {...props} ref={ref} />;
   },
 );
+
+/** `AppLink` for a list of hundreds or more: the same navigation, less per link. */
+export const BulkLink = React.forwardRef<HTMLAnchorElement, AppLinkProps>(
+  function BulkLink(props, ref) {
+    const { Link, BulkLink: Bulk = Link } = usePlatformRenderers();
+    return <Bulk {...props} ref={ref} />;
+  },
+);

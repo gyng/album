@@ -63,6 +63,29 @@ describe("SearchInputBar", () => {
     expect(props.onPickImageQuery).toHaveBeenCalledTimes(1);
   });
 
+  it("gives up the cursor once it has scrolled out of view, and not before", () => {
+    let report: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    const original = window.IntersectionObserver;
+    window.IntersectionObserver = class {
+      constructor(callback: typeof report) {
+        report = callback;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+    try {
+      render(<SearchInputBar {...baseProps()} />);
+      const input = screen.getByRole("textbox");
+      input.focus();
+      report([{ isIntersecting: true }]);
+      expect(document.activeElement).toBe(input);
+      report([{ isIntersecting: false }]);
+      expect(document.activeElement).not.toBe(input);
+    } finally {
+      window.IntersectionObserver = original;
+    }
+  });
+
   it("connects search help to a native popover", () => {
     render(<SearchInputBar {...baseProps()} />);
     const help = screen.getByRole("button", { name: "Search mode help" });

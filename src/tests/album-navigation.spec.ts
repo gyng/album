@@ -158,7 +158,18 @@ test("mobile navigation remains above an open photo details panel", async ({ pag
   await page.mouse.wheel(0, 700);
   await expect(nav).not.toBeInViewport();
   await page.evaluate(() => scrollTo(0, 600));
-  await expect(nav).toBeInViewport({ ratio: 1 });
+  // The compositor slides the nav by itself, and the page's own idea of where
+  // it is stays at the last frame it drew. Ask for a frame with each reading.
+  await expect
+    .poll(() =>
+      nav.evaluate(
+        (element) =>
+          new Promise<number>((resolve) => {
+            requestAnimationFrame(() => resolve(element.getBoundingClientRect().top));
+          }),
+      ),
+    )
+    .toBe(0);
   const link = nav.getByRole("link", { name: "Albums", exact: true });
   expect(
     await link.evaluate((element) => {

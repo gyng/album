@@ -20,7 +20,7 @@ export const PlatformContext = React.createContext<PlatformAdapter | null>(null)
 
 export const PlatformProvider = PlatformContext.Provider;
 
-export const usePlatformRenderers = (): Pick<PlatformAdapter, "Link" | "Head"> => {
+export const usePlatformRenderers = (): Pick<PlatformAdapter, "Link" | "BulkLink" | "Head"> => {
   const platform = React.useContext(PlatformContext);
   return platform ?? { Link: NativeLink, Head: NativeHead };
 };
