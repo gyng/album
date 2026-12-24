@@ -9,6 +9,7 @@ export * as gl from "maplibre-gl";
 export type {
   AddLayerObject,
   AttributionControlOptions,
+  CustomLayerInterface,
   ControlPosition,
   FilterSpecification,
   FullscreenControlOptions,

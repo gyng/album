@@ -110,6 +110,13 @@ describe("MMap", () => {
     expect(screen.queryByText("View on", { exact: false })).toBeNull();
   });
 
+  it("frames the place without marking it when asked to", () => {
+    render(<MMap coordinates={[1, 103]} markers={false} />);
+
+    expect(screen.queryByTestId("marker")).toBeNull();
+    expect(flyTo).toHaveBeenCalled();
+  });
+
   it("gives its location indicator a non-white default colour", () => {
     render(<MMap coordinates={[1, 103]} />);
 
@@ -139,16 +146,16 @@ describe("MMap", () => {
 
 describe("the basemap under a photograph", () => {
   // A theme with a map of its own is wearing it everywhere, not only on the map
-  // page: a photograph shown under the terminal theme should not carry a street
-  // map in the middle of a green screen.
+  // page: a photograph shown under the bling theme should not carry a street
+  // map in the middle of a neon page.
   it("follows a theme that brings its own map", () => {
-    document.documentElement.classList.add("theme-terminal");
+    document.documentElement.classList.add("theme-bling");
     render(<DefaultMap coordinates={[[1, 103]]} />);
 
     expect(mapProps).toHaveBeenLastCalledWith(
-      expect.objectContaining({ styleUrl: mapStyleUrl("crt") }),
+      expect.objectContaining({ styleUrl: mapStyleUrl("neon") }),
     );
-    document.documentElement.classList.remove("theme-terminal");
+    document.documentElement.classList.remove("theme-bling");
   });
 
   it("keeps its own choice under the reading schemes", () => {
@@ -161,12 +168,12 @@ describe("the basemap under a photograph", () => {
 
   // A caller that names a style means it, whatever the page is wearing.
   it("obeys a style it was given", () => {
-    document.documentElement.classList.add("theme-terminal");
+    document.documentElement.classList.add("theme-bling");
     render(<DefaultMap coordinates={[[1, 103]]} mapStyle="dark" />);
 
     expect(mapProps).toHaveBeenLastCalledWith(
       expect.objectContaining({ styleUrl: mapStyleUrl("dark") }),
     );
-    document.documentElement.classList.remove("theme-terminal");
+    document.documentElement.classList.remove("theme-bling");
   });
 });

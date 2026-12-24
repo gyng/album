@@ -112,6 +112,25 @@ describe("buildPatternSheet", () => {
     expect(sheet.pixels).toHaveLength(sheet.width * sheet.height * 4);
   });
 
+  // Fine strokes are drawn at twice the density, and a sheet that forgot to say
+  // so would print them at twice the size.
+  it("tells the map which patterns are drawn at twice the density", () => {
+    expect(sheet.index.zigzag.pixelRatio).toBe(2);
+    expect(sheet.index.grain.pixelRatio).toBe(1);
+  });
+
+  // A stroke cut off at its tile's edge shows as a grid of seams over the sea.
+  it("carries a stroke across the edge of its tile", () => {
+    const zigzag = PATTERNS.zigzag();
+    const rows = Array.from({ length: zigzag.size }, (_, y) => y);
+    const inked = (x) => rows.filter((y) => alphaAt(zigzag, x, y) > 128);
+
+    expect(inked(0)).not.toEqual([]);
+    // The stroke slopes, so the far edge may be a row away.
+    const far = inked(zigzag.size - 1);
+    expect(inked(0).every((y) => far.some((other) => Math.abs(other - y) <= 1))).toBe(true);
+  });
+
   it("copies each pattern into its own box", () => {
     const box = sheet.index.scanline;
     const first = sheet.pixels[(box.x + 0) * 4 + 3];

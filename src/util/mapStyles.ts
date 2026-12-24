@@ -40,8 +40,12 @@ export type MapStyleName =
   | "dark"
   | "darkroom"
   | "watercolour"
+  | "woodblock"
   | "monochrome"
   | "neon"
+  | "laminate"
+  | "survey"
+  | "sun"
   | "halftone"
   | "paper"
   | "crt"
@@ -49,7 +53,10 @@ export type MapStyleName =
   | "photos"
   | "blueprint"
   | "herbarium"
-  | "trace";
+  | "trace"
+  | "trace-water"
+  | "trace-glass"
+  | "trace-region";
 
 /**
  * Which half of the picker a style belongs to.
@@ -172,6 +179,34 @@ export const MAP_STYLES: Record<
     swatch: "#05060b",
     group: "made-here",
   },
+  // Memphis furniture seen from above: plain ground, clashing laminates on the
+  // buildings tall enough to carry one.
+  laminate: {
+    source: { provider: "self", path: "/map-styles/laminate.json" },
+    label: "Laminate",
+    swatch: "conic-gradient(#ffd21f 25%, #ff7fb2 0 50%, #54b9e8 0 75%, #e8402a 0)",
+    group: "made-here",
+  },
+  // The one-inch sheet a walker carried: contours in feet, trees in the woods.
+  woodblock: {
+    source: { provider: "self", path: "/map-styles/woodblock.json" },
+    label: "Woodblock",
+    swatch: "linear-gradient(135deg, #f0e4c9 50%, #7fb0bd 0 72%, #143d63 0)",
+    group: "made-here",
+  },
+  survey: {
+    source: { provider: "self", path: "/map-styles/survey.json" },
+    label: "Survey 1930s",
+    swatch: "linear-gradient(135deg, #f6ecd8 60%, #cc3a2b 0)",
+    group: "made-here",
+  },
+  // Lit from where the sun is: the shadows are the buildings' own.
+  sun: {
+    source: { provider: "self", path: "/map-styles/sun.json" },
+    label: "Sun and shadow",
+    swatch: "linear-gradient(90deg, #1c2238, #f3cfa0 50%, #f8f1e2)",
+    group: "made-here",
+  },
   // Ink. Tone comes from the size of a dot, the way an offset press shades an
   // area, with grain over the whole sheet.
   halftone: {
@@ -219,14 +254,30 @@ export const MAP_STYLES: Record<
     swatch: "#efe7d2",
     group: "made-here",
   },
-  // White linework on black, for the slideshow's inset, where
-  // `mix-blend-mode: screen` drops the ground and leaves the lines on the
-  // photograph. Never in the picker: on a page with no photograph under it, it
-  // is a black rectangle.
+  // The slideshow's own, made to lie on a photograph (`bin/traceStyle.cjs`).
+  // Never in the picker: without one under them there is next to nothing to see.
   trace: {
     source: { provider: "self", path: "/map-styles/trace.json" },
     label: "Trace",
     swatch: "#000000",
+    group: "internal",
+  },
+  "trace-water": {
+    source: { provider: "self", path: "/map-styles/trace-water.json" },
+    label: "Trace water",
+    swatch: "#000000",
+    group: "internal",
+  },
+  "trace-glass": {
+    source: { provider: "self", path: "/map-styles/trace-glass.json" },
+    label: "Trace glass",
+    swatch: "#0e141c",
+    group: "internal",
+  },
+  "trace-region": {
+    source: { provider: "self", path: "/map-styles/trace-region.json" },
+    label: "Trace region",
+    swatch: "#ffffff",
     group: "internal",
   },
   // A sphere. The projection is the style: MapLibre reads it from the document,
@@ -281,21 +332,27 @@ export const DEFAULT_MAP_STYLE: MapStyleName = isAvailableStyleName(siteConfig.m
  * and a legible default matters more there than a matching one.
  */
 const THEME_MAP_STYLES: Partial<Record<ThemeName, MapStyleName>> = {
-  terminal: "crt",
-  paper: "paper",
-  ink: "sketch",
   darkroom: "darkroom",
-  watercolour: "watercolour",
-  herbarium: "herbarium",
   bling: "neon",
-  // The plan and the palette are the same cool blue.
-  slate: "blueprint",
-  // The rest have no map of their own, but they do have a palette — and the
-  // themed basemap is the gallery's cartography wearing exactly that. A
-  // decorative theme opens on the map that is wearing it.
-  ember: "theme",
-  arcana: "theme",
+  // The rest have no map of their own, but they do have a palette, and the
+  // themed basemap is the gallery's cartography wearing exactly that.
+  plaster: "theme",
+  dusk: "theme",
+  paper: "theme",
+  survey: "survey",
+  "solarized-light": "theme",
+  "solarized-dark": "theme",
+  neobrutalism: "theme",
+  "frutiger-aero": "theme",
+  memphis: "laminate",
+  jazz: "theme",
+  illuminated: "theme",
   desktop: "theme",
+  "game-boy": "theme",
+  teletext: "theme",
+  mosaic: "theme",
+  geocities: "theme",
+  ugly: "theme",
 };
 
 /**

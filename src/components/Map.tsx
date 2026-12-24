@@ -27,7 +27,11 @@ export type MapProps = {
    */
   mapStyle?: MapStyleName;
   markerStyle?: CSSProperties;
+  /** Off for a map that is only the shape of a place. */
+  markers?: boolean;
   projection?: "vertical-perspective" | "mercator";
+  /** How close to stand; several places are fitted, and never closer than this. */
+  zoom?: number;
 };
 
 const ZOOM = 12;
@@ -44,7 +48,7 @@ const normaliseCoords = (input: [number, number] | [number, number][]): [number,
   return [input as [number, number]];
 };
 
-const MapFlyer = (props: { coordinates: [number, number][] }) => {
+const MapFlyer = (props: { coordinates: [number, number][]; zoom: number }) => {
   const map = useMap();
   useEffect(() => {
     if (!map || props.coordinates.length === 0) {
@@ -59,7 +63,7 @@ const MapFlyer = (props: { coordinates: [number, number][] }) => {
       const [lat, lng] = first;
       map.flyTo({
         center: { lng, lat },
-        zoom: ZOOM,
+        zoom: props.zoom,
         speed: 2.4,
       });
       return;
@@ -79,10 +83,10 @@ const MapFlyer = (props: { coordinates: [number, number][] }) => {
 
     map.fitBounds(bounds, {
       padding: FIT_BOUNDS_PADDING_PX,
-      maxZoom: FIT_BOUNDS_MAX_ZOOM,
+      maxZoom: Math.min(FIT_BOUNDS_MAX_ZOOM, props.zoom),
       duration: 800,
     });
-  }, [props.coordinates, map]);
+  }, [props.coordinates, props.zoom, map]);
 
   return <></>;
 };
@@ -90,11 +94,12 @@ const MapFlyer = (props: { coordinates: [number, number][] }) => {
 const MMapComponent: React.FC<MapProps> = (props) => {
   const theme = useActiveTheme();
   // A theme with a map of its own is wearing it everywhere, not only on the
-  // map page: a photograph shown under the terminal theme should not carry a
+  // map page: a photograph shown under the teletext theme should not carry a
   // street map in the middle of a green screen. A caller that names a style
   // means it, and light and dark keep this map's own deliberate choice.
   const mapStyle: MapStyleName = props.mapStyle ?? themeMapStyle(theme) ?? "streets";
   const projection = props.projection ?? "mercator";
+  const zoom = props.zoom ?? ZOOM;
 
   const coords = normaliseCoords(props.coordinates);
   // First coord doubles as the initial centre + the "view on" deep-link
@@ -119,12 +124,12 @@ const MMapComponent: React.FC<MapProps> = (props) => {
           styleUrl={mapStyleUrl(mapStyle, theme)}
           initialView={{
             center: { lng: primary[1], lat: primary[0] },
-            zoom: ZOOM,
+            zoom,
           }}
           projection={projection}
           attribution={props.attribution === false ? false : { compact: true }}
         >
-          {coords.map(([lat, lng], idx) => (
+          {(props.markers === false ? [] : coords).map(([lat, lng], idx) => (
             <Marker
               key={`${lat}-${lng}-${idx}`}
               at={{ lng, lat }}
@@ -134,7 +139,7 @@ const MMapComponent: React.FC<MapProps> = (props) => {
               <span data-map-pin className={pinStyles.pin} />
             </Marker>
           ))}
-          <MapFlyer coordinates={coords} />
+          <MapFlyer coordinates={coords} zoom={zoom} />
         </MapView>
 
         {props.details !== false ? (

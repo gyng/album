@@ -1,16 +1,12 @@
 import React from "react";
-import type { MapWorldEntry, TimeRange } from "../util/pageDataTypes";
-import {
-  mixHsl,
-  pinHaloFor,
-  recencyColor,
-  recencyRampFor,
-  type RecencyRamp,
-} from "../util/mapColor";
+import type { MapWorldEntry, MapZone, TimeRange } from "../util/pageDataTypes";
+import { mixHsl, recencyColor, recencyRampFor, type RecencyRamp } from "../util/mapColor";
 import { MapRecencyLegend } from "./MapRecencyLegend";
 import {
   type CameraView,
+  ControlButton,
   DataLayer,
+  StyleEffects,
   FullscreenControl,
   GeolocateControl,
   type LineFeature,
@@ -41,9 +37,15 @@ import {
 } from "./mapWorldViewModel";
 import { useMapDateFilter } from "./useMapDateFilter";
 import { useMapThumbnailPrefetch } from "./useMapThumbnailPrefetch";
-import { useMapStyleName } from "./MapStyleToggle";
+import { useMapStyleChoice, useMapStyleName } from "./MapStyleToggle";
 import { useActiveTheme } from "./useActiveTheme";
-import { mapStyleUrl } from "../util/mapStyles";
+import {
+  AUTO_MAP_STYLE,
+  type MapStyleChoice,
+  mapStyleUrl,
+  setMapStyleChoice,
+} from "../util/mapStyles";
+import { Icon } from "./ui";
 import {
   MapAutoFit,
   MapBoundsTracker,
@@ -53,6 +55,8 @@ import {
 } from "./MapWorldMapChildren";
 import { MapRouteOverlay } from "./MapRouteOverlay";
 import { MapPhotoPopup } from "./MapPhotoPopup";
+import { MapSun } from "./MapSun";
+import { pinMarkFor } from "./mapPinMarks";
 import { MapPhotoMarkers } from "./MapPhotoMarkers";
 import { MapContextMenu, type MapContextPoint } from "./MapContextMenu";
 import { buildMapDirectorSequence, countMapDirectorStops } from "./mapDirector";
@@ -75,6 +79,8 @@ export type MapWorldProps = {
   routeDisplayMode?: "always" | "active-only";
   /** Live time range for opacity-based filtering during drag. */
   timeRange?: TimeRange | null;
+  /** Where each time zone is kept, for the clock the sun map is read by. */
+  zones?: MapZone[];
   /** Show the colour-recency legend (defaults to true). */
   showLegend?: boolean;
   /**
@@ -139,6 +145,7 @@ const taperFallbackWidth = (taper: readonly LineWidthStop[]): number => taper[1]
 const JOURNEY_GLOW_FALLBACK_COLOR = "#b7eef5";
 const JOURNEY_LINE_FALLBACK_COLOR = "#12bcd4";
 const SINGLE_JOURNEY_GLOW_COLOR = "#dbfbff";
+const NO_ZONES: MapZone[] = [];
 const EMPTY_ACTIVE_ROUTE_HREFS: ReadonlySet<string> = new Set();
 
 const readStringProperty = (
@@ -288,6 +295,7 @@ const MapWorld: React.FC<MapWorldProps> = ({
   routeMode = "full",
   routeDisplayMode = "active-only",
   timeRange,
+  zones = NO_ZONES,
   showLegend = true,
   previewMarkers = false,
   directorEnabled = false,
@@ -295,6 +303,14 @@ const MapWorld: React.FC<MapWorldProps> = ({
   onDirectorSequenceLengthChange,
 }) => {
   const mapStyleName = useMapStyleName();
+  const isSunlit = mapStyleName === "sun";
+  // The sun is one more basemap, so leaving it goes back to the last one.
+  const mapStyleChoice = useMapStyleChoice();
+  const [unlitChoice, setUnlitChoice] = React.useState<MapStyleChoice>(AUTO_MAP_STYLE);
+  const toggleSun = () => {
+    if (!isSunlit) setUnlitChoice(mapStyleChoice);
+    setMapStyleChoice(isSunlit ? unlitChoice : "sun");
+  };
   const activeTheme = useActiveTheme();
   const url = typeof window === "undefined" ? null : new URL(window.location.toString());
   const initialLon = syncRoute ? (url?.searchParams.get("lon") ?? null) : null;
@@ -687,7 +703,7 @@ const MapWorld: React.FC<MapWorldProps> = ({
   }, []);
 
   return (
-    <div className={className}>
+    <div className={[className, isSunlit ? styles.sunlit : ""].filter(Boolean).join(" ")}>
       <MapLibreStyles />
       {showThemeBootstrap ? (
         <div className={styles.themeBootstrap}>
@@ -802,14 +818,26 @@ const MapWorld: React.FC<MapWorldProps> = ({
             previewMarkers={previewMarkers}
             emphasiseRoute={shouldEmphasizeRouteMarkers}
             activeRouteHrefSet={markerActiveRouteHrefSet}
-            pinHalo={pinHaloFor(mapStyleName)}
+            mark={pinMarkFor(mapStyleName)}
             order={LAYER_ORDER.photoMarkers}
             onSelect={selectMarker}
             onHover={setHoverInfo}
           />
 
+          {isSunlit ? <MapSun photos={photos} zones={zones} selected={clickInfo} /> : null}
+
           <NavigationControl />
+          <StyleEffects />
           <GeolocateControl />
+          <ControlButton
+            aria-label="Sun and shadow"
+            title="Sun and shadow"
+            aria-pressed={isSunlit}
+            className={styles.sunButton}
+            onClick={toggleSun}
+          >
+            <Icon kind="sun" />
+          </ControlButton>
           <ScaleControl />
           {shouldShowLegend ? (
             <MapRecencyLegend

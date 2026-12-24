@@ -27,7 +27,6 @@ type DataLayerCall = {
     opacity?: number;
     sortKey?: number;
   }[];
-  stroke?: { color: string; width: number };
   onPointClick?: (point: PointHit) => void;
   onPointHover?: (point: PointHit | null) => void;
 };
@@ -146,6 +145,10 @@ jest.mock("./map/adapters/maplibre/engine", () => {
     setOffset(): this {
       return this;
     }
+    getElement(): HTMLElement {
+      return document.body;
+    }
+    setPadding(): void {}
     setMaxWidth(): this {
       return this;
     }
@@ -279,7 +282,6 @@ describe("MapPhotoMarkers", () => {
           id: "one",
           at: { lng: 139.6503, lat: 35.6762 },
           color: "red",
-          radius: 7,
           opacity: 0.9,
           sortKey: 0,
         },
@@ -287,14 +289,10 @@ describe("MapPhotoMarkers", () => {
           id: "two",
           at: { lng: 140, lat: 35.6762 },
           color: "red",
-          radius: 7,
           opacity: 0.9,
           sortKey: 1,
         },
       ]);
-      // The DOM pin's white ring, kept so pale markers stay legible on a light
-      // basemap.
-      expect(lastDataLayer().stroke).toEqual({ color: "rgba(255, 255, 255, 0.84)", width: 2 });
       expect(IntersectionObserver).not.toHaveBeenCalled();
     });
 
@@ -819,7 +817,9 @@ describe("MapPhotoMarkers", () => {
         const [hovered, setHovered] = React.useState<PhotoWithStyle | null>(null);
 
         return (
-          <MapContext.Provider value={{ map: {} as unknown as MapRef }}>
+          <MapContext.Provider
+            value={{ map: { getContainer: () => document.body } as unknown as MapRef }}
+          >
             {hovered ? (
               <AdapterPopup longitude={hovered.decLng ?? 0} latitude={hovered.decLat ?? 0}>
                 <a href={hovered.href}>{hovered.album}</a>

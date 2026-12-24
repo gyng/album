@@ -114,6 +114,150 @@ const hatch = ({ size = 8, alpha = 0.5, spacing = 4 } = {}) => {
   return { size, pixels };
 };
 
+/** Coverage of a stroke at a point: how near it passes, feathered by a pixel. */
+const strokeCoverage = (px, py, points, halfWidth) => {
+  let nearest = Infinity;
+  for (let i = 1; i < points.length; i += 1) {
+    const [ax, ay] = points[i - 1];
+    const [bx, by] = points[i];
+    const [dx, dy] = [bx - ax, by - ay];
+    const along = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1));
+    nearest = Math.min(nearest, Math.hypot(px - ax - along * dx, py - ay - along * dy));
+  }
+  return clamp(halfWidth + 0.5 - nearest);
+};
+
+/**
+ * Strokes on a tile, wrapped round its edges so the join does not show.
+ *
+ * Drawn at twice the density: a line of a point or two is soft on a phone or a
+ * tablet at one pixel to one.
+ */
+const strokes = ({ size, lines, width = 2, alpha = 1, tone = 0 }) => {
+  const pixels = transparent(size);
+  const wraps = [-size, 0, size];
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      let coverage = 0;
+      for (const points of lines) {
+        for (const wx of wraps) {
+          for (const wy of wraps) {
+            coverage = Math.max(coverage, strokeCoverage(x + wx, y + wy, points, width / 2));
+          }
+        }
+      }
+      if (coverage > 0) setPixel(pixels, size, x, y, coverage * alpha, tone);
+    }
+  }
+
+  return { size, pixels, pixelRatio: 2 };
+};
+
+/** Short bent worms lying every way, after the Bacterio laminate of 1978. */
+const squiggle = () =>
+  strokes({
+    size: 56,
+    width: 2.2,
+    lines: [
+      [9, 9, 0.4],
+      [30, 7, 1.9],
+      [48, 16, 0.1],
+      [18, 26, 2.4],
+      [38, 31, 0.9],
+      [9, 43, 1.3],
+      [27, 49, 0.2],
+      [48, 47, 2.2],
+    ].map(([x, y, turn]) =>
+      Array.from({ length: 9 }, (_, i) => {
+        const along = (i / 8) * 10 - 5;
+        const across = 2 * Math.sin((along / 5) * Math.PI);
+        return [
+          x + along * Math.cos(turn) - across * Math.sin(turn),
+          y + along * Math.sin(turn) + across * Math.cos(turn),
+        ];
+      }),
+    ),
+  });
+
+const zigzag = () =>
+  strokes({
+    size: 48,
+    width: 2.4,
+    tone: 255,
+    lines: [12, 36].map((y) => [0, 1, 2, 3, 4].map((i) => [i * 12, y + (i % 2 ? -4 : 4)])),
+  });
+
+/** The leafy and the pointed tree a survey sheet stamps across its woods. */
+const trees = () =>
+  strokes({
+    size: 44,
+    width: 1.5,
+    alpha: 0.6,
+    lines: [
+      [8, 9, false],
+      [30, 6, true],
+      [19, 22, true],
+      [38, 27, false],
+      [7, 35, true],
+      [28, 38, false],
+    ].flatMap(([x, y, pointed]) =>
+      pointed
+        ? [
+            [
+              [x, y - 5],
+              [x - 3.6, y + 2],
+              [x + 3.6, y + 2],
+              [x, y - 5],
+            ],
+            [
+              [x, y + 2],
+              [x, y + 5],
+            ],
+          ]
+        : [
+            Array.from({ length: 13 }, (_, i) => [
+              x + 3.4 * Math.cos((i / 6) * Math.PI),
+              y - 1 + 3.4 * Math.sin((i / 6) * Math.PI),
+            ]),
+            [
+              [x, y + 2.4],
+              [x, y + 6],
+            ],
+          ],
+    ),
+  });
+
+const stripe = () =>
+  strokes({
+    size: 12,
+    width: 2.6,
+    lines: [
+      [
+        [0, 12],
+        [12, 0],
+      ],
+      [
+        [-6, 12],
+        [6, 0],
+      ],
+      [
+        [6, 12],
+        [18, 0],
+      ],
+    ],
+  });
+
+const checker = ({ size = 12 } = {}) => {
+  const pixels = transparent(size);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      if (x < size / 2 === y < size / 2) setPixel(pixels, size, x, y, 1);
+    }
+  }
+  return { size, pixels, pixelRatio: 2 };
+};
+
 /**
  * Every pattern a composed style can name.
  *
@@ -130,6 +274,12 @@ const PATTERNS = {
   hatch: () => hatch({}),
   grid: () => grid({ size: 24, alpha: 0.55 }),
   "grid-fine": () => grid({ size: 8, alpha: 0.35 }),
+  squiggle,
+  zigzag,
+  stripe,
+  checker,
+  trees,
+  polka: () => ({ ...dotScreen({ size: 10, radius: 2.4 }), pixelRatio: 2 }),
 };
 
 /**
@@ -154,7 +304,13 @@ const buildPatternSheet = (patterns = PATTERNS) => {
       }
     }
 
-    index[name] = { x, y: 0, width: pattern.size, height: pattern.size, pixelRatio: 1 };
+    index[name] = {
+      x,
+      y: 0,
+      width: pattern.size,
+      height: pattern.size,
+      pixelRatio: pattern.pixelRatio ?? 1,
+    };
     x += pattern.size;
   }
 

@@ -26,6 +26,9 @@ export type MapWorldEntry = {
   placeholderHeight?: number;
 };
 
+/** A time zone's name and a place that keeps it: `[zone, lng, lat]`. */
+export type MapZone = [zone: string, lng: number, lat: number];
+
 export type TimeRange = { fromMs: number; toMs: number };
 
 /** Render-ready photo data shared by the build loader and timeline UI. */

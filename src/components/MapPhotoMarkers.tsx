@@ -1,6 +1,7 @@
 import { exifWallClockTimestamp } from "../util/exifTime";
-import { DataLayer, Marker, type PointFeature, useMap } from "./map";
+import { DataLayer, Marker, type PointFeature, type PointMark, useMap } from "./map";
 import { useMarkerDepth } from "./mapDepth";
+import { PIN_REACH, pinMarkFor, pinMarkStyle } from "./mapPinMarks";
 import type { PhotoWithStyle } from "./mapWorldViewModel";
 import { formatMapPhotoDate } from "./mapWorldViewModel";
 import { LazyMapMarkerImage } from "./MapWorldMapChildren";
@@ -41,8 +42,8 @@ type MapPhotoMarkersProps = {
   previewMarkers?: boolean;
   emphasiseRoute: boolean;
   activeRouteHrefSet: ReadonlySet<string>;
-  /** The ring around each pin, where the basemap wants one of its own. */
-  pinHalo?: string;
+  /** How the basemap in use draws a pin. */
+  mark?: PointMark;
   /** Where the pin layers draw relative to the map's other data layers. */
   order?: number;
   onSelect: (photo: PhotoWithStyle) => void;
@@ -65,16 +66,6 @@ const photoLabel = (
 /* Bulk pins — drawn on the GPU                                                */
 /* -------------------------------------------------------------------------- */
 
-/** Half of the 14px pin the DOM markers draw (see `mapPin.module.css`). */
-const PIN_RADIUS = 7;
-/**
- * The pin's ring, matching `.pin`'s outline shadow.
- *
- * White on any ground a map is normally drawn on; a basemap dark enough for
- * white to be the brightest thing on it supplies its own, or the ring stops
- * separating the pin from the ground and starts being the subject.
- */
-const PIN_HALO_WIDTH = 2;
 /** `.pin`'s resting opacity. */
 const PIN_OPACITY = 0.9;
 /** `.pinActive` — the photo's own route. */
@@ -123,7 +114,7 @@ export const TOUCH_TARGET_FULL_SIZE_COUNT = 180;
 const touchTargetRadius = (inView: number): number =>
   inView <= TOUCH_TARGET_FULL_SIZE_COUNT
     ? TOUCH_TARGET_RADIUS
-    : Math.max(PIN_RADIUS, TOUCH_TARGET_RADIUS * Math.sqrt(TOUCH_TARGET_FULL_SIZE_COUNT / inView));
+    : Math.max(PIN_REACH, TOUCH_TARGET_RADIUS * Math.sqrt(TOUCH_TARGET_FULL_SIZE_COUNT / inView));
 
 /** How many of the photos in view the keyboard list offers at once. */
 export const KEYBOARD_LIST_LIMIT = 40;
@@ -369,6 +360,8 @@ const MapPhotoKeyboardList = ({
 type PhotoPinProps = {
   photo: LocatedPhoto;
   previewMarkers: boolean;
+  /** The basemap's mark, as this element wears it. */
+  pinStyle: React.CSSProperties;
   onRoute: boolean | null;
   onSelect: (photo: PhotoWithStyle) => void;
   onHover: (photo: PhotoWithStyle | null) => void;
@@ -379,6 +372,7 @@ type PhotoPinProps = {
 const PhotoPin = React.memo(function PhotoPin({
   photo,
   previewMarkers,
+  pinStyle,
   onRoute,
   onSelect,
   onHover,
@@ -398,7 +392,7 @@ const PhotoPin = React.memo(function PhotoPin({
       ) : null}
       <span
         data-map-pin
-        style={{ color: photo.markerColor }}
+        style={{ ...pinStyle, color: photo.markerColor }}
         className={[pinStyles.pin, routeClass].filter(Boolean).join(" ")}
         role="button"
         tabIndex={0}
@@ -479,6 +473,7 @@ export const MapPhotoMarkers = React.memo(function MapPhotoMarkers(props: MapPho
     activeRouteHrefSet,
     onSelect,
     onHover,
+    mark,
   } = props;
   const dateRanks = React.useMemo(
     () => buildDateRanks(rankingPool.filter(hasCoordinates)),
@@ -490,6 +485,7 @@ export const MapPhotoMarkers = React.memo(function MapPhotoMarkers(props: MapPho
       <ThumbnailMarkers
         photos={renderPhotos ?? visiblePhotos}
         previewMarkers={previewMarkers}
+        {...(mark ? { mark } : {})}
         dateRanks={dateRanks}
         emphasisedHrefs={emphasisedHrefs}
         onSelect={onSelect}
@@ -508,7 +504,7 @@ type PinOrder = {
 function DrawnPins({
   photos,
   visiblePhotos,
-  pinHalo = "rgba(255, 255, 255, 0.84)",
+  mark = pinMarkFor(null),
   order,
   onSelect,
   onHover,
@@ -516,7 +512,6 @@ function DrawnPins({
   emphasisedHrefs,
 }: MapPhotoMarkersProps & PinOrder) {
   const isCoarsePointer = useCoarsePointer();
-  const pinStroke = React.useMemo(() => ({ color: pinHalo, width: PIN_HALO_WIDTH }), [pinHalo]);
   const locatedPhotos = React.useMemo(() => photos.filter(hasCoordinates), [photos]);
   const locatedVisiblePhotos = React.useMemo(
     () => visiblePhotos.filter(hasCoordinates),
@@ -528,7 +523,6 @@ function DrawnPins({
         id: photo.href,
         at: { lng: photo.decLng, lat: photo.decLat },
         color: photo.markerColor,
-        radius: PIN_RADIUS,
         opacity: pinOpacity(photo, emphasisedHrefs),
         sortKey: pinSortKey(photo, dateRanks, emphasisedHrefs),
       })),
@@ -552,11 +546,11 @@ function DrawnPins({
     const radius = touchTargetRadius(locatedVisiblePhotos.length);
     // Shrunk all the way to the drawn pin's own radius, the target is no longer
     // widening anything: MapLibre hit-tests a circle at its radius plus its
-    // stroke, so the pins — 7px and a 2px halo — answer a tap over at least as
+    // stroke, which is `PIN_REACH` for every mark, so the pins answer a tap over at least as
     // much of the screen as this would. Handing the interactions back there
     // costs the reader nothing, which is what makes this boundary safe to have:
     // the two behave identically where it falls.
-    if (radius <= PIN_RADIUS) {
+    if (radius <= PIN_REACH) {
       return [];
     }
 
@@ -605,7 +599,7 @@ function DrawnPins({
       <DataLayer
         id="photo-markers"
         points={points}
-        stroke={pinStroke}
+        mark={mark}
         {...(order !== undefined ? { order } : {})}
         {...(touchTargets.length > 0 ? {} : interactions)}
       />
@@ -624,11 +618,14 @@ function DrawnPins({
 const ThumbnailMarkers = React.memo(function ThumbnailMarkers({
   photos,
   previewMarkers = false,
+  mark = pinMarkFor(null),
   onSelect,
   onHover,
   dateRanks,
   emphasisedHrefs,
-}: Pick<MapPhotoMarkersProps, "photos" | "previewMarkers" | "onSelect" | "onHover"> & PinOrder) {
+}: Pick<MapPhotoMarkersProps, "photos" | "previewMarkers" | "mark" | "onSelect" | "onHover"> &
+  PinOrder) {
+  const pinStyle = React.useMemo(() => pinMarkStyle(mark), [mark]);
   const { pitched, keyFor } = useMarkerDepth(useMap());
   // Each batch revisits the pins already mounted. Project only the arrivals.
   // keyFor changes on every pitched camera settle, including a rotation
@@ -654,6 +651,7 @@ const ThumbnailMarkers = React.memo(function ThumbnailMarkers({
           key={photo.href}
           photo={photo}
           previewMarkers={previewMarkers}
+          pinStyle={pinStyle}
           onRoute={emphasisedHrefs?.has(photo.href) ?? null}
           zIndex={depthFor?.(photo) ?? pinSortKey(photo, dateRanks, emphasisedHrefs)}
           onSelect={onSelect}

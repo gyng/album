@@ -3,6 +3,7 @@
  * Application components import from here and never reach into `./adapters/`.
  */
 export {
+  ControlButton,
   DataLayer,
   type DataLayerProps,
   FullscreenControl,
@@ -16,6 +17,8 @@ export {
   Popup,
   type PopupProps,
   ScaleControl,
+  StyleEffects,
+  SunLight,
   useMap,
 } from "./react";
 export {
@@ -47,6 +50,9 @@ export {
   type MarkerAnchor,
   type PointFeature,
   type PointFeatureHit,
+  type PointInk,
+  type PointMark,
+  type PointPass,
   type PointStroke,
   type ScreenPoint,
 } from "./port";

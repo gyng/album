@@ -184,6 +184,7 @@ jest.mock("./adapters/maplibre/engine", () => {
       Popup: class {},
       GeoJSONSource,
       setWorkerUrl: jest.fn(),
+      addProtocol: jest.fn(),
     },
   };
 });

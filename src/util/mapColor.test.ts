@@ -1,6 +1,5 @@
 import {
   mixHsl,
-  pinHaloFor,
   recencyColor,
   recencyGradientCss,
   recencyGradientStops,
@@ -149,13 +148,5 @@ describe("a basemap's own ramp", () => {
 
     expect(recencyGradientCss("90deg", 3, ramp)).toContain(recencyColor(0, ramp));
     expect(recencyGradientCss("90deg", 3, ramp)).toContain(recencyColor(1, ramp));
-  });
-
-  // A white ring is what separates a pin from paper; on a near-black map it is
-  // the brightest thing on the screen.
-  it("darkens the pin ring on the maps where white would shout", () => {
-    expect(pinHaloFor("gallery")).toContain("255, 255, 255");
-    expect(pinHaloFor("crt")).not.toContain("255, 255, 255");
-    expect(pinHaloFor(null)).toBe(pinHaloFor("gallery"));
   });
 });

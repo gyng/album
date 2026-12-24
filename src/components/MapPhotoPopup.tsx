@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { AppLink as Link } from "./platform";
 import { Popup } from "./map";
 import { exifRelativeTimestamp } from "../util/exifTime";
@@ -42,6 +43,14 @@ export const MapPhotoPopup = ({
       ? photo.clipPath
       : null;
 
+  const imageStyle = {
+    backgroundColor: photo.placeholderColor,
+    "--popup-photo-ratio":
+      photo.placeholderWidth && photo.placeholderHeight
+        ? photo.placeholderWidth / photo.placeholderHeight
+        : 1,
+  } as CSSProperties;
+
   return (
     <Popup
       at={{ lng: photo.decLng, lat: photo.decLat }}
@@ -70,7 +79,7 @@ export const MapPhotoPopup = ({
               className={styles.image}
               width={photo.placeholderWidth}
               height={photo.placeholderHeight}
-              style={{ backgroundColor: photo.placeholderColor }}
+              style={imageStyle}
               aria-label={photo.album}
               autoPlay
               muted
@@ -84,7 +93,7 @@ export const MapPhotoPopup = ({
               className={styles.image}
               width={photo.placeholderWidth}
               height={photo.placeholderHeight}
-              style={{ backgroundColor: photo.placeholderColor }}
+              style={imageStyle}
               alt={photo.album}
             />
           )}

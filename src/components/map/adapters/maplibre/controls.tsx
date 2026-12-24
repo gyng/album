@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { gl } from "./engine";
 import type {
   AttributionControlOptions,
@@ -66,3 +67,22 @@ export type AttributionControlProps = AttributionControlOptions & ControlPlaceme
 
 export const AttributionControl = (props: AttributionControlProps): null =>
   useMapControl(() => new gl.AttributionControl(props), props.position);
+
+/** React's own content among the provider's controls, in the box they are drawn in. */
+export const CustomControl = ({
+  children,
+  position,
+}: ControlPlacement & { children: React.ReactNode }): React.JSX.Element => {
+  const [container] = React.useState(() => {
+    const element = document.createElement("div");
+    element.className = "maplibregl-ctrl maplibregl-ctrl-group";
+
+    return element;
+  });
+  useMapControl(
+    () => ({ onAdd: () => container, onRemove: () => container.remove() }),
+    position ?? "top-right",
+  );
+
+  return createPortal(children, container);
+};

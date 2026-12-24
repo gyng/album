@@ -44,7 +44,13 @@ export const mapContainer = (scope: Page | Locator): Locator =>
 export const mapZoomInControl = (scope: Page | Locator): Locator =>
   scope.getByRole("button", { name: "Zoom in" }).first();
 
-/** Asserts the map behind `scope` really loaded its style and tiles. */
+/**
+ * Asserts the map behind `scope` really loaded its style and tiles. The wait is
+ * long because this asks whether the map is alive, not how fast it is: drawn in
+ * software beside the rest of Explore, a healthy one has taken 7.5 seconds.
+ */
 export const expectMapLoaded = async (scope: Page | Locator): Promise<void> => {
-  await expect(loadedMap(scope)).toBeAttached();
+  await expect(loadedMap(scope)).toBeAttached({
+    timeout: process.env.CI ? 45_000 : 20_000,
+  });
 };

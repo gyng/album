@@ -62,24 +62,8 @@ const STYLE_RECENCY_RAMPS: Partial<Record<MapStyleName, RecencyRamp>> = {
   },
 };
 
-/** The halo that lifts a pin off the ground it sits on. */
-const STYLE_PIN_HALOES: Partial<Record<MapStyleName, string>> = {
-  crt: "rgba(4, 18, 10, 0.85)",
-  neon: "rgba(4, 6, 14, 0.8)",
-  blueprint: "rgba(10, 32, 56, 0.8)",
-};
-
-const DEFAULT_PIN_HALO = "rgba(255, 255, 255, 0.84)";
-
 export const recencyRampFor = (style: MapStyleName | null | undefined): RecencyRamp =>
   (style ? STYLE_RECENCY_RAMPS[style] : undefined) ?? DEFAULT_RECENCY_RAMP;
-
-/**
- * A white ring is what separates a pin from a light ground; on a near-black one
- * it is the brightest thing on the map, and the pins stop being the subject.
- */
-export const pinHaloFor = (style: MapStyleName | null | undefined): string =>
-  (style ? STYLE_PIN_HALOES[style] : undefined) ?? DEFAULT_PIN_HALO;
 
 const clamp01 = (value: number): number => {
   if (!Number.isFinite(value)) {

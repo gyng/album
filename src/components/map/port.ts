@@ -259,6 +259,32 @@ export type PointFeatureHit = {
 /** A halo drawn around every point in a layer. */
 export type PointStroke = { color: string; width: number };
 
+/** A colour, or `own` for the one each point carries. */
+export type PointInk = string;
+
+/** One circle drawn at every point, in pixels. */
+export type PointPass = {
+  radius: number;
+  fill: PointInk;
+  /** Multiplies the point's own opacity, as a ring's does. */
+  fillOpacity?: number;
+  /** How much of the radius the edge is softened over: 1 is all glow. */
+  blur?: number;
+  /** Right and down, on the screen. */
+  offset?: readonly [x: number, y: number];
+  /** Drawn outside `radius`. */
+  ring?: { ink: PointInk; width: number; opacity?: number };
+};
+
+/**
+ * How a whole layer of points is drawn, where a plain circle will not do.
+ *
+ * A pass is drawn for every point before the next begins. The body is one pass
+ * and comes last, so overlapping points cover each other cleanly; anything
+ * drawn over it would show through from the points beneath.
+ */
+export type PointMark = { under?: readonly PointPass[]; body: PointPass };
+
 /**
  * A stroke width in pixels at a fraction along a line — `0` at its start, `1`
  * at its end. A run of stops describes a taper, interpolated between them.

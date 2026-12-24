@@ -25,6 +25,8 @@ jest.mock("../../util/mapSearchIndex", () => ({
 }));
 
 jest.mock("next/router", () => ({
+  __esModule: true,
+  default: { beforePopState: jest.fn() },
   useRouter: () => ({
     events: mockRouterEvents,
     query: mockQuery,

@@ -8,7 +8,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { resolveSiteOrigin } = require("./siteConfig.cjs");
-const { composeMapStyle, skyFor } = require("./composeMapStyle.cjs");
+const { ATTRIBUTION, OPEN_FREE_MAP, composeMapStyle, skyFor } = require("./composeMapStyle.cjs");
+const { LAMINATE_FONT_FILES, laminateStyle } = require("./laminateStyle.cjs");
+const { NAME } = require("./styleParts.cjs");
+const { sunStyle } = require("./sunStyle.cjs");
+const { SURVEY_FONT_FILES, surveyStyle } = require("./surveyStyle.cjs");
+const { traceStyle } = require("./traceStyle.cjs");
+const { woodblockStyle } = require("./woodblockStyle.cjs");
 const { parseColour, toCssColour, tintMapStyle } = require("./tintMapStyle.cjs");
 const { THEME_PALETTES } = require("./mapStylePalettes.cjs");
 const { buildPatternSheet } = require("./mapPatternSprite.cjs");
@@ -36,6 +42,26 @@ const ORIGIN_TOKEN = "{{origin}}";
  * above it takes the *ground's* value — towards the ink would lighten the sky
  * of every dark theme, since on a dark theme the ink is the light colour.
  */
+const lightened = (raw, amount) => {
+  const colour = parseColour(raw);
+  if (!colour) return raw;
+  const towardsWhite = (channel) => channel + (1 - channel) * amount;
+
+  return toCssColour({
+    r: towardsWhite(colour.r),
+    g: towardsWhite(colour.g),
+    b: towardsWhite(colour.b),
+  });
+};
+
+const darkened = (raw, amount) => {
+  const colour = parseColour(raw);
+  if (!colour) return raw;
+  const kept = 1 - amount;
+
+  return toCssColour({ r: colour.r * kept, g: colour.g * kept, b: colour.b * kept });
+};
+
 const themedSky = (palette) => {
   const water = parseColour(palette.water);
   const ground = parseColour(palette.land);
@@ -51,6 +77,66 @@ const themedSky = (palette) => {
   return skyFor({ sky: mix(0.75), horizon: palette.water, fog: mix(0.3), atmosphere: 0.7 });
 };
 
+/**
+ * What a palette names outright, put back after the tint.
+ *
+ * The tint only moves a colour along the ramp from ground to ink, so every park
+ * came out as more ground and every motorway as another street: darkroom had a
+ * safelight red in its palette and none on its map.
+ */
+const withPaletteColours = (style, palette) => {
+  const named = {
+    Grass: ["fill-color", palette.green],
+    Wood: ["fill-color", palette.green],
+    Highway: ["line-color", palette.motorway],
+    Building: ["fill-color", palette.building],
+    "Building 3D": ["fill-extrusion-color", palette.building],
+    // The names in full ink: a grey halfway to the ground was lost on it.
+    "City labels": ["text-color", palette.label],
+    "Town labels": ["text-color", palette.label],
+    "Place labels": ["text-color", palette.label],
+    "Road labels": ["text-color", palette.label],
+    // Their blues and greens were taken for water and came out the colour of it.
+    Station: ["text-color", palette.label],
+    Park: ["text-color", palette.label],
+    Healthcare: ["text-color", palette.label],
+    "Other POI": ["text-color", palette.label],
+    // A motorway is the same road underground: left to the tint it came apart
+    // at each tunnel.
+    Tunnel: [
+      "line-color",
+      palette.motorway && [
+        "match",
+        ["get", "class"],
+        "motorway",
+        palette.motorway,
+        palette.road ?? palette.land,
+      ],
+    ],
+  };
+
+  return {
+    ...style,
+    layers: style.layers.map((layer) => {
+      const [property, colour] = named[layer.id] ?? [];
+      // The sprite keeps its own colours whatever the theme, so its icons are
+      // turned down where the ground is no longer the one they were drawn for.
+      const icon = layer.paint?.["icon-opacity"];
+      const quiet = layer["source-layer"] === "poi" && typeof icon === "number";
+      if (!colour && !quiet) return layer;
+
+      return {
+        ...layer,
+        paint: {
+          ...layer.paint,
+          ...(colour ? { [property]: colour } : {}),
+          ...(quiet ? { "icon-opacity": icon * 0.65 } : {}),
+        },
+      };
+    }),
+  };
+};
+
 const themedStyles = (gallery) =>
   Object.entries(THEME_PALETTES).map(
     /** @returns {[string, object]} */
@@ -59,10 +145,13 @@ const themedStyles = (gallery) =>
       // fixed colour pulled it towards the ground, and on ember it came out
       // dark brown on dark brown. Ink contrasts with the ground by
       // construction — that is what makes it the ink.
-      const tinted = withTransit(tintMapStyle(gallery, palette, `Theme (${theme})`), {
-        colour: palette.label,
-        opacity: 0.55,
-      });
+      const tinted = withTransit(
+        withPaletteColours(tintMapStyle(gallery, palette, `Theme (${theme})`), palette),
+        {
+          colour: palette.label,
+          opacity: 0.55,
+        },
+      );
       const sky = themedSky(palette);
       return [`theme-${theme}`, sky ? { ...tinted, sky } : tinted];
     },
@@ -81,14 +170,24 @@ const composedStyles = (spriteUrl) => {
   /** @type {Array<[string, object]>} */
   const styles = [];
 
+  const provided = {
+    spriteUrl,
+    tiles: OPEN_FREE_MAP.tiles,
+    glyphs: OPEN_FREE_MAP.fonts,
+    attribution: ATTRIBUTION,
+  };
+  styles.push(["laminate", laminateStyle(provided)]);
+  styles.push(["survey", surveyStyle(provided)]);
+  styles.push(["sun", sunStyle(provided)]);
+
   styles.push([
     "minimal",
     composeMapStyle({
       name: "Minimal",
-      palette: THEME_PALETTES.light,
+      palette: { ...THEME_PALETTES.light, building: "#efede7" },
       options: {
         labels: false,
-        buildings: false,
+        buildings: true,
         landcover: false,
         roads: "major",
         // Even the bare map carries the railway, from the zoom where a reader
@@ -103,19 +202,23 @@ const composedStyles = (spriteUrl) => {
     composeMapStyle({
       name: "Sketch",
       palette: {
-        ...THEME_PALETTES.paper,
+        land: "#f4efe2",
         water: "#6c7f8c",
-        building: "#8d8375",
-        road: "#5f5648",
+        green: "#e4e7d2",
+        built: "#eae4d5",
+        road: "#7d7362",
+        roadCasing: "#ddd5c2",
         motorway: "#7d6a4a",
+        building: "#8d8375",
         boundary: "#9a8f7c",
         label: "#453c2e",
-        labelHalo: "#f4efe2cc",
+        labelHalo: "#f4efe2",
       },
       options: {
+        finish: "sketch",
         outlineOnly: true,
         roads: "all",
-        lineWidthScale: 1.4,
+        lineWidthScale: 0.75,
         // The streets a hand would not press as hard on — and would draw with
         // a finer nib. At the same weight as a high street they were the
         // clutter, whatever colour they were.
@@ -132,6 +235,12 @@ const composedStyles = (spriteUrl) => {
         // The tooth of the paper it is drawn on, and a coastline pressed
         // harder than the rest — which is how anybody draws a coast.
         overlay: { id: "grain", opacity: 0.55 },
+        // Shaded with the side of the pencil, which is how a sheet with no
+        // colour on it says which side of the coast is wet.
+        hatching: {
+          water: { id: "hatch", opacity: 0.45 },
+          green: { id: "dot-fine", opacity: 0.35 },
+        },
         // Ruled with ties, the way a railway is drawn by hand; the metro is the
         // finer dotted line.
         rail: {
@@ -141,7 +250,7 @@ const composedStyles = (spriteUrl) => {
           metroDash: [1, 1.6],
           width: 0.9,
         },
-        coast: { colour: "#4a4133", width: 1.8, opacity: 0.85 },
+        coast: { colour: "#4a4133", width: 1.5, opacity: 0.85 },
         labelStyle: { letterSpacing: 0.08 },
       },
     }),
@@ -161,19 +270,19 @@ const composedStyles = (spriteUrl) => {
         water: "#0a2038",
         green: "#123457",
         built: "#102f52",
-        road: "#dbeaff",
+        road: "#a9cbee",
         roadCasing: "#0d2b4d",
         motorway: "#ffffff",
-        building: "#8fc0e8",
+        building: "#5f96c4",
         boundary: "#9dc6ea",
         label: "#e6f2ff",
-        labelHalo: "#0a2038cc",
+        labelHalo: "#0d2b4d",
       },
       options: {
         outlineOnly: true,
         roads: "all",
-        lineWidthScale: 0.85,
-        minorRoad: "#4d86b5",
+        lineWidthScale: 0.7,
+        minorRoad: { colour: "#3f77a6", width: 0.6 },
         rail: {
           colour: "#f2f8ff",
           dash: [4, 2],
@@ -191,44 +300,11 @@ const composedStyles = (spriteUrl) => {
     }),
   ]);
 
-  // Linework in white on black, for the slideshow's inset.
-  //
-  // Not a basemap anybody picks: it exists to be screened over a photograph,
-  // where `mix-blend-mode: screen` drops the black ground to nothing and leaves
-  // the lines glowing on the picture. It replaces a light provider style that
-  // was being inverted to fake this — inverting a near-white map turns its white
-  // roads black, and screening black over a photograph shows nothing at all.
-  styles.push([
-    "trace",
-    composeMapStyle({
-      name: "Trace",
-      palette: {
-        // Pure black, because screen blending makes exactly this transparent.
-        land: "#000000",
-        water: "#3c3c3c",
-        green: "#0d0d0d",
-        built: "#111111",
-        road: "#ffffff",
-        roadCasing: "#000000",
-        motorway: "#ffffff",
-        building: "#4a4a4a",
-        boundary: "#8f8f8f",
-        label: "#ffffff",
-        labelHalo: "#00000099",
-      },
-      options: {
-        // Linework only: a fill would screen as a flat veil over the photograph.
-        outlineOnly: true,
-        roads: "all",
-        lineWidthScale: 0.9,
-        // A grey screens to a dimmer white, which is the whole hierarchy here.
-        minorRoad: { colour: "#5e5e5e", width: 0.8 },
-        rail: { colour: "#8c8c8c", dash: [3, 2], metro: "#b4b4b4", width: 0.8 },
-        coast: { colour: "#ffffff", width: 1.2, opacity: 0.9 },
-        labelStyle: { letterSpacing: 0.06 },
-      },
-    }),
-  ]);
+  // The slideshow's own, for lying on a photograph. Not basemaps anybody picks.
+  styles.push(["trace", traceStyle()]);
+  for (const look of ["water", "glass", "region"]) {
+    styles.push([`trace-${look}`, traceStyle(look)]);
+  }
 
   // A wash, composed rather than transplanted.
   //
@@ -243,28 +319,42 @@ const composedStyles = (spriteUrl) => {
     composeMapStyle({
       name: "Watercolour",
       palette: {
-        land: "#f6f0e2",
+        land: "#fbf6ea",
         // Pigment settles in the middle of a wet area and dries lighter at the
         // edges, so the sea is a real colour rather than a pale tint.
-        water: "#a8c4d4",
-        green: "#c3d3ae",
-        built: "#efe6d3",
+        water: "#8fbdd3",
+        green: "#b4cf98",
+        built: "#f6e4d6",
         // A watercolourist does not paint roads: they leave the paper.
         road: "#fefcf5",
         // The casing carries the street, since the street itself is the paper:
         // at a wash's contrast the grid vanished entirely at z15.
-        roadCasing: "#d3c4a6",
-        motorway: "#e5bf90",
-        building: "#e6dac2",
+        roadCasing: "#e0cfb4",
+        motorway: "#f0b98a",
+        // Loaded and let down again from the same few pans, building to building.
+        building: [
+          "match",
+          ["%", ["round", ["coalesce", ["get", "render_height"], 0]], 5],
+          0,
+          "#ecc7b0",
+          1,
+          "#e8d29c",
+          2,
+          "#dfb8b4",
+          3,
+          "#c9cfd8",
+          "#ead9c0",
+        ],
         boundary: "#b9a98d",
         label: "#5a4a35",
-        labelHalo: "#f6f0e2cc",
+        labelHalo: "#fbf6ea",
       },
       options: {
+        finish: "watercolour",
         roads: "all",
         lineWidthScale: 1.05,
         minorRoad: {
-          colour: "#efe7d5",
+          colour: "#fffdf7",
           width: 0.7,
           opacity: [
             [11, 0.35],
@@ -272,23 +362,25 @@ const composedStyles = (spriteUrl) => {
             [16, 0.95],
           ],
         },
-        rail: { colour: "#8f8168", dash: [3, 2], metro: "#9aa7b4", width: 0.85 },
+        rail: { colour: "#b0a288", dash: [3, 2], metro: "#9aa7b4", width: 0.6 },
         // The wet edge, and the bleed that makes it one.
-        coast: { colour: "#7d9fb5", width: 2.2, opacity: 0.85, blur: 2.5 },
+        coast: { colour: "#4f8fb0", width: 4, opacity: 0.7, blur: 4 },
+        bleed: { colour: "#86ac6a", width: 5, blur: 5, opacity: 0.55 },
         // Paint bleeding out from under the streets, widest and faintest first,
         // so a city reads as painted around its roads rather than drawn on.
         glow: [
-          { colour: "#dfd2b8", blur: 8, opacity: 0.5, width: 2.2, roads: "major" },
+          { colour: "#f0d3bd", blur: 8, opacity: 0.4, width: 2.2, roads: "major" },
           { colour: "#efe4cd", blur: 3, opacity: 0.45, width: 1 },
         ],
         spriteUrl,
         // The tooth of the paper, and pigment granulating into it.
-        overlay: { id: "grain", opacity: 0.5 },
-        screen: { land: "dot-faint", water: "dot-faint", minzoom: 6 },
+        overlay: { id: "grain", opacity: 0.4 },
         labelStyle: { letterSpacing: 0.06 },
       },
     }),
   ]);
+
+  styles.push(["woodblock", woodblockStyle(spriteUrl)]);
 
   // A pressed sheet: paper, a herbarium's greens, and the specimen laid on it.
   styles.push([
@@ -299,26 +391,33 @@ const composedStyles = (spriteUrl) => {
         land: "#efe7d2",
         water: "#b9c9bd",
         // The specimen: the only thing on the sheet allowed real colour.
-        green: "#93ab77",
+        green: "#8ba56d",
         built: "#e6dcc3",
         road: "#f7f2e4",
         roadCasing: "#cfc3a6",
         motorway: "#d8c9a0",
-        building: "#ddd2b6",
+        building: "#d3c5a2",
         boundary: "#a89a7c",
         label: "#4c4a33",
-        labelHalo: "#efe7d2cc",
+        labelHalo: "#efe7d2",
       },
       options: {
-        roads: "major",
+        roads: "all",
         lineWidthScale: 0.9,
-        minorRoad: "#e7dfca",
+        minorRoad: {
+          colour: "#f3ecda",
+          width: 0.7,
+          opacity: [
+            [12, 0],
+            [14, 0.8],
+          ],
+        },
         rail: { colour: "#8a7f62", dash: [3, 2], metro: "#a1957a", width: 0.85 },
         coast: { colour: "#7f9384", width: 1.1, opacity: 0.75 },
         spriteUrl,
         // The tooth of the mounting paper, and the plant pressed into it.
         overlay: { id: "grain", opacity: 0.5 },
-        screen: { land: "dot-faint", minzoom: 5 },
+        bleed: { colour: "#6f8a55", width: 1.2, blur: 0.6, opacity: 0.6 },
         labelStyle: { letterSpacing: 0.1 },
       },
     }),
@@ -340,10 +439,12 @@ const composedStyles = (spriteUrl) => {
         motorway: "#ff4ecd",
         building: "#141a33",
         boundary: "#1d2b45",
-        label: "#8bd6ff",
-        labelHalo: "#02030699",
+        label: "#c9efff",
+        labelHalo: "#020306",
       },
       options: {
+        finish: "neon",
+        traffic: true,
         landcover: false,
         // Every road, not only the big ones: a night drive is the whole grid
         // lit, and "major" left a city as five streets in the dark.
@@ -357,7 +458,7 @@ const composedStyles = (spriteUrl) => {
           { colour: "#9ffcff", blur: 3, opacity: 0.3, width: 0.6 },
         ],
         // The small streets are lit, but they are not the arterials.
-        minorRoad: "#2f7f96",
+        minorRoad: { colour: "#1f5f78", width: 0.7 },
         // A metro line is a lit line too, and a different colour of light from
         // the traffic — which is what makes it readable as another network.
         rail: {
@@ -399,6 +500,7 @@ const composedStyles = (spriteUrl) => {
         labelHalo: "#f2e4c4cc",
       },
       options: {
+        finish: "halftone",
         roads: "all",
         // The plate's key line: a printed map's coast is drawn, not merely
         // where one fill stops and another starts.
@@ -413,12 +515,6 @@ const composedStyles = (spriteUrl) => {
           width: 0.9,
         },
         spriteUrl,
-        // A finer screen on the water — the coarse one read as polka dots at
-        // street zoom — and a visible one on the land, which is what makes the
-        // ground look printed rather than filled.
-        // Held back to street scale: at world scale the dots are the size of
-        // countries and the sea reads as polka dots.
-        screen: { land: "dot-fine", water: "dot-fine", minzoom: 6 },
         overlay: { id: "grain", opacity: 0.6 },
       },
     }),
@@ -475,15 +571,16 @@ const composedStyles = (spriteUrl) => {
         building: "#0b6b48",
         boundary: "#12c47a",
         label: "#9dffcd",
-        labelHalo: "#020604cc",
+        labelHalo: "#020604",
       },
       options: {
+        finish: "crt",
         outlineOnly: true,
         roads: "all",
-        lineWidthScale: 0.8,
+        lineWidthScale: 0.7,
         // A tube draws its beam brightest where the signal is strongest. Every
         // lane at full phosphor made a city a solid green field.
-        minorRoad: "#0c6a47",
+        minorRoad: { colour: "#0a5539", width: 0.7 },
         // A terminal's type: the glyph server has no monospace, so the reading
         // comes from weight, spacing and case instead.
         labelStyle: { font: ["Noto Sans Bold"], transform: "uppercase", letterSpacing: 0.14 },
@@ -641,10 +738,55 @@ const SUBDUED_LABELS = {
   "Other POI": { colour: "hsl(215,14%,48%)", opacity: 0.85, iconOpacity: 0.6 },
 };
 
+/** Puts the reader's language first wherever a layer writes a name. */
+const inEnglish = (value) => {
+  if (!Array.isArray(value)) return value;
+  if (value[0] === "get" && value[1] === "name") return NAME;
+
+  return value.map(inEnglish);
+};
+
+/** Repairs to the copied document that have nothing to do with how loud it is. */
+const REPAIRS = {
+  // It drew every limit down to the city block, so Tokyo was a net of dashes.
+  "Other border": {
+    filter: ["all", [">=", "admin_level", 3], ["<=", "admin_level", 6], ["==", "maritime", 0]],
+  },
+  // A place without a subclass asked for an icon named null, and said so on the
+  // console for each tile. Held back a little, too: at z13 a district is still
+  // streets, and a hundred cafés were all there was to see of it.
+  "Other POI": { minzoom: 15 },
+};
+
+const withSafeIcon = (layout) =>
+  layout?.["icon-image"]?.[0] === "coalesce"
+    ? {
+        ...layout,
+        "icon-image": [
+          "coalesce",
+          ["image", ["to-string", ["get", "subclass"]]],
+          ["image", ["to-string", ["get", "class"]]],
+          ["image", "dot"],
+        ],
+      }
+    : layout;
+
 const quietenGalleryChrome = (style) => ({
   ...style,
   layers: style.layers
     .filter((layer) => !DROPPED_LABEL_LAYERS.has(layer.id))
+    .map((layer) =>
+      layer.layout?.["text-field"]
+        ? {
+            ...layer,
+            ...REPAIRS[layer.id],
+            layout: withSafeIcon({
+              ...layer.layout,
+              "text-field": inEnglish(layer.layout["text-field"]),
+            }),
+          }
+        : { ...layer, ...REPAIRS[layer.id] },
+    )
     .map((layer) => {
       const subdued = SUBDUED_LABELS[layer.id];
       if (!subdued) return layer;
@@ -713,19 +855,27 @@ const applyOrigin = (template, origin) => template.split(ORIGIN_TOKEN).join(orig
  * URL, so this returns the absolute one the styles are given.
  */
 /* istanbul ignore next -- disk and an encoder; the sheet itself is tested */
-const writePatternSprite = (dir, origin) => {
+const writePatternSprite = async (dir, origin) => {
   const sheet = buildPatternSheet();
   const target = path.join(dir, "patterns");
   fs.mkdirSync(target, { recursive: true });
 
-  fs.writeFileSync(path.join(target, "sprite.json"), `${JSON.stringify(sheet.index)}\n`);
   const sharp = require("sharp");
-  return sharp(Buffer.from(sheet.pixels.buffer), {
+  const image = await sharp(Buffer.from(sheet.pixels.buffer), {
     raw: { width: sheet.width, height: sheet.height, channels: 4 },
   })
     .png()
-    .toFile(path.join(target, "sprite.png"))
-    .then(() => `${origin}/map-styles/patterns/sprite`);
+    .toBuffer();
+
+  // A dense screen asks for the @2x sheet and has no fallback: without one, every
+  // patterned map loses its patterns on a phone or a tablet. It is the same
+  // sheet, since each pattern's index entry states its own density.
+  for (const name of ["sprite", "sprite@2x"]) {
+    fs.writeFileSync(path.join(target, `${name}.json`), `${JSON.stringify(sheet.index)}\n`);
+    fs.writeFileSync(path.join(target, `${name}.png`), image);
+  }
+
+  return `${origin}/map-styles/patterns/sprite`;
 };
 
 /* istanbul ignore next -- disk; applyOrigin is what is tested */
@@ -757,16 +907,31 @@ const run = async (log = console.log, env = process.env) => {
   // the paper palette, so the style always exists and the picker never offers a
   // choice that 404s.
   const photographs = photographPalette(log);
-  const photoPalette = photographs ?? { land: "#f4efe2", water: "#cfdfe0", label: "#4a4030" };
+  const found = photographs ?? { land: "#f4efe2", water: "#cfdfe0", label: "#4a4030" };
+  // Their commonest colour is a mid-tone, which is no ground to write on: let
+  // down with white it keeps its hue and gives the names and streets some room.
+  const photoPalette = {
+    ...found,
+    land: lightened(found.land, 0.5),
+    water: lightened(found.water, 0.25),
+    building: found.land,
+    motorway: darkened(found.land, 0.2),
+  };
   const photoSky = themedSky(photoPalette);
   fs.writeFileSync(
     path.join(dir, "photos.json"),
     `${applyOrigin(
       JSON.stringify({
-        ...withTransit(tintMapStyle(gallery, photoPalette, "From the photographs"), {
-          colour: photoPalette.label,
-          opacity: 0.55,
-        }),
+        ...withTransit(
+          withPaletteColours(
+            tintMapStyle(gallery, photoPalette, "From the photographs"),
+            photoPalette,
+          ),
+          {
+            colour: photoPalette.label,
+            opacity: 0.55,
+          },
+        ),
         ...(photoSky ? { sky: photoSky } : {}),
       }),
       origin,
@@ -779,6 +944,23 @@ const run = async (log = console.log, env = process.env) => {
   }
 
   const spriteUrl = await writePatternSprite(dir, origin);
+
+  const fonts = path.join(dir, "fonts");
+  fs.mkdirSync(fonts, { recursive: true });
+  /** @type {Array<[string, string, Record<string, string>]>} */
+  const faces = [
+    ["archivo-black", "normal", LAMINATE_FONT_FILES],
+    ["old-standard-tt", "normal", SURVEY_FONT_FILES["Old Standard"]],
+    ["old-standard-tt", "italic", SURVEY_FONT_FILES["Old Standard Italic"]],
+  ];
+  for (const [face, style, files] of faces) {
+    for (const [subset, file] of Object.entries(files)) {
+      fs.copyFileSync(
+        require.resolve(`@fontsource/${face}/files/${face}-${subset}-400-${style}.woff2`),
+        path.join(fonts, file),
+      );
+    }
+  }
 
   // Composed styles have no template to fill in: they are built from a palette
   // here, so a basemap is a table entry rather than a committed document.
@@ -813,6 +995,7 @@ const run = async (log = console.log, env = process.env) => {
 
 module.exports = {
   quietenGalleryChrome,
+  withPaletteColours,
   withTransit,
   applyOrigin,
   composedStyles,

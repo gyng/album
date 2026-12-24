@@ -657,6 +657,34 @@ describe("DataLayer", () => {
     );
   });
 
+  it("draws a mark's passes beneath its body, in each point's own colour", () => {
+    render(
+      <MapView styleUrl="style.json">
+        {
+          <DataLayer
+            id="photos"
+            points={[{ id: "a", at: { lng: 1, lat: 2 }, color: "red", opacity: 0.5 }]}
+            mark={{
+              under: [{ radius: 20, fill: "own", fillOpacity: 0.3, blur: 1 }],
+              body: { radius: 5, fill: "#000", ring: { ink: "own", width: 2 } },
+            }}
+          />
+        }
+      </MapView>,
+    );
+
+    const [glow, body] = layerProps.mock.calls.slice(-2).map(([props]) => props);
+    const own = ["coalesce", ["get", "color"], expect.any(String)];
+    expect(glow.id).toBe("photos-point-under-0");
+    expect(glow.paint).toMatchObject({
+      "circle-color": own,
+      "circle-blur": 1,
+      "circle-opacity": ["*", ["coalesce", ["get", "opacity"], 1], 0.3],
+    });
+    expect(body.id).toBe("photos-point-circles");
+    expect(body.paint).toMatchObject({ "circle-color": "#000", "circle-stroke-color": own });
+  });
+
   it("reports clicks and hovers on points, and detaches them on unmount", () => {
     currentEngineMap = engine;
     const onPointClick = jest.fn();

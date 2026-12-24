@@ -77,9 +77,9 @@ describe("StatsWorldMap", () => {
     try {
       expect(mapProps.mock.calls.at(-1)?.[0].styleUrl).toBe("/map-styles/theme-darkroom.json");
       await act(async () => {
-        document.documentElement.className = "dark theme-slate";
+        document.documentElement.className = "dark theme-dusk";
       });
-      expect(mapProps.mock.calls.at(-1)?.[0].styleUrl).toBe("/map-styles/theme-slate.json");
+      expect(mapProps.mock.calls.at(-1)?.[0].styleUrl).toBe("/map-styles/theme-dusk.json");
     } finally {
       view.unmount();
       document.documentElement.className = "";

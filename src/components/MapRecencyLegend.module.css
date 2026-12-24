@@ -4,9 +4,9 @@
   inset-inline-start: var(--map-chrome-left, var(--size-10));
   /* MapScreen supplies the same bottom clearance as its native control rail,
      plus the scale's height and gap. Other map consumers retain their inset. */
-  inset-block-end: var(
-    --map-legend-bottom,
-    calc(var(--m-l) + var(--m-xl) + var(--map-bottom-chrome, 0px))
+  inset-block-end: calc(
+    var(--map-legend-bottom, calc(var(--m-l) + var(--m-xl) + var(--map-bottom-chrome, 0px))) +
+      var(--map-sun-clearance, 0px)
   );
   transition: inset-block-end var(--t-base) var(--ease-out);
   z-index: var(--z-map-controls);

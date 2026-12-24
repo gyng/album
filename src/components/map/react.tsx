@@ -9,6 +9,7 @@
 import React from "react";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import AdapterMap, {
+  CustomControl as AdapterCustomControl,
   FullscreenControl as AdapterFullscreenControl,
   GeolocateControl as AdapterGeolocateControl,
   Layer,
@@ -18,6 +19,8 @@ import AdapterMap, {
   Popup as AdapterPopup,
   ScaleControl as AdapterScaleControl,
   Source,
+  StyleEffects as AdapterStyleEffects,
+  SunLight as AdapterSunLight,
   useMap as useAdapterMap,
   useSourceGeneration,
 } from "./adapters/maplibre";
@@ -43,6 +46,9 @@ import type {
   MarkerAnchor,
   PointFeature,
   PointFeatureHit,
+  PointInk,
+  PointMark,
+  PointPass,
   PointStroke,
   ScreenPoint,
 } from "./port";
@@ -444,6 +450,17 @@ export const FullscreenControl = ({ position }: MapControlProps): React.JSX.Elem
   <AdapterFullscreenControl {...(position !== undefined ? { position } : {})} />
 );
 
+/** A button of the caller's own, in the rail with the standard controls. */
+export const ControlButton = ({
+  position,
+  ...button
+}: MapControlProps &
+  Omit<React.ComponentProps<"button">, "type"> & { "aria-label": string }): React.JSX.Element => (
+  <AdapterCustomControl {...(position !== undefined ? { position } : {})}>
+    <button type="button" {...button} />
+  </AdapterCustomControl>
+);
+
 export type MarkerProps = {
   at: LngLat;
   anchor?: MarkerAnchor;
@@ -671,6 +688,37 @@ const circlePaint = (stroke: PointStroke | undefined): StyleProperties => ({
     : {}),
 });
 
+const inkPaint = (ink: PointInk): StyleValue =>
+  ink === "own" ? ["coalesce", ["get", "color"], DEFAULT_POINT_COLOUR] : ink;
+
+const fadedBy = (opacity = 1): StyleExpression => [
+  "*",
+  ["coalesce", ["get", "opacity"], 1],
+  opacity,
+];
+
+const passPaint = ({
+  radius,
+  fill,
+  fillOpacity,
+  blur,
+  offset,
+  ring,
+}: PointPass): StyleProperties => ({
+  "circle-color": inkPaint(fill),
+  "circle-radius": radius,
+  "circle-opacity": fadedBy(fillOpacity),
+  ...(blur !== undefined ? { "circle-blur": blur } : {}),
+  ...(offset ? { "circle-translate": offset, "circle-translate-anchor": "viewport" } : {}),
+  ...(ring
+    ? {
+        "circle-stroke-color": inkPaint(ring.ink),
+        "circle-stroke-width": ring.width,
+        "circle-stroke-opacity": fadedBy(ring.opacity),
+      }
+    : {}),
+});
+
 // Overlap within one layer is resolved by `sortKey`, not by feature order:
 // nothing promises a provider draws a collection in the order it was handed,
 // so a point that must sit on top has to say so with a value.
@@ -678,21 +726,26 @@ const circleLayout = (): StyleProperties => ({
   "circle-sort-key": ["coalesce", ["get", "sortKey"], 0],
 });
 
-const circleLayer = (id: string, clustered: boolean, stroke: PointStroke | undefined): LayerSpec =>
-  clustered
-    ? {
-        id: `${id}-point-circles`,
-        type: "circle",
-        filter: ["!", ["has", "point_count"]],
-        layout: circleLayout(),
-        paint: circlePaint(stroke),
-      }
-    : {
-        id: `${id}-point-circles`,
-        type: "circle",
-        layout: circleLayout(),
-        paint: circlePaint(stroke),
-      };
+/** The layers a set of points is drawn in, bottom first. The last one is hit. */
+const circleLayers = (
+  id: string,
+  clustered: boolean,
+  stroke: PointStroke | undefined,
+  mark: PointMark | undefined,
+): LayerSpec[] => {
+  const layer = (name: string, paint: StyleProperties): LayerSpec => ({
+    id: `${id}-${name}`,
+    type: "circle",
+    ...(clustered ? { filter: ["!", ["has", "point_count"]] } : {}),
+    layout: circleLayout(),
+    paint,
+  });
+
+  return [
+    ...(mark?.under ?? []).map((pass, index) => layer(`point-under-${index}`, passPaint(pass))),
+    layer("point-circles", mark ? passPaint(mark.body) : circlePaint(stroke)),
+  ];
+};
 
 const clusterLayer = (id: string): LayerSpec => ({
   id: `${id}-clusters`,
@@ -1085,6 +1138,8 @@ export type DataLayerProps = {
   clusterLabelFont?: readonly string[];
   /** A halo around every point. Omitted, points are drawn without one. */
   stroke?: PointStroke;
+  /** A drawing of its own for every point, in place of a circle and `stroke`. */
+  mark?: PointMark;
   /**
    * Where this layer's drawing sits relative to the other `<DataLayer>`s on the
    * same map: higher draws on top, whatever order they happened to mount in.
@@ -1119,6 +1174,7 @@ export const DataLayer = ({
   cluster = false,
   clusterLabelFont = DEFAULT_CLUSTER_LABEL_FONT,
   stroke,
+  mark,
   lineWidthAlong,
   order,
   onPointClick,
@@ -1136,12 +1192,16 @@ export const DataLayer = ({
     () => (lines ? { data: toLineCollection(lines), layers: lineLayers(id, lines, taper) } : null),
     [id, lines, taper],
   );
+  const pointLayers = React.useMemo(
+    () => circleLayers(id, cluster, stroke, mark),
+    [id, cluster, stroke, mark],
+  );
   const pointLayerIds = React.useMemo(
-    () =>
-      cluster
-        ? [`${id}-clusters`, `${id}-cluster-labels`, `${id}-point-circles`]
-        : [`${id}-point-circles`],
-    [id, cluster],
+    () => [
+      ...(cluster ? [`${id}-clusters`, `${id}-cluster-labels`] : []),
+      ...pointLayers.map((layer) => layer.id),
+    ],
+    [id, cluster, pointLayers],
   );
   const lineLayerIds = React.useMemo(
     () => lineDraw?.layers.map((layer) => layer.id) ?? [],
@@ -1162,7 +1222,9 @@ export const DataLayer = ({
         >
           {cluster ? <StyleLayer {...clusterLayer(id)} /> : null}
           {cluster ? <StyleLayer {...clusterLabelLayer(id, clusterLabelFont)} /> : null}
-          <StyleLayer {...circleLayer(id, cluster, stroke)} />
+          {pointLayers.map((layer) => (
+            <StyleLayer key={layer.id} {...layer} />
+          ))}
           <StackOrder group={0} ids={pointLayerIds} {...(order !== undefined ? { order } : {})} />
         </Source>
       ) : null}
@@ -1184,3 +1246,15 @@ export const DataLayer = ({
     </>
   );
 };
+
+/**
+ * Lights the map as the sun would at `instant`, in milliseconds since the epoch.
+ *
+ * Only a basemap drawn to be lit answers to it; under any other it does nothing.
+ */
+export const SunLight = ({ instant }: { instant: number }): React.JSX.Element => (
+  <AdapterSunLight instant={instant} />
+);
+
+/** Finishes a basemap that asks for it: paint, print, or light along its roads. */
+export const StyleEffects = (): React.JSX.Element => <AdapterStyleEffects />;

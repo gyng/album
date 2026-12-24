@@ -1,4 +1,11 @@
-const { applyOrigin, withTransit } = require("./prepare-map-styles.cjs");
+const fs = require("node:fs");
+const path = require("node:path");
+const {
+  applyOrigin,
+  withTransit,
+  quietenGalleryChrome,
+  withPaletteColours,
+} = require("./prepare-map-styles.cjs");
 
 describe("applyOrigin", () => {
   // MapLibre rejects a relative sprite URL outright, so the origin has to be
@@ -64,5 +71,74 @@ describe("withTransit", () => {
     const once = withTransit(style, { colour: "#123456" });
 
     expect(withTransit(once, { colour: "#654321" })).toBe(once);
+  });
+});
+
+describe("quietenGalleryChrome", () => {
+  const quiet = (layer) => quietenGalleryChrome({ layers: [layer] }).layers[0];
+
+  it("puts English first inside whatever expression writes the name", () => {
+    const { layout } = quiet({
+      id: "Airport",
+      layout: { "text-field": ["step", ["zoom"], " ", 12, ["get", "name"]] },
+    });
+    expect(layout["text-field"][4]).toEqual([
+      "coalesce",
+      ["get", "name:en"],
+      ["get", "name:latin"],
+      ["get", "name"],
+    ]);
+  });
+
+  it("stops borders short of the city block", () => {
+    expect(quiet({ id: "Other border" }).filter).toContainEqual(["<=", "admin_level", 6]);
+  });
+});
+
+describe("withPaletteColours", () => {
+  const style = {
+    layers: [
+      { id: "Highway", paint: { "line-color": "#777777" } },
+      { id: "Station", "source-layer": "poi", paint: { "icon-opacity": 0.8 } },
+    ],
+  };
+
+  it("gives a theme the colours it names, and turns down icons that cannot change", () => {
+    const [highway, station] = withPaletteColours(style, {
+      motorway: "#a83a33",
+      label: "#d8c4bb",
+    }).layers;
+    expect(highway.paint["line-color"]).toBe("#a83a33");
+    expect(station.paint["text-color"]).toBe("#d8c4bb");
+    expect(station.paint["icon-opacity"]).toBeLessThan(0.8);
+  });
+
+  it("keeps the tint where a palette names nothing", () => {
+    expect(withPaletteColours(style, { label: "#000000" }).layers[0].paint["line-color"]).toBe(
+      "#777777",
+    );
+  });
+});
+
+describe("finished styles", () => {
+  const finishes = fs.readFileSync(
+    path.join(__dirname, "../components/map/adapters/maplibre/finishes.ts"),
+    "utf8",
+  );
+  const styles = fs
+    .readdirSync(path.join(__dirname, "../public/map-styles"))
+    .filter((name) => name.endsWith(".json") && !name.startsWith("theme-"))
+    .map((name) => [
+      name.replace(".json", ""),
+      JSON.parse(fs.readFileSync(path.join(__dirname, "../public/map-styles", name), "utf8")),
+    ]);
+
+  it("asks only for finishes the map knows how to draw", () => {
+    const asked = styles.flatMap(([, { layers = [] }]) =>
+      layers.flatMap(({ metadata }) => metadata?.finish ?? []),
+    );
+
+    expect(asked.length).toBeGreaterThan(0);
+    for (const finish of asked) expect(finishes).toContain(`\n  ${finish}: {`);
   });
 });

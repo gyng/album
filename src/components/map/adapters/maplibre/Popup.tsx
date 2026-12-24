@@ -2,8 +2,9 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { gl } from "./engine";
 import type { GlPopup, PopupOptions } from "./engine";
+import type { MapRef } from "./types";
 import { useAttachedMap } from "./context";
-import { deepEqual, useLatestRef } from "./internal";
+import { deepEqual, popupClearance, useLatestRef } from "./internal";
 
 export type PopupEvent = {
   type: "open" | "close";
@@ -18,6 +19,21 @@ export type PopupProps = PopupOptions & {
   onOpen?: (event: PopupEvent) => void;
   onClose?: (event: PopupEvent) => void;
   children?: React.ReactNode;
+};
+
+/** Re-measured as a popup is placed: the rail turns sideways on a short screen. */
+const keepClearOfControls = (popup: GlPopup, map: MapRef) => {
+  const host = map.getContainer();
+  const box = popup.getElement();
+  if (!host || !box) return;
+  popup.setPadding(
+    popupClearance({
+      map: host.getBoundingClientRect(),
+      rail: host.querySelector(".maplibregl-ctrl-top-right")?.getBoundingClientRect() ?? null,
+      popup: { width: box.offsetWidth, height: box.offsetHeight },
+      top: Number.parseFloat(getComputedStyle(host).getPropertyValue("--map-top-chrome")) || 0,
+    }),
+  );
 };
 
 const PopupImpl = (
@@ -77,8 +93,19 @@ const PopupImpl = (
     popup.on("open", onOpen);
     popup.on("close", onClose);
     popup.setDOMContent(container).addTo(map);
+    keepClearOfControls(popup, map);
+    // Photographs taken on one spot share a popup that changes size without
+    // moving, and MapLibre re-places a popup only when it moves.
+    const resized =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            if (popup.isOpen()) keepClearOfControls(popup, map);
+          });
+    resized?.observe(container);
 
     return () => {
+      resized?.disconnect();
       // Unmounting is not a user-driven close, so the callback is detached
       // before removal — otherwise a StrictMode remount reports a false close.
       popup.off("open", onOpen);
@@ -120,6 +147,7 @@ const PopupImpl = (
 
       popup.addTo(map);
     }
+    if (moved && map) keepClearOfControls(popup, map);
 
     // Cleared back to nothing counts as a change, the same as for a marker;
     // MapLibre's popup normalises a missing offset to its own default itself.

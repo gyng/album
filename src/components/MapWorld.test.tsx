@@ -201,6 +201,9 @@ jest.mock("./map/adapters/maplibre", () => {
     },
     ScaleControl: () => null,
     NavigationControl: () => null,
+    CustomControl: ({ children }: { children: ReactNode }) => children,
+    StyleEffects: () => null,
+    SunLight: () => null,
     GeolocateControl: () => null,
     FullscreenControl: () => null,
     Source: ({ children, id, data }: { children?: ReactNode; id?: string; data?: unknown }) => (
@@ -815,6 +818,28 @@ describe("MapWorld", () => {
       expect.objectContaining({ mapStyle: mapStyleUrl("dark") }),
     );
     expect(mapStyleUrl("dark")).toContain("tiles.openfreemap.org");
+  });
+
+  it("lights the map from its own button, and gives the last basemap back", () => {
+    act(() => {
+      setMapStyleChoice("dark");
+    });
+    render(<MMap photos={[photo]} className="map" />);
+    const button = screen.getByRole("button", { name: "Sun and shadow" });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByLabelText("Time of day")).toBeNull();
+
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText("Time of day")).toBeTruthy();
+    expect(mapProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mapStyle: mapStyleUrl("sun") }),
+    );
+
+    fireEvent.click(button);
+    expect(mapProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mapStyle: mapStyleUrl("dark") }),
+    );
   });
 
   it("keeps the thumbnails through a wobble back below the reveal zoom", () => {

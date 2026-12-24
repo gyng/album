@@ -207,6 +207,9 @@ jest.mock("./engine", () => {
       }
     }
     setStyle(): void {}
+    getContainer(): HTMLElement {
+      return document.body;
+    }
     getCanvas(): HTMLCanvasElement {
       return this.canvas;
     }
@@ -393,6 +396,10 @@ jest.mock("./engine", () => {
 
       return this;
     }
+    getElement(): HTMLElement {
+      return this.content ?? document.body;
+    }
+    setPadding(): void {}
     setMaxWidth(): this {
       this.calls.push("setMaxWidth");
 
@@ -415,6 +422,7 @@ jest.mock("./engine", () => {
       Popup: PopupMock,
       GeoJSONSource,
       setWorkerUrl,
+      addProtocol: jest.fn(),
     },
   };
 });

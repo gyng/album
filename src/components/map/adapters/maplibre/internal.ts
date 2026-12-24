@@ -107,3 +107,35 @@ export const useLatestRef = <T>(value: T): React.RefObject<T> => {
 
   return ref;
 };
+
+const CONTROL_GAP_PX = 8;
+/** A popup stands off its pin, and off the far edge, by about this much. */
+const POPUP_STANDOFF_PX = 24;
+
+/**
+ * The margins a popup keeps clear of the controls drawn over the map.
+ *
+ * MapLibre turns a popup away from the edges of the map and knows nothing of
+ * what lies on top of it, so one near the right edge opened beneath the zoom
+ * buttons. Each margin is capped so that a popup turned away from one edge
+ * still fits before the other.
+ */
+export const popupClearance = ({
+  map,
+  rail,
+  popup,
+  top,
+}: {
+  map: { right: number; width: number; height: number };
+  rail: { left: number; width: number } | null;
+  popup: { width: number; height: number };
+  top: number;
+}): { top: number; right: number; bottom: number; left: number } => {
+  const right = rail && rail.width > 0 ? map.right - rail.left + CONTROL_GAP_PX : 0;
+  return {
+    top: Math.max(0, Math.min(top, map.height - popup.height * 2 - POPUP_STANDOFF_PX)),
+    right: Math.max(0, Math.min(right, map.width - popup.width * 1.5 - POPUP_STANDOFF_PX)),
+    bottom: 0,
+    left: 0,
+  };
+};

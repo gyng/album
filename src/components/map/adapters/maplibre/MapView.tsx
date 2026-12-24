@@ -13,6 +13,7 @@ import type {
 import { MapContext, type MapContextValue } from "./context";
 import { isStyleUsable, useLatestRef } from "./internal";
 import { installVendoredWorker } from "./worker";
+import { installContourProtocol } from "./contours";
 import {
   type MapRef,
   toViewStateChangeEvent,
@@ -196,6 +197,8 @@ const MapViewImpl = (
       report("worker", error);
     }
 
+    installContourProtocol();
+
     // Constructing the map is fallible: MapLibre throws "Failed to initialize
     // WebGL" whenever the browser cannot hand it a GL context — a machine with
     // no GL driver, a headless browser, a blocked or exhausted context, or a
@@ -338,7 +341,9 @@ const MapViewImpl = (
       return;
     }
     appliedStyleRef.current = mapStyle;
-    map.setStyle(mapStyle);
+    // Loaded afresh, not patched: a patch passes over a layer's metadata, which is
+    // where a style says how it is lit and finished.
+    map.setStyle(mapStyle, { diff: false });
   }, [mapStyle, attachedMap]);
 
   React.useEffect(() => {

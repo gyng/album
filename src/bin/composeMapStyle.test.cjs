@@ -179,7 +179,7 @@ describe("styles that are about more than colour", () => {
     const rail = layers.find((layer) => layer.id === "rail");
     const transit = layers.find((layer) => layer.id === "transit");
 
-    expect(rail.filter).toEqual(["==", "class", "rail"]);
+    expect(rail.filter).toEqual(["all", ["==", "class", "rail"], ["!has", "service"]]);
     expect(rail.paint["line-color"]).toBe("#333");
     expect(rail.paint["line-dasharray"]).toEqual([3, 2]);
     expect(transit.filter).toEqual(["==", "class", "transit"]);
@@ -425,5 +425,41 @@ describe("a drawing rather than a map", () => {
     const widthOf = (style) =>
       style.layers.find((layer) => layer.id === "boundaries").paint["line-width"];
     expect(widthOf(thick)).toBeCloseTo(widthOf(thin) * 2, 5);
+  });
+});
+
+describe("what a reader sees first", () => {
+  const layers = composeMapStyle({}).layers;
+  const find = (id) => layers.find((layer) => layer.id === id);
+
+  // The world view once named Khanty-Mansiysk and Karachay-Cherkessia, and had
+  // no room left for half the countries they are in.
+  it("names countries before provinces, and provinces only in between", () => {
+    expect(find("country-labels").minzoom).toBeUndefined();
+    expect(find("state-labels").minzoom).toBeGreaterThanOrEqual(5);
+    expect(find("state-labels").maxzoom).toBeLessThanOrEqual(8);
+    expect(layerIds({ layers }).indexOf("country-labels")).toBeGreaterThan(
+      layerIds({ layers }).indexOf("state-labels"),
+    );
+  });
+
+  it("writes every name in English where there is one", () => {
+    for (const layer of layers.filter(({ type }) => type === "symbol")) {
+      expect(layer.layout["text-field"][1]).toEqual(["get", "name:en"]);
+    }
+  });
+
+  it("draws only the through roads from far off", () => {
+    const [, , , zoom, far] = find("roads").paint["line-width"];
+    const weight = (name) => far[far.indexOf(name) + 1];
+
+    expect(zoom).toBe(6);
+    expect(weight("primary")).toBeGreaterThan(0);
+    expect(weight("secondary")).toBe(0);
+    expect(far.at(-1)).toBe(0);
+  });
+
+  it("leaves out the limits of territorial waters", () => {
+    expect(find("boundaries").filter).toContainEqual(["!=", "maritime", 1]);
   });
 });

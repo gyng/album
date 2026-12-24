@@ -1,0 +1,195 @@
+/* Fixed in height, because the map's other bottom controls stand above it by
+   that amount wherever there is no room beside it. */
+.panel {
+  --sun-thumb: var(--size-24);
+  position: absolute;
+  z-index: var(--z-map-controls);
+  inset-block-end: calc(var(--map-chrome-bottom, var(--size-10)) + var(--map-bottom-chrome, 0px));
+  inset-inline: 0;
+  margin-inline: auto;
+  box-sizing: border-box;
+  inline-size: min(26rem, 100% - var(--space-8));
+  block-size: var(--map-sun-height, 10.5rem);
+  padding: var(--space-2) var(--space-3);
+  border: var(--line-hairline) solid var(--map-chrome-border, var(--c-border));
+  border-radius: var(--radius-panel);
+  background: var(--map-chrome-surface, var(--c-bg));
+  box-shadow: var(--map-chrome-shadow, none);
+  color: var(--c-font);
+  font-family: var(--font-sans);
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+  transition: inset-block-end var(--t-base) var(--ease-out);
+}
+
+.readout {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: var(--tap-target);
+}
+
+.reading {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  line-height: var(--lh-label);
+}
+
+.time {
+  display: block;
+  font-size: var(--fs-m);
+}
+
+.sun {
+  display: block;
+  color: var(--c-bg-contrast-light);
+  white-space: nowrap;
+}
+
+.day {
+  composes: compact from "./ui/Control.module.css";
+  min-inline-size: 0;
+  padding-inline: var(--space-2);
+  border: var(--line-hairline) solid var(--c-border);
+  border-radius: var(--radius-control);
+  background: var(--c-bg);
+  color: var(--c-font);
+  font-family: inherit;
+  font-size: var(--fs-s);
+}
+
+.slider {
+  display: block;
+  inline-size: 100%;
+  block-size: var(--tap-target);
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  block-size: var(--size-12);
+  border-radius: var(--radius-pill);
+  background: var(--daylight);
+}
+
+.slider::-moz-range-track {
+  block-size: var(--size-12);
+  border-radius: var(--radius-pill);
+  background: var(--daylight);
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: var(--sun-thumb);
+  block-size: var(--sun-thumb);
+  margin-block-start: calc((var(--size-12) - var(--sun-thumb)) / 2);
+  border: var(--line-strong) solid var(--c-white);
+  border-radius: var(--radius-pill);
+  background: #f5a623;
+  box-shadow: 0 0 0 var(--line-hairline) color-mix(in oklab, var(--c-black) 45%, transparent);
+}
+
+.slider::-moz-range-thumb {
+  box-sizing: border-box;
+  inline-size: var(--sun-thumb);
+  block-size: var(--sun-thumb);
+  border: var(--line-strong) solid var(--c-white);
+  border-radius: var(--radius-pill);
+  background: #f5a623;
+  box-shadow: 0 0 0 var(--line-hairline) color-mix(in oklab, var(--c-black) 45%, transparent);
+}
+
+.slider:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(var(--size-2) * -1);
+  border-radius: var(--radius-control);
+}
+
+/* Under the point on the strip each names. */
+.horizon {
+  position: relative;
+  block-size: var(--space-4);
+  color: var(--c-bg-contrast-light);
+  font-size: var(--fs-xs);
+}
+
+.horizon > span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+/* The two worth waiting for, each beside its colour on the strip and the map. */
+.hours {
+  display: flex;
+  gap: var(--space-4);
+  block-size: var(--space-5);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: var(--space-5);
+  white-space: nowrap;
+}
+
+.hours li::before {
+  content: "";
+  display: inline-block;
+  inline-size: var(--size-8);
+  block-size: var(--size-8);
+  margin-inline-end: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--light);
+}
+
+.hours span {
+  color: var(--c-bg-contrast-light);
+}
+
+/* One line that scrolls, so a busy night cannot change the panel's height. */
+.sky {
+  display: flex;
+  gap: var(--space-4);
+  block-size: var(--space-6);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+  line-height: var(--space-6);
+  white-space: nowrap;
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--space-6)), transparent);
+}
+
+.sky span {
+  color: var(--c-bg-contrast-light);
+}
+
+.sky > li:last-child {
+  padding-inline-end: var(--space-6);
+}
+
+.sky:focus-visible {
+  outline: var(--focus-ring);
+  border-radius: var(--radius-preview);
+}
+
+.spoken {
+  position: absolute;
+  inline-size: var(--size-1);
+  block-size: var(--size-1);
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .day {
+    font-size: var(--fs-touch);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    transition: none;
+  }
+}

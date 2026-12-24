@@ -275,9 +275,11 @@ test.describe("World map interactions", () => {
 });
 
 test("bottom map chrome shares a theme-aware surface", async ({ page }) => {
+  // Three visits to the map, each drawing it from nothing.
+  test.setTimeout(45_000);
   await stubExternalMapAssets(page);
   const surfaces = new Set<string>();
-  for (const theme of ["light", "dark", "slate"]) {
+  for (const theme of ["light", "dark", "solarized-dark"]) {
     await gotoHydrated(page, `/map?theme=${theme}&from=2020-01-01&to=2025-01-01`);
     const legend = page.locator('[data-map-legend="recency"]');
     await expect(legend).toBeVisible();

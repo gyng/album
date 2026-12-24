@@ -127,8 +127,8 @@ describe("the basemap that follows the page", () => {
   // The map has as many documents as the site has themes, and picks the one
   // the page is wearing.
   it("resolves to the style composed for the active theme", () => {
-    expect(mapStyleUrl("theme", "slate")).toBe("/map-styles/theme-slate.json");
-    expect(mapStyleUrl("theme", "ember")).toBe("/map-styles/theme-ember.json");
+    expect(mapStyleUrl("theme", "plaster")).toBe("/map-styles/theme-plaster.json");
+    expect(mapStyleUrl("theme", "dusk")).toBe("/map-styles/theme-dusk.json");
   });
 
   it("costs nothing, like the rest of the composed styles", () => {
@@ -150,21 +150,14 @@ describe("defaultMapStyleForTheme", () => {
   // A theme with an obvious map of its own supplies it — but only as a default:
   // a reader's own choice is read from storage and outranks this entirely.
   it("gives a theme its own map where there is one", () => {
-    expect(defaultMapStyleForTheme("terminal")).toBe("crt");
-    expect(defaultMapStyleForTheme("paper")).toBe("paper");
-    expect(defaultMapStyleForTheme("ink")).toBe("sketch");
+    expect(defaultMapStyleForTheme("bling")).toBe("neon");
+    expect(defaultMapStyleForTheme("memphis")).toBe("laminate");
   });
 
-  it("sends the painterly themes to maps made here", () => {
-    expect(defaultMapStyleForTheme("watercolour")).toBe("watercolour");
-    expect(defaultMapStyleForTheme("herbarium")).toBe("herbarium");
-    expect(defaultMapStyleForTheme("slate")).toBe("blueprint");
-  });
-
-  // A decorative theme with no map of its own opens on the basemap that wears
+  // A theme with no map of its own opens on the basemap that wears
   // its palette.
-  it("sends the rest of the decorative themes to the map wearing them", () => {
-    for (const theme of ["ember", "arcana", "desktop"] as const) {
+  it("sends the other themes to the map wearing them", () => {
+    for (const theme of ["dusk", "teletext", "desktop"] as const) {
       expect(defaultMapStyleForTheme(theme)).toBe("theme");
     }
   });
@@ -197,9 +190,9 @@ describe("matching the theme as a choice", () => {
   });
 
   it("loads the theme's own map, and a pinned one whatever the theme", () => {
-    expect(mapStyleForChoice(AUTO_MAP_STYLE, "terminal")).toBe("crt");
+    expect(mapStyleForChoice(AUTO_MAP_STYLE, "bling")).toBe("neon");
     expect(mapStyleForChoice(AUTO_MAP_STYLE, "light")).toBe(DEFAULT_MAP_STYLE);
-    expect(mapStyleForChoice("halftone", "terminal")).toBe("halftone");
+    expect(mapStyleForChoice("halftone", "bling")).toBe("halftone");
   });
 
   // A caller with no theme in hand — the server, or a non-React one — cannot

@@ -15,10 +15,13 @@ export { Marker, type MarkerEvent, type MarkerProps } from "./Marker";
 export { Popup, type PopupEvent, type PopupProps } from "./Popup";
 export { Source, type SourceProps } from "./Source";
 export { Layer, type LayerProps } from "./Layer";
+export { StyleEffects } from "./StyleEffects";
+export { SunLight } from "./SunLight";
 export { useSourceGeneration } from "./context";
 export { useMap, type MapCollection } from "./useMapInstance";
 export {
   AttributionControl,
+  CustomControl,
   type AttributionControlProps,
   FullscreenControl,
   type FullscreenControlProps,

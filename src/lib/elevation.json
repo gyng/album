@@ -1,0 +1,7 @@
+{
+  "tiles": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+  "encoding": "terrarium",
+  "maxzoom": 13,
+  "protocolId": "elevation",
+  "attribution": "<a href=\"https://github.com/tilezen/joerd/blob/master/docs/attribution.md\" target=\"_blank\">Terrain Tiles</a>"
+}

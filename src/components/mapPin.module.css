@@ -3,7 +3,7 @@
    colour via inline `style={{ color: ... }}` — the background reads from
    currentColor. */
 .pin {
-  --outline-color: color-mix(in oklch, var(--c-white) 84%, transparent);
+  --outline-color: color-mix(in oklab, var(--c-white) 84%, transparent);
   position: relative;
   display: block;
   inline-size: var(--size-14);
@@ -12,7 +12,7 @@
   background: currentColor;
   box-shadow:
     0 0 0 var(--size-2) var(--outline-color),
-    0 var(--size-1) var(--size-2) color-mix(in oklch, var(--c-black) 18%, transparent);
+    0 var(--size-1) var(--size-2) color-mix(in oklab, var(--c-black) 18%, transparent);
   opacity: 0.9;
 }
 

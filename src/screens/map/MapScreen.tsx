@@ -3,7 +3,7 @@ import React from "react";
 import { MapWorldDeferred } from "../../components/MapWorldDeferred";
 import { GlobalNav } from "../../components/GlobalNav";
 import { MapStyleToggle } from "../../components/MapStyleToggle";
-import type { MapWorldEntry, TimeRange } from "../../util/pageDataTypes";
+import type { MapWorldEntry, MapZone, TimeRange } from "../../util/pageDataTypes";
 import styles from "./MapScreen.module.css";
 import commonStyles from "../../styles/common.module.css";
 import { AppLink as Link, usePublicConfig, useUrlSearchParams } from "../../components/platform";
@@ -20,13 +20,14 @@ import {
 import { useMapDateFilter } from "../../components/useMapDateFilter";
 import { createMapSearch } from "../../components/mapWorldViewModel";
 import { fetchMapSearchIndex } from "../../util/mapSearchIndex";
-import { buttonStyles } from "../../components/ui";
+import { Button } from "../../components/ui";
 import { unpackMapWorldEntry, type MapWorldEntryRow } from "../../util/pageDataRows";
 import { useHydrated } from "../../components/useHydrated";
 
 export type MapScreenProps = {
   photos?: MapWorldEntry[];
   photoRows?: MapWorldEntryRow[];
+  zones?: MapZone[];
 };
 
 const DEBOUNCE_URL_MS = 300;
@@ -356,15 +357,9 @@ const MapScreen = (props: MapScreenProps) => {
   const hiddenRangeFrom = hiddenRange ? formatDisplayDate(hiddenRange.fromMs) : null;
   const hiddenRangeTo = hiddenRange ? formatDisplayDate(hiddenRange.toMs) : null;
   const dateControlsToggle = (
-    <button
-      type="button"
-      className={[
-        buttonStyles.base,
-        showTimeRangeSlider ? buttonStyles.active : "",
-        hiddenRange ? styles.datesFiltered : "",
-      ]
-        .filter(Boolean)
-        .join(" ")}
+    <Button
+      active={showTimeRangeSlider}
+      className={hiddenRange ? styles.datesFiltered : ""}
       aria-expanded={showTimeRangeSlider}
       aria-controls="map-date-controls"
       {...(hiddenRange
@@ -380,7 +375,7 @@ const MapScreen = (props: MapScreenProps) => {
       }}
     >
       {showTimeRangeSlider ? "Hide date controls" : "Choose dates"}
-    </button>
+    </Button>
   );
   // Rendered twice, one copy shown at a time: beside the search field where
   // the row has room, and in the scrolling list on narrower screens, where
@@ -389,23 +384,24 @@ const MapScreen = (props: MapScreenProps) => {
   const mapControls = (
     <div className={styles.mapControls}>
       {!filterAlbum && routableAlbumCount > 0 ? (
-        <button
-          type="button"
-          className={buttonStyles.base}
+        <Button
           aria-pressed={showAllRoutes}
           onClick={() => {
             setShowAllRoutes((current) => !current);
           }}
         >
           {showAllRoutes ? "Hide journeys" : `Show ${routableAlbumCount} journeys`}
-        </button>
+        </Button>
       ) : null}
       {dateControlsToggle}
     </div>
   );
 
   return (
+    // A role rather than the element: themes frame every picture inside `main`,
+    // and the map's thumbnails have a frame of their own.
     <div
+      role="main"
       className={[styles.container, showTimeRangeSlider ? styles.containerWithSlider : ""]
         .filter(Boolean)
         .join(" ")}
@@ -431,6 +427,7 @@ const MapScreen = (props: MapScreenProps) => {
           siteOrigin,
         )}
       />
+      <h1 className={styles.heading}>Map</h1>
       <div className={styles.titleBar}>
         <GlobalNav
           currentPage="map"
@@ -565,6 +562,7 @@ const MapScreen = (props: MapScreenProps) => {
           routeReady && !hasCameraParams && !searchEdited && !(hasSearchQuery && !mapSearchIndex)
         }
         fitRequestId={fitRequestId}
+        {...(props.zones ? { zones: props.zones } : {})}
         showRoute={!filterAlbum && showAllRoutes}
         routeMode={defaultRouteMode}
         routeDisplayMode={!filterAlbum && showAllRoutes ? "always" : "active-only"}

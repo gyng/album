@@ -5,6 +5,8 @@
 // entry rather than a 20,000-line document, which is what lets the map follow
 // the site's theme without committing one style per theme.
 
+const { NAME } = require("./styleParts.cjs");
+
 const OPEN_FREE_MAP = {
   tiles: "https://tiles.openfreemap.org/planet",
   fonts: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
@@ -107,6 +109,21 @@ const optionDefaults = {
    * stacked on card rather than as ink on paper.
    */
   shadow: 0,
+  /**
+   * Pencil shading for a map drawn in line, as `{ water, green }`, each a
+   * pattern and its opacity. Kept apart from `screen`, which is print.
+   */
+  hatching: null,
+  /** A blurred edge round the greens, as `{ colour, width, blur, opacity }`. */
+  bleed: null,
+  /**
+   * What the world map does to the picture once it is drawn, by name; see
+   * `finishes.ts` in the map adapter. Anywhere else the style is a plain map, so
+   * it has to look finished without it.
+   */
+  finish: null,
+  /** Whether light runs along the roads, under a finish that sends it. */
+  traffic: false,
   /** "globe" puts the map on a sphere; the default leaves it flat. */
   projection: null,
   /**
@@ -146,6 +163,53 @@ const interpolate = (stops) => [
 ];
 
 /**
+ * How much of a road's full weight each class is drawn at.
+ *
+ * One weight for every class made a region a mesh: a lane counted for as much
+ * as the road through it. From far off only the through roads are drawn, and
+ * the rest come up to weight as the reader closes in.
+ */
+const CLASS_WEIGHT = [
+  // zoom, primary, secondary, tertiary and everything smaller
+  [6, 0.6, 0, 0],
+  [9, 0.75, 0.3, 0],
+  [12, 0.9, 0.6, 0.4],
+  [16, 1, 0.85, 0.7],
+];
+
+const roadWidth = (stops, scale) =>
+  interpolate(
+    [...CLASS_WEIGHT].map(([zoom, primary, secondary, rest]) => {
+      const width = widthAt(stops, zoom) * scale;
+      const weighed = (weight) => Number((width * weight).toFixed(2));
+
+      return [
+        zoom,
+        [
+          "match",
+          ["get", "class"],
+          ["motorway", "trunk"],
+          weighed(1),
+          "primary",
+          weighed(primary),
+          "secondary",
+          weighed(secondary),
+          weighed(rest),
+        ],
+      ];
+    }),
+  );
+
+/** The width a ramp gives at a zoom between its stops. */
+const widthAt = (stops, zoom) => {
+  const next = stops.findIndex(([at]) => at >= zoom);
+  if (next <= 0) return stops.at(next)[1];
+  const [[from, low], [to, high]] = [stops[next - 1], stops[next]];
+
+  return low + ((high - low) * (zoom - from)) / (to - from);
+};
+
+/**
  * The atmosphere, which is a document property rather than a layer: MapLibre
  * draws the halo around a globe and the horizon on a tilted map from this, and
  * a `sky` *layer* is not a thing the style spec has.
@@ -176,8 +240,28 @@ const shadowLayer = (id, sourceLayer, palette, options) => ({
 /** Every layer this composer can draw, in the order a map wants them. */
 const buildLayers = (palette, options) => {
   const layers = [
-    { id: "ground", type: "background", paint: { "background-color": palette.land } },
+    {
+      id: "ground",
+      type: "background",
+      ...(options.finish ? { metadata: { finish: options.finish } } : {}),
+      paint: { "background-color": palette.land },
+    },
   ];
+
+  const hatch = (id, sourceLayer, shading, filter) => {
+    if (!shading) return;
+    layers.push({
+      id,
+      type: "fill",
+      source: SOURCE,
+      "source-layer": sourceLayer,
+      ...(filter ? { filter } : {}),
+      paint: { "fill-pattern": shading.id, "fill-opacity": shading.opacity },
+    });
+  };
+  const GREENS = ["in", "class", "wood", "grass", "park"];
+  hatch("green-hatching", "landcover", options.hatching?.green, GREENS);
+  hatch("water-hatching", "water", options.hatching?.water);
 
   if (options.screen?.land) {
     layers.push({
@@ -207,6 +291,23 @@ const buildLayers = (palette, options) => {
         paint: { "fill-color": palette.built, "fill-opacity": 0.7 },
       },
     );
+  }
+
+  if (options.bleed) {
+    layers.push({
+      id: "green-bleed",
+      type: "line",
+      source: SOURCE,
+      "source-layer": "landcover",
+      minzoom: 7,
+      filter: GREENS,
+      paint: {
+        "line-color": options.bleed.colour ?? palette.green,
+        "line-width": options.bleed.width ?? 4,
+        "line-blur": options.bleed.blur ?? 4,
+        "line-opacity": options.bleed.opacity ?? 0.6,
+      },
+    });
   }
 
   if (options.shadow && !options.outlineOnly) {
@@ -331,15 +432,13 @@ const buildLayers = (palette, options) => {
       filter: ["in", "class", ...classes],
       paint: {
         "line-color": palette.roadCasing,
-        "line-width": interpolate(
-          scaled(
-            [
-              [6, 0.8],
-              [12, 3.4],
-              [16, 9],
-            ],
-            options.lineWidthScale,
-          ),
+        "line-width": roadWidth(
+          [
+            [6, 0.8],
+            [12, 3.4],
+            [16, 9],
+          ],
+          options.lineWidthScale,
         ),
       },
     });
@@ -364,15 +463,13 @@ const buildLayers = (palette, options) => {
         "line-color": glow.colour ?? palette.road,
         "line-blur": glow.blur ?? 6,
         "line-opacity": glow.opacity ?? 0.55,
-        "line-width": interpolate(
-          scaled(
-            [
-              [6, 2],
-              [12, 8],
-              [16, 22],
-            ],
-            (glow.width ?? 1) * options.lineWidthScale,
-          ),
+        "line-width": roadWidth(
+          [
+            [6, 2],
+            [12, 8],
+            [16, 22],
+          ],
+          (glow.width ?? 1) * options.lineWidthScale,
         ),
       },
     });
@@ -386,15 +483,13 @@ const buildLayers = (palette, options) => {
     filter: ["in", "class", ...inkClasses],
     paint: {
       "line-color": palette.road,
-      "line-width": interpolate(
-        scaled(
-          [
-            [6, 0.4],
-            [12, 2],
-            [16, 6],
-          ],
-          options.lineWidthScale,
-        ),
+      "line-width": roadWidth(
+        [
+          [6, 0.4],
+          [12, 2],
+          [16, 6],
+        ],
+        options.lineWidthScale,
       ),
     },
   });
@@ -516,7 +611,8 @@ const buildLayers = (palette, options) => {
       source: SOURCE,
       "source-layer": "transportation",
       ...(rail.minzoom === undefined ? {} : { minzoom: rail.minzoom }),
-      filter: ["==", "class", "rail"],
+      // Sidings and yards made a black bundle of every big station.
+      filter: ["all", ["==", "class", "rail"], ["!has", "service"]],
       paint: {
         "line-color": rail.colour,
         "line-width": railWidth(rail.width ?? 1),
@@ -541,18 +637,26 @@ const buildLayers = (palette, options) => {
     });
   }
 
-  layers.push({
-    id: "boundaries",
+  // The limits of territorial waters are in the tiles too, and are not borders
+  // a reader crosses.
+  const border = (id, level, opacity, dash, extra) => ({
+    id,
     type: "line",
     source: SOURCE,
     "source-layer": "boundary",
-    filter: ["<=", "admin_level", 4],
+    ...extra,
+    filter: ["all", ["==", "admin_level", level], ["!=", "maritime", 1]],
     paint: {
       "line-color": palette.boundary,
-      "line-dasharray": [2, 2],
       "line-width": 0.8 * options.lineWidthScale,
+      "line-opacity": opacity,
+      ...(dash ? { "line-dasharray": dash } : {}),
     },
   });
+  layers.push(
+    border("region-boundaries", 4, 0.6, [2, 2], { minzoom: 4 }),
+    border("boundaries", 2, 1),
+  );
 
   if (options.extrusion) {
     layers.push({
@@ -573,68 +677,85 @@ const buildLayers = (palette, options) => {
   }
 
   if (options.labels) {
-    // Wards, suburbs and villages, from the zoom where a reader has stopped
-    // looking at the country and started looking at a place. Without these a
-    // composed basemap has no names at all below city scale: the world map
-    // reads fine and a street corner is anonymous.
-    layers.push({
-      id: "place-labels-small",
+    const { font, transform, letterSpacing } = options.labelStyle ?? {};
+    /**
+     * One rank of names. The order they are added in is the order they lose in:
+     * where two collide MapLibre keeps the one from the later layer.
+     */
+    const names = (id, classes, sizes, { opacity = 1, spacing = 0, layout, ...extra } = {}) => ({
+      id,
       type: "symbol",
       source: SOURCE,
       "source-layer": "place",
-      minzoom: 10,
-      filter: ["in", "class", "village", "hamlet", "suburb", "quarter", "neighbourhood"],
+      ...extra,
+      filter: ["in", "class", ...classes],
       layout: {
-        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name"]],
-        "text-font": options.labelStyle?.font ?? LABEL_FONT,
-        ...(options.labelStyle?.transform
-          ? { "text-transform": options.labelStyle.transform }
-          : {}),
-        ...(options.labelStyle?.letterSpacing === undefined
+        "text-field": NAME,
+        "text-font": font ?? LABEL_FONT,
+        ...(transform ? { "text-transform": transform } : {}),
+        ...(letterSpacing === undefined && !spacing
           ? {}
-          : { "text-letter-spacing": options.labelStyle.letterSpacing }),
-        "text-size": interpolate([
-          [10, 10],
-          [14, 12],
-          [16, 14],
-        ]),
+          : { "text-letter-spacing": (letterSpacing ?? 0) + spacing }),
+        "text-size": interpolate(sizes),
+        "symbol-sort-key": ["coalesce", ["get", "rank"], 99],
+        ...layout,
       },
       paint: {
         "text-color": palette.label,
         "text-halo-color": palette.labelHalo,
-        "text-halo-width": 1.1,
-        // Quieter than the cities they sit inside, so the hierarchy survives.
-        "text-opacity": 0.78,
+        // Wide enough to clear a street of its own, or a name laid over a grid
+        // of them is a few more strokes in it.
+        "text-halo-width": 1.6,
+        "text-opacity": opacity,
       },
     });
 
-    layers.push({
-      id: "place-labels",
-      type: "symbol",
-      source: SOURCE,
-      "source-layer": "place",
-      filter: ["in", "class", "city", "town", "country", "state"],
-      layout: {
-        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name"]],
-        "text-font": options.labelStyle?.font ?? LABEL_FONT,
-        ...(options.labelStyle?.transform
-          ? { "text-transform": options.labelStyle.transform }
-          : {}),
-        ...(options.labelStyle?.letterSpacing === undefined
-          ? {}
-          : { "text-letter-spacing": options.labelStyle.letterSpacing }),
-        "text-size": interpolate([
-          [3, 10],
+    layers.push(
+      // Wards, suburbs and villages, from the zoom where a reader has stopped
+      // looking at the country and started looking at a place.
+      names(
+        "place-labels-small",
+        ["village", "hamlet", "suburb", "quarter", "neighbourhood"],
+        [
+          [10, 10],
+          [14, 12],
+          [16, 14],
+        ],
+        // Quieter than the cities they sit inside, so the hierarchy survives.
+        { minzoom: 11, opacity: 0.8 },
+      ),
+      // Only between the zooms where a country has filled the screen and where
+      // its cities have. Named any earlier they buried the countries.
+      names(
+        "state-labels",
+        ["state", "province"],
+        [
+          [5, 10],
+          [8, 12],
+        ],
+        { minzoom: 5, maxzoom: 8, opacity: 0.55, spacing: 0.08 },
+      ),
+      names(
+        "place-labels",
+        ["city", "town"],
+        [
+          [4, 10],
           [8, 13],
           [14, 17],
-        ]),
-      },
-      paint: {
-        "text-color": palette.label,
-        "text-halo-color": palette.labelHalo,
-        "text-halo-width": 1.2,
-      },
-    });
+        ],
+        { minzoom: 4 },
+      ),
+      names(
+        "country-labels",
+        ["country"],
+        [
+          [1, 9],
+          [3, 11],
+          [6, 16],
+        ],
+        { maxzoom: 7, spacing: 0.04, layout: { "text-max-width": 7 } },
+      ),
+    );
   }
 
   if (options.overlay) {
@@ -648,7 +769,12 @@ const buildLayers = (palette, options) => {
     });
   }
 
-  return layers;
+  if (!options.traffic) return layers;
+
+  const carriesTraffic = new Set(["roads", "minor-roads", "motorways"]);
+  return layers.map((layer) =>
+    carriesTraffic.has(layer.id) ? { ...layer, metadata: { traffic: true } } : layer,
+  );
 };
 
 /**
@@ -673,4 +799,12 @@ const composeMapStyle = ({ name, palette = {}, options = {} } = {}) => {
   };
 };
 
-module.exports = { composeMapStyle, paletteDefaults, optionDefaults, ROAD_CLASSES, skyFor };
+module.exports = {
+  ATTRIBUTION,
+  OPEN_FREE_MAP,
+  composeMapStyle,
+  paletteDefaults,
+  optionDefaults,
+  ROAD_CLASSES,
+  skyFor,
+};

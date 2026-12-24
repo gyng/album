@@ -58,6 +58,7 @@ node_modules/
 /public/apple-touch-icon.png
 public/map-styles/*.json
 public/map-styles/patterns/
+public/map-styles/fonts/
 !public/map-styles/*.template.json
 
 /public/data/embedding-umap.json
