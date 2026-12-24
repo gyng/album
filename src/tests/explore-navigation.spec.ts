@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { gotoHydrated } from "./hydrated";
 import { expectMapLoaded, mapContainer } from "./map-loaded";
 import { stubVectorTileMapAssets } from "./map-network";
@@ -47,6 +47,21 @@ test("weather and framing facets survive a reload and constrain search results",
   await expect(page.getByRole("button", { name: /Aspect ratio: 3:2/ })).toBeVisible();
 });
 
+// Each part of the menu slides on its own clock and the strip glides as it
+// scrolls, so a position measured before all of that has stopped is one the
+// menu was only passing through.
+const navigationAtRest = (page: Page) =>
+  expect
+    .poll(() =>
+      page.locator("[data-nav-motion-region]").evaluateAll(async (nodes) => {
+        const scrolls = () => nodes.map((node) => node.scrollLeft).join();
+        const before = scrolls();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return nodes.every((node) => node.getAnimations().length === 0) && scrolls() === before;
+      }),
+    )
+    .toBe(true);
+
 for (const source of ["/", "/album/test-simple"]) {
   for (const width of [390, 1440]) {
     test(`navigation continues its strip between ${source} and Explore at ${width}px`, async ({
@@ -89,7 +104,12 @@ for (const source of ["/", "/album/test-simple"]) {
         // oxlint-disable-next-line typescript/unbound-method
         const original = Element.prototype.scrollTo;
         Element.prototype.scrollTo = function (optionsOrX?: ScrollToOptions | number, y?: number) {
-          if (this.getAttribute("data-nav-motion-region") === "left") {
+          // The first on each page: a later one starts wherever the glide has got to.
+          const last = JSON.parse(document.documentElement.dataset.stripReveal ?? "null");
+          if (
+            this.getAttribute("data-nav-motion-region") === "left" &&
+            last?.path !== location.pathname
+          ) {
             document.documentElement.dataset.stripReveal = JSON.stringify({
               path: location.pathname,
               from: this.scrollLeft,
@@ -142,6 +162,7 @@ for (const source of ["/", "/album/test-simple"]) {
         })
         .toBe(true);
 
+      await navigationAtRest(page);
       for (const direction of ["back", "forward", "back", "forward"] as const) {
         const previousPositions = await page
           .locator("[data-nav-motion-region]")
@@ -210,19 +231,7 @@ for (const source of ["/", "/album/test-simple"]) {
             })
             .toBe(true);
         }
-        await expect
-          .poll(() =>
-            strip.evaluate(
-              (node) =>
-                node
-                  .getAnimations()
-                  .filter(
-                    (animation) =>
-                      animation.playState === "running" || animation.playState === "paused",
-                  ).length,
-            ),
-          )
-          .toBe(0);
+        await navigationAtRest(page);
         const settledPositions = await page
           .locator("[data-nav-motion-region]")
           .evaluateAll((nodes) =>
@@ -265,8 +274,7 @@ for (const source of ["/", "/album/test-simple"]) {
             start,
             `${direction} to ${destination}: ${before.region} should transition`,
           ).toBeDefined();
-          // Sub-pixel layout put this at 1.08 once on CI, which nobody can see.
-          expect(Math.abs(start![edge] - before[edge])).toBeLessThanOrEqual(1.5);
+          expect(Math.abs(start![edge] - before[edge])).toBeLessThanOrEqual(1);
           expect(Math.abs(start!.y - before.y)).toBeLessThanOrEqual(1);
         }
       }
